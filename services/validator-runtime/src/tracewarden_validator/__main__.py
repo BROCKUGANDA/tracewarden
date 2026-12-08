@@ -15,17 +15,23 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
 from tracewarden_core.models import Trace
 
 from tracewarden_validator.challenge import BenchmarkCase, GroundTruth
-from tracewarden_validator.chain import LocalChainClient
+from tracewarden_validator.chain import BittensorChainClient, LocalChainClient
 from tracewarden_validator.config import ValidatorConfig
 from tracewarden_validator.dispatch import ChallengeDispatcher
 from tracewarden_validator.records import RecordStore
 from tracewarden_validator.runtime import ValidatorRuntime
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    return int(raw) if raw else default
 
 
 def load_cases(path: Path) -> list[BenchmarkCase]:
@@ -52,13 +58,19 @@ def load_cases(path: Path) -> list[BenchmarkCase]:
     return cases
 
 
-def load_miners(path: Path) -> tuple[LocalChainClient, dict[str, bytes]]:
+def load_miners(path: Path, netuid: int) -> tuple[LocalChainClient, dict[str, bytes]]:
     chain = LocalChainClient()
     secrets: dict[str, bytes] = {}
     for row in json.loads(path.read_text(encoding="utf-8")):
-        chain.register(row["hotkey"], 1, row["base_url"])
+        chain.register(row["hotkey"], netuid, row["base_url"])
         secrets[row["hotkey"]] = bytes.fromhex(row["secret_hex"])
     return chain, secrets
+
+
+def load_secrets(path: Path) -> dict[str, bytes]:
+    """Secrets for dispatch only: on a real chain the miners come from the metagraph."""
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    return {row["hotkey"]: bytes.fromhex(row["secret_hex"]) for row in rows}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,7 +78,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--benchmark", type=Path, required=True, help="JSONL benchmark cases")
     parser.add_argument("--miners", type=Path, required=True, help="miner endpoints + secrets")
     parser.add_argument("--records", type=Path, default=Path(".tracewarden/records"))
-    parser.add_argument("--netuid", type=int, default=1)
+    parser.add_argument(
+        "--netuid",
+        type=int,
+        default=_env_int("TRACEWARDEN_NETUID", 1),
+        help="subnet netuid (env TRACEWARDEN_NETUID)",
+    )
+    parser.add_argument(
+        "--network",
+        default=os.environ.get("TRACEWARDEN_NETWORK", "local"),
+        help=(
+            "local (default, in-process chain) or a Bittensor network: "
+            "mainnet/finney, testnet, devnet, or a ws(s):// endpoint "
+            "(env TRACEWARDEN_NETWORK)"
+        ),
+    )
     parser.add_argument("--no-submit", action="store_true", help="evaluate only, do not submit weights")
     args = parser.parse_args(argv)
 
@@ -74,7 +100,16 @@ def main(argv: list[str] | None = None) -> int:
     if not cases:
         print("no benchmark cases", file=sys.stderr)
         return 2
-    chain, secrets = load_miners(args.miners)
+    if args.network.strip().lower() == "local":
+        chain, secrets = load_miners(args.miners, args.netuid)
+    else:
+        chain = BittensorChainClient(
+            network=args.network,
+            wallet_name=os.environ.get("TRACEWARDEN_WALLET_NAME") or None,
+            wallet_hotkey=os.environ.get("TRACEWARDEN_HOTKEY_NAME") or None,
+        )
+        secrets = load_secrets(args.miners)
+    print(f"chain={args.network} netuid={args.netuid}")
     runtime = ValidatorRuntime(
         config=ValidatorConfig(netuid=args.netuid),
         chain=chain,

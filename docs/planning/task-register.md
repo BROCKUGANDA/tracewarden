@@ -257,3 +257,9 @@ because code was merged.
 - **Brand assets**: favicon.ico (16/32/48), apple-icon.png,
   opengraph-image.png, PWA icons and a manifest are generated from the
   product mark by `scripts/brand/generate_assets.py` (Pillow + cairosvg).
+- **Subnet deployment wiring**: the validator CLI reads `TRACEWARDEN_NETUID`
+  and `TRACEWARDEN_NETWORK` (`local` | `testnet` | `devnet` | `mainnet`), and
+  the docker templates pass both through. A non-local network selects
+  `BittensorChainClient` (miners from the real metagraph, dispatch secrets
+  from miners.json). Local registration now honors the requested netuid
+  (it was hardcoded to 1). Tests: `tests/test_cli_config.py`.

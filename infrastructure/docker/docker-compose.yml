@@ -128,7 +128,8 @@ services:
       <<: *app-env
       TRACEWARDEN_WALLET_NAME: ${TRACEWARDEN_WALLET_NAME:-validator}
       TRACEWARDEN_HOTKEY_NAME: ${TRACEWARDEN_HOTKEY_NAME:-default}
-      TRACEWARDEN_NETUID: ${TRACEWARDEN_NETUID:-0}
+      TRACEWARDEN_NETWORK: ${TRACEWARDEN_NETWORK:-local}
+      TRACEWARDEN_NETUID: ${TRACEWARDEN_NETUID:-1}
     volumes: ["${TRACEWARDEN_WALLET_DIR:-~/.bittensor/wallets}:/wallets:ro"]
     depends_on: ["api", "miner-1", "miner-2"]
 
