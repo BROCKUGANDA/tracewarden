@@ -1,0 +1,16 @@
+1
+00:00:00,100 --> 00:00:05,214
+Scores become integer weights that sum to sixty-five thousand five hundred thirty-five.
+
+2
+00:00:05,164 --> 00:00:09,386
+The demo submits them to a local chain simulator, and says so.
+
+3
+00:00:09,386 --> 00:00:14,871
+On Bittensor devnet, the real client registered, staked, and submitted weights on chain.
+
+4
+00:00:14,871 --> 00:00:19,335
+A testnet netuid is the next step, and it is waiting on testnet TAO.
+

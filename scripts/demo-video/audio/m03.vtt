@@ -1,0 +1,24 @@
+1
+00:00:00,100 --> 00:00:03,301
+Five independent miners analyze the same trace.
+
+2
+00:00:03,251 --> 00:00:05,317
+Alpha is honest and complete.
+
+3
+00:00:05,317 --> 00:00:08,889
+Beta is precise, but drops one evidence reference.
+
+4
+00:00:08,889 --> 00:00:12,524
+Gamma grounds its findings, but adds speculative extras.
+
+5
+00:00:12,524 --> 00:00:16,682
+Delta caches its answer, and replays it after the challenge rotates.
+
+6
+00:00:16,682 --> 00:00:19,947
+Epsilon invents event references that do not exist.
+

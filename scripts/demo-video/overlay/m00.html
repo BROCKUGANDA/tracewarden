@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Title</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .stage { align-items: center; justify-content: center; text-align: center; gap: 34px; }
+  .mark { width: 190px; height: 190px; }
+  h1 { font-family: var(--display); font-size: 128px; font-weight: 600; letter-spacing: 18px; text-indent: 18px; }
+  .lead { font-family: var(--display); font-size: 38px; letter-spacing: 2px; color: var(--signal); }
+  .tags { display: flex; gap: 14px; }
+  .tags .chip { font-size: 19px; padding: 9px 16px; }
+  .foot { position: absolute; bottom: 64px; left: 0; right: 0; text-align: center; font-family: var(--mono); font-size: 15px; color: var(--muted); letter-spacing: 0.3em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <svg class="mark anim" style="--d:.4s" viewBox="0 0 64 64" fill="none" aria-hidden>
+      <path d="M32 4 L53 13 V32 L32 60 L11 32 V13 Z" fill="#0C1220" stroke="#A7B4C8" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M32 12 L45 17.5 V31 L32 48 L19 31 V17.5 Z" stroke="#223149" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M15 21 H24 V29 H27.5" stroke="#37D9D0" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="15" cy="21" r="2" fill="#37D9D0"/>
+      <circle cx="24" cy="21" r="1.6" fill="#37D9D0" opacity="0.7"/>
+      <path d="M36.5 29 H40 V38 H47" stroke="#8A75FF" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="47" cy="38" r="2" fill="#8A75FF"/>
+      <circle cx="40" cy="38" r="1.6" fill="#8A75FF" opacity="0.7"/>
+      <circle cx="32" cy="29" r="8" stroke="#37D9D0" stroke-width="1.2" stroke-dasharray="2.4 3" opacity="0.55"/>
+      <circle cx="32" cy="29" r="3.6" fill="#37D9D0"/>
+    </svg>
+    <h1 class="anim" style="--d:.4s">TRACEWARDEN</h1>
+    <p class="lead anim" style="--d:1.5s">Decentralized AI-agent security intelligence</p>
+    <div class="tags">
+      <span class="chip anim" style="--d:4.6s"><span class="t-signal">Track 1</span>&nbsp;· Bittensor subnet</span>
+      <span class="chip anim" style="--d:5.1s">Enterprise platform</span>
+    </div>
+  </div>
+  <div class="foot anim-fade" style="--d:5.4s">tracewarden.aiazimara.com</div>
+  <div id="veil"></div>
+  <div class="dv-cursor"></div>
+</body>
+</html>

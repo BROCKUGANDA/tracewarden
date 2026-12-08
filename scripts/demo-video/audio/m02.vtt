@@ -1,0 +1,20 @@
+1
+00:00:00,100 --> 00:00:02,995
+Here is a nine-event trace of a multi-stage attack.
+
+2
+00:00:02,945 --> 00:00:06,083
+The agent is denied access to a secrets file.
+
+3
+00:00:06,083 --> 00:00:08,519
+Then it tries again, and succeeds.
+
+4
+00:00:08,519 --> 00:00:13,646
+It reads internal data, ships it to an external endpoint, and emails a copy out.
+
+5
+00:00:13,646 --> 00:00:18,863
+Every suspicious event is marked, and every finding must point back to the events that support it.
+

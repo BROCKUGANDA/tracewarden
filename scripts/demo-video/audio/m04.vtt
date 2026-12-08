@@ -1,0 +1,32 @@
+1
+00:00:00,100 --> 00:00:03,901
+The validator verifies every cited event against the trace.
+
+2
+00:00:03,851 --> 00:00:09,590
+Epsilon's findings come back only partially verified: five references are fabricated.
+
+3
+00:00:09,590 --> 00:00:17,868
+Then scoring runs on six components: detection, evidence, remediation, calibration, false positives, and latency.
+
+4
+00:00:17,868 --> 00:00:21,453
+Gamma's noise costs it a third of its false-positive score.
+
+5
+00:00:21,453 --> 00:00:24,731
+Epsilon is flagged, and its effective score is halved.
+
+6
+00:00:24,731 --> 00:00:26,197
+Beta ranks first.
+
+7
+00:00:26,197 --> 00:00:28,455
+Confident prose does not pay here.
+
+8
+00:00:28,455 --> 00:00:30,024
+Grounded evidence does.
+

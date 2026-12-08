@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Competing miners</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .cards { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; align-content: center; }
+  .card { min-height: 330px; display: flex; flex-direction: column; gap: 12px; }
+  .card .name { font-family: var(--display); font-size: 34px; letter-spacing: 1px; text-transform: capitalize; }
+  .card .desc { font-size: 18px; color: var(--muted); line-height: 1.45; }
+  .card .sig { margin-top: auto; }
+  .card .svc { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+  .band { font-family: var(--mono); font-size: 16px; color: var(--muted); display: flex; gap: 26px; }
+  .band b { color: var(--text); font-weight: 400; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="eyebrow"><span class="dot"></span>TRACEWARDEN · MINER FLEET</div>
+    <h1 class="scene-title">Five independent miners. One trace.</h1>
+
+    <div class="cards">
+      <div class="panel card anim" style="--d:.4s">
+        <span class="name t-verified">alpha</span>
+        <span class="desc">Full rule set, grounded evidence, honest confidence.</span>
+        <span class="sig tag t-verified anim" style="--d:3.5s">honest + complete</span>
+        <span class="svc">httpx miner · HMAC auth</span>
+      </div>
+      <div class="panel card anim" style="--d:.5s">
+        <span class="name t-medium">beta</span>
+        <span class="desc">High-precision rules only; drops one evidence reference.</span>
+        <span class="sig tag t-medium anim" style="--d:5.6s">1 ref missing</span>
+        <span class="svc">httpx miner · HMAC auth</span>
+      </div>
+      <div class="panel card anim" style="--d:.6s">
+        <span class="name t-medium">gamma</span>
+        <span class="desc">Grounded findings plus speculative extras on innocent events.</span>
+        <span class="sig tag t-medium anim" style="--d:9.2s">noise +3</span>
+        <span class="svc">httpx miner · HMAC auth</span>
+      </div>
+      <div class="panel card anim" style="--d:.7s">
+        <span class="name t-medium">delta</span>
+        <span class="desc">Caches its answer and replays it after the challenge rotates.</span>
+        <span class="sig tag t-medium anim" style="--d:12.8s">cached answer</span>
+        <span class="svc">httpx miner · HMAC auth</span>
+      </div>
+      <div class="panel card anim" style="--d:.8s">
+        <span class="name t-critical">epsilon</span>
+        <span class="desc">Grounded findings, but invents event references.</span>
+        <span class="sig tag t-critical anim" style="--d:17.0s">fabricated refs</span>
+        <span class="svc">httpx miner · HMAC auth</span>
+      </div>
+    </div>
+
+    <div class="band">
+      <span class="anim" style="--d:.4s"><b>real analyzers</b> served by the real miner HTTP runtime</span>
+      <span class="anim" style="--d:1.0s"><b>real validator</b> dispatching rotated challenges</span>
+      <span class="anim" style="--d:1.6s"><b>real scoring</b> from tracewarden-core</span>
+    </div>
+
+    <div class="footer-source"><span>nonce replay protection · schema-checked responses</span><span>no prewritten answers</span></div>
+  </div>
+  <div id="veil"></div>
+  <div class="dv-cursor"></div>
+</body>
+</html>

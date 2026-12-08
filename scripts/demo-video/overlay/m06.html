@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The product</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .tiles { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; gap: 18px; }
+  .tile { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+  .tile .name { font-family: var(--display); font-size: 28px; letter-spacing: .5px; }
+  .tile .desc { font-size: 16.5px; color: var(--muted); line-height: 1.45; }
+  .tile .idx { font-family: var(--mono); font-size: 13px; color: var(--signal); letter-spacing: .2em; }
+  .apirow { display: flex; align-items: center; gap: 16px; border: 1px solid rgba(138,117,255,.4); border-radius: 10px; padding: 16px 24px; background: rgba(138,117,255,.06); font-family: var(--mono); font-size: 17px; }
+  .apirow .k { color: var(--violet); letter-spacing: .16em; text-transform: uppercase; font-size: 13px; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="eyebrow"><span class="dot"></span>TRACEWARDEN · ENTERPRISE PLATFORM</div>
+    <h1 class="scene-title">The product around the network.</h1>
+
+    <div class="tiles">
+      <div class="panel tile anim" style="--d:.4s"><span class="idx">01</span><span class="name">Trace ingestion</span><span class="desc">OTLP, JSON and agent-framework adapters, schema-validated and normalized before analysis.</span></div>
+      <div class="panel tile anim" style="--d:.7s"><span class="idx">02</span><span class="name">Investigation workspace</span><span class="desc">Timeline, event details, tool map, miner comparison and validator results in one place.</span></div>
+      <div class="panel tile anim" style="--d:1.0s"><span class="idx">03</span><span class="name">Evidence vault</span><span class="desc">Artifact references, verification records and analysis provenance for every finding.</span></div>
+      <div class="panel tile anim" style="--d:1.3s"><span class="idx">04</span><span class="name">Remediation replay</span><span class="desc">Proposed containment is replayed in a sandbox and measured before anyone trusts it.</span></div>
+      <div class="panel tile anim" style="--d:1.6s"><span class="idx">05</span><span class="name">Incidents</span><span class="desc">Findings become assigned, auditable incidents with response history.</span></div>
+      <div class="panel tile anim" style="--d:1.9s"><span class="idx">06</span><span class="name">Dashboard</span><span class="desc">Every workspace area: network, research, remediation, developers and organization.</span></div>
+    </div>
+
+    <div class="apirow anim" style="--d:12.5s">
+      <span class="k">API</span>
+      <span>multi-tenant · plans as data · entitlements · usage metering · signed webhooks</span>
+    </div>
+
+    <div class="footer-source"><span>tracewarden.aiazimara.com</span><span>evidence-first, end to end</span></div>
+  </div>
+  <div id="veil"></div>
+  <div class="dv-cursor"></div>
+</body>
+</html>

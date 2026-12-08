@@ -1,0 +1,20 @@
+1
+00:00:00,100 --> 00:00:02,842
+An agent takes actions with real permissions.
+
+2
+00:00:02,792 --> 00:00:06,044
+It reads a file, calls a tool, sends an email.
+
+3
+00:00:06,044 --> 00:00:08,940
+When something goes wrong, logs tell you what happened.
+
+4
+00:00:08,940 --> 00:00:12,690
+They do not tell you whether it was dangerous, or why you should believe it.
+
+5
+00:00:12,690 --> 00:00:18,685
+TRACEWARDEN turns an agent's execution into a trace, and has a decentralized network analyze it.
+

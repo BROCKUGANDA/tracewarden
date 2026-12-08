@@ -1,0 +1,209 @@
+/* OBSIDIAN SIGNAL - shared overlay base for the TRACEWARDEN demo video. */
+
+:root {
+  --delta: 0s;
+  --bg: #080b12;
+  --surface: #0c1220;
+  --surface-2: #111a29;
+  --hairline: #223149;
+  --text: #e9f0f7;
+  --muted: #98a9ba;
+  --signal: #37d9d0;
+  --violet: #8a75ff;
+  --blue: #5798ff;
+  --critical: #ff526b;
+  --high: #ff8b62;
+  --medium: #f1bd59;
+  --low: #64b7e8;
+  --verified: #55d6a2;
+  --display: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+  --mono: "Consolas", "Cascadia Mono", monospace;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(34, 49, 73, 0.32) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(34, 49, 73, 0.32) 1px, transparent 1px);
+  background-size: 64px 64px;
+  pointer-events: none;
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(1200px 700px at 22% 0%, rgba(55, 217, 208, 0.07), transparent 60%);
+  pointer-events: none;
+}
+
+.stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 72px 96px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+/* --- header ---------------------------------------------------------- */
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--mono);
+  font-size: 15px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.eyebrow .dot { width: 8px; height: 8px; border-radius: 2px; background: var(--signal); }
+
+.scene-title {
+  font-family: var(--display);
+  font-size: 58px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  line-height: 1.05;
+}
+.scene-sub { font-size: 20px; color: var(--muted); margin-top: 6px; }
+
+/* --- panels ---------------------------------------------------------- */
+
+.panel {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 22px 26px;
+}
+.panel-title {
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+.panel-title.signal { color: var(--signal); }
+
+.row { display: flex; align-items: center; gap: 14px; }
+.grow { flex: 1; }
+.mono { font-family: var(--mono); }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 16px;
+  white-space: nowrap;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 13px;
+  border: 1px solid currentColor;
+}
+.t-critical { color: var(--critical); }
+.t-high { color: var(--high); }
+.t-medium { color: var(--medium); }
+.t-low { color: var(--low); }
+.t-verified { color: var(--verified); }
+.t-signal { color: var(--signal); }
+.t-violet { color: var(--violet); }
+.t-muted { color: var(--muted); }
+
+/* --- tables ---------------------------------------------------------- */
+
+table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 17px; }
+th {
+  text-align: left;
+  font-size: 12.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 400;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+td { padding: 9px 12px; border-bottom: 1px solid rgba(34, 49, 73, 0.55); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+tr.flagged td { background: rgba(255, 82, 107, 0.07); }
+tr.warn td { background: rgba(241, 189, 89, 0.06); }
+
+/* --- animation contract ---------------------------------------------- */
+
+.anim { opacity: 0; transform: translateY(14px); }
+body.playing .anim {
+  animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  animation-delay: calc(var(--d, 0s) - var(--delta));
+}
+@keyframes rise { to { opacity: 1; transform: none; } }
+
+.anim-fade { opacity: 0; }
+body.playing .anim-fade {
+  animation: fade 0.9s ease forwards;
+  animation-delay: calc(var(--d, 0s) - var(--delta));
+}
+@keyframes fade { to { opacity: 1; } }
+
+.anim-glow { opacity: 0; }
+body.playing .anim-glow {
+  animation: glow 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  animation-delay: calc(var(--d, 0s) - var(--delta));
+}
+@keyframes glow {
+  0% { opacity: 0; box-shadow: 0 0 0 rgba(55, 217, 208, 0); }
+  60% { opacity: 1; box-shadow: 0 0 42px rgba(55, 217, 208, 0.28); }
+  100% { opacity: 1; box-shadow: 0 0 22px rgba(55, 217, 208, 0.14); }
+}
+
+/* --- footer ---------------------------------------------------------- */
+
+.footer-source {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+/* --- veil + cursor ---------------------------------------------------- */
+
+#veil {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  z-index: 99;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.8s ease 0.5s;
+}
+body.playing #veil { opacity: 0; }
+
+.dv-cursor { display: none !important; }

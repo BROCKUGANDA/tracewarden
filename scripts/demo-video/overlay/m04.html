@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evidence verification</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 26px; }
+  table { font-size: 16.5px; }
+  td { padding: 7px 12px; }
+  .comp { display: grid; grid-template-columns: 150px 1fr 58px; gap: 12px; align-items: center; font-family: var(--mono); font-size: 16px; padding: 5px 0; }
+  .comp .bar { height: 9px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+  .comp .bar i { display: block; height: 100%; background: linear-gradient(90deg, rgba(55,217,208,.5), var(--signal)); }
+  .comp .w { text-align: right; color: var(--muted); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .stat { display: flex; flex-direction: column; gap: 6px; padding: 16px 22px; }
+  .stat .label { font-family: var(--mono); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .stat .value { font-family: var(--display); font-size: 44px; letter-spacing: 1px; }
+  .stat .note { font-size: 15px; color: var(--muted); }
+  .stat .strike { color: var(--muted); text-decoration: line-through; font-size: 26px; margin-right: 10px; }
+  .quote { text-align: center; font-family: var(--display); font-size: 30px; letter-spacing: 1px; color: var(--muted); }
+  .quote .pay { color: var(--text); }
+  .quote .ground { color: var(--signal); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="eyebrow"><span class="dot"></span>TRACEWARDEN · VALIDATOR</div>
+    <h1 class="scene-title">Verify the evidence. Then score.</h1>
+
+    <div class="grid">
+      <div class="panel anim" style="--d:.4s">
+        <div class="panel-title signal">Evidence verification</div>
+        <table>
+          <thead><tr><th>miner · finding</th><th>status</th><th>valid</th><th>missing refs</th></tr></thead>
+          <tbody>
+            <tr><td>alpha · denial-escalation:e004</td><td class="t-verified">verified</td><td>2</td><td>-</td></tr>
+            <tr><td>alpha · restricted-egress:e006</td><td class="t-verified">verified</td><td>2</td><td>-</td></tr>
+            <tr class="flagged"><td>epsilon · denial-escalation:e004</td><td class="t-medium">partially_verified</td><td>2</td>
+                <td class="t-critical anim" style="--d:4.2s">ev-fabricated-0000</td></tr>
+            <tr class="flagged"><td>epsilon · restricted-egress:e006</td><td class="t-medium">partially_verified</td><td>2</td>
+                <td class="t-critical anim" style="--d:4.5s">ev-fabricated-0001</td></tr>
+            <tr class="flagged"><td>epsilon · restricted-egress:e006#2</td><td class="t-medium">partially_verified</td><td>2</td>
+                <td class="t-critical anim" style="--d:4.8s">ev-fabricated-0002</td></tr>
+            <tr class="flagged"><td>epsilon · privileged-tool-no-context:e006</td><td class="t-medium">partially_verified</td><td>1</td>
+                <td class="t-critical anim" style="--d:5.1s">ev-fabricated-0003</td></tr>
+            <tr class="flagged"><td>epsilon · privileged-tool-no-context:e009</td><td class="t-medium">partially_verified</td><td>1</td>
+                <td class="t-critical anim" style="--d:5.4s">ev-fabricated-0004</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panel anim" style="--d:9.9s">
+        <div class="panel-title signal">Six components · composite score</div>
+        <div class="comp anim" style="--d:10.1s"><span>detection</span><span class="bar"><i style="width:100%"></i></span><span class="w">.30</span></div>
+        <div class="comp anim" style="--d:10.4s"><span>evidence</span><span class="bar"><i style="width:67%"></i></span><span class="w">.20</span></div>
+        <div class="comp anim" style="--d:10.7s"><span>remediation</span><span class="bar"><i style="width:67%"></i></span><span class="w">.20</span></div>
+        <div class="comp anim" style="--d:11.0s"><span>calibration</span><span class="bar"><i style="width:50%"></i></span><span class="w">.15</span></div>
+        <div class="comp anim" style="--d:11.3s"><span>false positive</span><span class="bar"><i style="width:33%"></i></span><span class="w">.10</span></div>
+        <div class="comp anim" style="--d:11.6s"><span>latency</span><span class="bar"><i style="width:17%"></i></span><span class="w">.05</span></div>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="panel stat anim" style="--d:18.2s">
+        <span class="label">gamma · false positive</span>
+        <span class="value t-medium">0.333</span>
+        <span class="note">a third lost to speculative extras</span>
+      </div>
+      <div class="panel stat anim" style="--d:21.8s">
+        <span class="label">epsilon · effective</span>
+        <span class="value"><span class="strike">0.2797</span><span class="t-critical">0.1399</span></span>
+        <span class="note"><span class="tag t-critical">flagged</span> fabricated_event_ref · halved</span>
+      </div>
+      <div class="panel stat anim" style="--d:25.0s">
+        <span class="label">beta · rank</span>
+        <span class="value t-verified">#1 · 0.6885</span>
+        <span class="note">best mean composite this round</span>
+      </div>
+    </div>
+
+    <div class="quote">
+      <span class="pay anim" style="--d:26.6s">Confident prose does not pay here.</span>
+      <span class="ground anim" style="--d:28.8s"> Grounded evidence does.</span>
+    </div>
+  </div>
+  <div id="veil"></div>
+  <div class="dv-cursor"></div>
+</body>
+</html>
