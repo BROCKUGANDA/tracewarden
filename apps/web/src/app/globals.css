@@ -1,0 +1,166 @@
+@import "@tracewarden/design-system/tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    /* High-contrast mode is toggled by setting data-contrast="high" on <html>. */
+    --wc-text-primary: #e6ecf5;
+    --wc-text-secondary: #a7b4c8;
+    --wc-text-muted: #6f7f97;
+    --wc-border: rgba(167, 180, 200, 0.14);
+    --wc-panel: rgba(17, 26, 41, 0.72);
+    --wc-focus: var(--accent-signal-cyan);
+  }
+
+  [data-contrast="high"] {
+    --wc-text-primary: #ffffff;
+    --wc-text-secondary: #d8e0ec;
+    --wc-text-muted: #b6c2d4;
+    --wc-border: rgba(230, 236, 245, 0.42);
+    --wc-panel: rgba(8, 11, 18, 0.96);
+    --wc-focus: #ffe24d;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--obsidian-950);
+    color: var(--wc-text-primary);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "ss01", "cv05";
+  }
+
+  /* Engineered background: faint grid + radial signal bloom, no gradient soup. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background-image:
+      linear-gradient(rgba(167, 180, 200, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(167, 180, 200, 0.035) 1px, transparent 1px),
+      radial-gradient(900px 500px at 78% -10%, rgba(55, 217, 208, 0.07), transparent 60%),
+      radial-gradient(700px 400px at 8% 110%, rgba(138, 117, 255, 0.05), transparent 60%);
+    background-size: 44px 44px, 44px 44px, 100% 100%, 100% 100%;
+  }
+
+  [data-contrast="high"] body::before {
+    background-image: none;
+  }
+
+  ::selection {
+    background: rgba(55, 217, 208, 0.28);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--wc-focus);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  /* Slim engineered scrollbars. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--obsidian-700) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--obsidian-700);
+    border-radius: 4px;
+  }
+}
+
+@layer utilities {
+  .text-muted {
+    color: var(--wc-text-muted);
+  }
+  .text-secondary {
+    color: var(--wc-text-secondary);
+  }
+  .border-hairline {
+    border-color: var(--wc-border);
+  }
+  .panel {
+    background: var(--wc-panel);
+    border: 1px solid var(--wc-border);
+    backdrop-filter: blur(6px);
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .grid-lines {
+    background-image:
+      linear-gradient(rgba(167, 180, 200, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(167, 180, 200, 0.06) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+}
+
+/* Brand mark: live observation point. Disabled under reduced motion by the
+   global media rule below; the mark stays fully legible without it. */
+.tw-mark-core {
+  animation: tw-signal 2.8s ease-in-out infinite;
+  transform-origin: 32px 29px;
+}
+@keyframes tw-signal {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-mark-core {
+    animation: none;
+  }
+}
+
+/* Static orbit fallback: a single slow rotation of the whole SVG. */
+.tw-orbit-live {
+  animation: tw-orbit 90s linear infinite;
+  transform-origin: center;
+}
+@keyframes tw-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-orbit-live {
+    animation: none;
+  }
+}

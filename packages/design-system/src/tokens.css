@@ -1,0 +1,41 @@
+/* OBSIDIAN SIGNAL tokens. Generated from tokens.ts (toCssVariables). */
+:root {
+  --obsidian-950: #080B12;
+  --obsidian-900: #0C1220;
+  --obsidian-850: #111A29;
+  --obsidian-800: #172234;
+  --obsidian-700: #223149;
+
+  --accent-signal-cyan: #37D9D0;
+  --accent-intelligence-violet: #8A75FF;
+  --accent-electric-blue: #5798FF;
+
+  --semantic-critical: #FF526B;
+  --semantic-high: #FF8B62;
+  --semantic-medium: #F1BD59;
+  --semantic-low: #64B7E8;
+  --semantic-verified: #55D6A2;
+  --semantic-neutral: #A7B4C8;
+
+  --font-display: "Space Grotesk", sans-serif;
+  --font-body: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-2xl: 32px;
+  --space-3xl: 48px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

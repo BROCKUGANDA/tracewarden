@@ -1,0 +1,32 @@
+[project]
+name = "tracewarden-demo-personas"
+version = "0.1.0"
+description = "Five deterministic miner personas for the TRACEWARDEN signature demo, built on the real miner analyzers."
+requires-python = ">=3.11"
+dependencies = [
+  "tracewarden-core",
+  "tracewarden-miner-runtime",
+  "tracewarden-validator-runtime",
+  "tracewarden-benchmark-foundry",
+  "pydantic>=2.7,<3",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "httpx>=0.27"]
+
+[tool.uv.sources]
+tracewarden-core = { path = "../../packages/python/tracewarden-core" }
+tracewarden-miner-runtime = { path = "../miner-runtime" }
+tracewarden-validator-runtime = { path = "../validator-runtime" }
+tracewarden-benchmark-foundry = { path = "../benchmark-foundry" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/demo_personas"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

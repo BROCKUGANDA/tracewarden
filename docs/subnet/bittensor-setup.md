@@ -1,0 +1,332 @@
+# Bittensor setup and testnet guide
+
+How to stand up wallets, a miner and a validator for TRACEWARDEN on
+Bittensor, and how to test everything you can test without a live chain.
+
+> **Verification status.** This document marks every step as one of:
+>
+> - **verified locally** - run in this repository with the deterministic
+>   `LocalChainClient` (no chain needed);
+> - **verified on testnet** - `BittensorChainClient` read-only calls
+>   (`metagraph`, `registration`, weight reads) were executed against the
+>   Bittensor testnet with bittensor 11.3.8 (netuid 1, block 8.61M: 90
+>   axon-announced miners, 129 validators). Windows cannot install the SDK
+>   (no Windows wheels for `bittensor-core`; source builds are
+>   execution-blocked), so run it in WSL/Linux: a ready-made environment
+>   exists at `~/btenv` in WSL Ubuntu on this machine.
+> - **requires live testnet + funded wallet** - weight submission and
+>   registration; they refuse with `btcli` instructions until a wallet
+>   exists. See section 3 and the faucet notes in the task register.
+>
+> Never run the testnet steps against mainnet with real funds until you have
+> completed them on testnet first.
+
+## 1. What TRACEWARDEN needs from the chain
+
+The validator talks to the chain only through the `ChainClient` protocol in
+`services/validator-runtime/src/tracewarden_validator/chain/client.py`:
+
+| Method | Chain meaning |
+| --- | --- |
+| `metagraph(netuid)` | Registered miners (hotkey, uid, endpoint, stake) and validator hotkeys |
+| `register(hotkey, netuid, endpoint_url)` | Register a miner and read back its uid |
+| `registration(hotkey, netuid)` | Whether a hotkey is registered |
+| `submit_weights(netuid, weights)` | Set hotkey → u16 weights |
+| `last_weight_submission(netuid)` | Last submission (for the tempo interval) |
+| `challenge_rotation(netuid)` | Current benchmark rotation id |
+
+Two implementations exist:
+
+- `LocalChainClient` (`chain/local.py`) - deterministic, in-memory, **verified
+  locally**. It only returns what was explicitly registered with it.
+- `BittensorChainClient` (`chain/bittensor_client.py`) - the real client over
+  the documented bittensor v11 surface: reads via `subtensor.neurons.all` and
+  `subtensor.weights.weights`; weight submission via the intent pipeline
+  (`bt.intents.build('set_weights', ...)` → `sub.plan` → `sub.execute`)
+  under a `bt.Policy` spend cap (`BT_MAX_SPEND_TAO`, default 1.0 TAO).
+  **Reads and the plan-refusal path verified live on testnet**
+  (bittensor 11.3.8). Writes need a loaded wallet and refuse with
+  instructions when it is missing; the SDK imports lazily, so the module
+  works everywhere and never fabricates chain data.
+
+A full live testnet weight submission additionally needs a registered netuid
+owned by a funded coldkey. Everything below that does not need chain state
+is runnable today.
+
+## 2. Install the Bittensor SDK v11
+
+**requires live testnet** (not installed in this environment).
+
+```bash
+python -m venv .venv-bt
+. .venv-bt/bin/activate            # Windows: .venv-bt\Scripts\activate
+pip install "bittensor>=11,<12"
+btcli --version
+python -c "import bittensor; print(bittensor.__version__)"
+```
+
+Use a separate environment from the service venvs: the services do not
+depend on `bittensor`, only the (future) chain adapter does.
+
+## 3. Create wallets (coldkey / hotkey)
+
+**requires live testnet.**
+
+```bash
+# Coldkey: holds TAO, controls registration. Create once, back it up.
+btcli wallet new_coldkey --wallet.name tw-test
+
+# Hotkey: the identity miners and validators register with.
+btcli wallet new_hotkey --wallet.name tw-test --wallet.hotkey miner-1
+btcli wallet new_hotkey --wallet.name tw-test --wallet.hotkey validator-1
+
+btcli wallet list
+```
+
+Rules:
+
+- One coldkey, separate hotkeys per role/machine.
+- The miner hotkey you register on chain is the one you set as
+  `TW_MINER_HOTKEY`; the miner runtime reports it on `/healthz` but does not
+  read the chain itself.
+- The validator hotkey is the key id validators sign requests with; miners
+  hold a shared secret per validator hotkey in `TW_VALIDATOR_SECRETS` (see
+  `docs/miner-integration-guide.md`). There is no `TW_VALIDATOR_HOTKEY`
+  environment variable today: the CLI dispatches with the hotkey recorded in
+  `miners.json`.
+- Never commit mnemonics or key files; `.gitignore` excludes `.env*`.
+  Note that `infrastructure/docker/docker-compose.yml` mounts
+  `${TRACEWARDEN_WALLET_DIR:-~/.bittensor/wallets}` read-only into the miner
+  containers even though the miner runtime does not use wallets; remove that
+  mount in your deployment (tracked as R-6 in
+  `docs/security/remediation-register.md`).
+
+## 4. Get testnet TAO (funding)
+
+**requires live testnet.** The legacy `btcli wallet faucet` command was removed
+in the v11 CLI, and the automated testnet faucet is disabled. The current,
+official way to fund a testnet coldkey is a manual request:
+
+1. Join the Bittensor Discord (<https://discord.gg/bittensor>) and request test
+   TAO in the testnet-TAO request channel, quoting your coldkey ss58 address.
+2. Verify arrival:
+
+```bash
+~/btenv/bin/btcli wallet balance --wallet tracewarden -n test
+```
+
+The TRACEWARDEN testnet wallet is already generated in WSL
+(`~/.bittensor/wallets/tracewarden`, coldkey + `default` hotkey, sr25519):
+
+- coldkey: `5HVesp5tFrz9XcoYwkva2KKcXCiM8XGftqiHXFqWdP8YguUf`
+- hotkey: `5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH`
+
+Balance was verified on-chain at block 8,613,497 (0 TAO, awaiting funding).
+Fund the *coldkey*; registration and fees burn from it. Testnet amounts are
+small but not free. Note the keys were created with `--no-password`
+(unencrypted on disk) - acceptable for a throwaway testnet wallet only.
+
+## 5. Register on the subnet
+
+**requires live testnet.** You need the netuid TRACEWARDEN uses on testnet.
+
+```bash
+# Discover the exact op catalog (JSON, agent-friendly) before mutating:
+btcli tools --json
+
+# Miner: register the hotkey (burn-based registration on most subnets).
+# Preview with --dry-run first; it shows the fee and refuses nothing.
+btcli subnets register --netuid <NETUID> --wallet tracewarden --wallet-hotkey default --dry-run
+btcli subnets register --netuid <NETUID> --wallet tracewarden --wallet-hotkey default
+
+# Validator hotkeys are registered the same way; stake makes them validators.
+btcli stake add --amount 100 --wallet tracewarden --wallet-hotkey default --netuid <NETUID>
+```
+
+Flags: `--wallet` names the coldkey wallet, `--wallet-hotkey` the hotkey
+within it; `--network test` (or `-n test`) overrides the configured network
+for one call. Precedence: CLI flag > `BT_*` env var > `btcli config` file.
+
+Check the metagraph:
+
+```bash
+btcli subnets metagraph --netuid <NETUID>
+```
+
+Registration cost is the economic sybil barrier (see
+`docs/economics/incentive-mechanism.md`).
+
+### 5.1 Devnet bring-up (verified live, 2026-02)
+
+Before testnet funding arrived, the full pipeline was brought up on **devnet**
+(`wss://dev.chain.opentensor.ai:443`, SDK network name `devnet`). Devnet has no
+faucet either, but its standard Substrate dev URIs are pre-funded:
+`//Alice` τ0.23, `//Bob` τ2.0, `//Charlie` τ6.99.
+
+Verified sequence (all on-chain):
+
+1. Fund the coldkey: `//Charlie` → tracewarden coldkey, τ2.0, tx `2045704-0006`.
+   A plain object exposing `coldkey`/`coldkeypub`/`hotkey` = `Keypair.from_uri(uri)`
+   satisfies the SDK's wallet protocol for signing.
+2. Register the hotkey on netuid 3 (free slots, burn τ0.0005): UID 276,
+   tx `2045821-0007`.
+3. Stake τ0.5 to the hotkey on netuid 3: tx `2045825-0006`.
+
+**Devnet quirk: `Token.BelowMinimum` on burned registration.** With devnet's
+min burn of τ0.0005, the registration's TAO→alpha swap fee
+(`fee = in × rate/(65535−rate)`, rate ≈ 33 ≈ 0.05%) is ~252 rao. In v11,
+100% of swap fees go to the **raw Aura block-author account**
+(`BlockAuthorFromAura` returns the authority key, unmapped). Devnet's five
+Aura authority accounts are unfunded, and transferring a sub-ED amount (ED =
+500 rao) to a non-existent account fails `Balances.BelowMinimum` — "The
+receiving account would end up below the existential deposit". Diagnosis came
+from the `ExtrinsicFailed` events of the shielded inner extrinsic plus the
+subtensor source (`pallets/swap/src/pallet/swap_step.rs`,
+`runtime/src/lib.rs BlockAuthorFromAura`). Fix: fund the authority accounts.
+Their ss58 addresses are derivable from `Aura.Authorities` storage (32-byte
+account, SS58 prefix 42); τ0.001 each suffices. After funding, registration
+succeeds (tx `2045821-0007`). This does not affect testnet/mainnet, where the
+burn (τ0.3+) produces fees above ED.
+
+**Weight submission:** the subnet's `weights_rate_limit` (100 blocks on
+netuid 3) gates the first `set_weights` from a freshly registered key; the
+SDK preflight reports "Retry in ~N blocks" rather than submitting. No
+validator permit is required to pass preflight on a started subnet.
+
+**Verified submission (tx `2045927-0006`, block 2045929):** netuid 3 runs
+commit-reveal (`commit_reveal_weights_enabled`), so the SDK's `set_weights`
+commits a timelocked ciphertext (`SubtensorModule.TimelockedWeightsCommitted`)
+and the **chain auto-reveals** it at `reveals_at` — after which
+`SubtensorModule.Weights[3][276] = [(276, 65535)]` is publicly readable.
+A rate-limited second `set_weights` during the commit window is refused
+("last set N blocks ago") but nothing is lost: the pending commit reveals on
+its own. `BittensorChainClient.last_weight_submission` reads the public row
+back (it keys rows by the wallet's hotkey ss58 address, not the local hotkey
+name). Live tests: `tests/test_chain.py::test_bittensor_live_devnet_*`.
+
+## 6. Run a miner
+
+**verified locally** (no chain):
+
+```bash
+cd services/miner-runtime
+uv venv .venv && uv pip install -e ".[test]"
+
+# The shared secret is per validator hotkey; hex-encode it (32 bytes shown).
+TW_MINER_HOTKEY=miner-1 \
+TW_VALIDATOR_SECRETS=validator-1=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff \
+TW_MINER_HOST=0.0.0.0 TW_MINER_PORT=9100 \
+.venv/Scripts/python -m tracewarden_miner      # Linux/macOS: .venv/bin/python
+
+curl -s http://127.0.0.1:9100/healthz
+# {"status":"ok","miner_hotkey":"miner-1","analyzer":{"name":"rule-based","version":"1.0.0"}}
+```
+
+Optional: `TW_MINER_ANALYZER=strict` selects the high-precision analyzer.
+
+The miner does **not** talk to the chain. It only needs to be reachable at the
+endpoint URL recorded in its registration; advertising that endpoint on chain
+is operator tooling (**requires live testnet**).
+
+## 7. Run a validator
+
+`C:/Users/HP/tmp` below is this machine's scratch directory; substitute your own path.
+
+The validator's production loop is `ValidatorRuntime`
+(`services/validator-runtime/src/tracewarden_validator/runtime.py`); the CLI
+runs one local round. **verified locally**:
+
+```bash
+# 1. Produce a benchmark (benchmark-foundry).
+cd services/benchmark-foundry
+.venv/Scripts/python -m foundry generate --scenario prompt_injection --count 50 \
+    --seed 42 --generated-at 1767225600 --out C:/Users/HP/tmp/twbench
+wc -l C:/Users/HP/tmp/twbench/prompt_injection/1.0.0/validation.jsonl
+
+# 2. Describe miners and start one (miner-runtime, section 6).
+mkdir -p C:/Users/HP/tmp/twrun
+cat > C:/Users/HP/tmp/twrun/miners.json <<'JSON'
+[{"hotkey": "miner-1", "base_url": "http://127.0.0.1:9100",
+  "secret_hex": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"}]
+JSON
+
+# 3. Run the validator CLI against one benchmark split.
+cd services/validator-runtime
+.venv/Scripts/python -m tracewarden_validator \
+    --benchmark C:/Users/HP/tmp/twbench/prompt_injection/1.0.0/validation.jsonl \
+    --miners C:/Users/HP/tmp/twrun/miners.json \
+    --records C:/Users/HP/tmp/twrun/records
+```
+
+The miner from section 6 must be running. In this environment the 50-case
+generation yields 10 validation cases; a run over them reports a mean per
+miner and a recorded local weight submission:
+
+```
+miner-1: mean=0.3452 effective=0.3452 n=10 flags=-
+weights submitted at block 3 (1 miners)
+```
+
+The weights line comes from `LocalChainClient` (`tx_hash` `local-00000003`): it
+records a submission, it is not a chain transaction. Use
+`--no-submit` to evaluate without submitting.
+
+## 8. Submitting weights on chain
+
+**requires live testnet** and an implemented `BittensorChainClient.submit_weights`.
+The runtime already:
+
+- normalizes scores to u16 weights summing to 65535
+  (`tracewarden_core.weights.normalize_weights`),
+- refuses to submit more often than
+  `ValidatorConfig.min_weight_submission_interval_blocks` (default 100),
+- persists a `WeightSubmissionRecord` with `scoring_version`,
+  `benchmark_version`, block and tx hash.
+
+On the real chain, weights take effect after the subnet tempo; verify
+inclusion in a finalized block by reading back `last_weight_submission`
+(metagraph weights) rather than trusting the extrinsic receipt alone.
+
+## 9. Monitoring
+
+- **Records**: `evaluations.jsonl` and `weight_submissions.jsonl` in the
+  `--records` directory. Every row carries `scoring_version` and
+  `benchmark_version`; `suspicion_flags` lists `fabricated_event_ref` /
+  `duplicate_response_across_rotations`.
+- **CLI stderr**: dispatch/evaluation failures are summarized by reason, and
+  an empty aggregate exits non-zero - a silently empty result is never
+  reported as success.
+- **Grafana / Prometheus**: dashboards described in
+  `docs/operations/README.md` cover validator weight submission and miner
+  response rate once the services emit metrics in deployed environments.
+
+## 10. Troubleshooting
+
+| Symptom | Cause |
+| --- | --- |
+| `weight submission` skipped | Within `min_weight_submission_interval_blocks` of the last one |
+| `no valid miner responses` | Every miner timed out, errored, or returned an invalid/incomplete response |
+| Miner returns `401 nonce already used (replay)` | The same nonce was reused - generate a fresh nonce per request |
+| Miner returns `401 timestamp outside allowed skew` | Clock drift over 60 s between validator and miner |
+| `NotImplementedError: BittensorChainClient is an adapter seam` | Expected until the real adapter is implemented |
+
+## 6. Gamma: the on-subnet service-payment rail
+
+TRACEWARDEN's service hotkey can accept gamma (dollar-valued credits,
+10^9 units per USD) from customers on the subnet. The adapter is
+`tracewarden_validator.chain.GammaServiceClient`:
+
+- Reads (free, unsigned, verified live on testnet): `deposit()` (deposit at a
+  hotkey, or `None`), `spent_by()` (on-chain usage row — what a customer
+  hotkey spent at our service; this reconciles usage metering),
+  `service_listing()` (registered service URL, or `None`), `mint_quote()`.
+- Write: `set_service(netuid, url)` lists TRACEWARDEN's service URL via the
+  documented intent pipeline under the `bt.Policy` spend cap. It refuses with
+  `btcli` instructions until the wallet exists, then with the SDK's preflight
+  error until the hotkey is registered and funded — it never fakes a listing.
+
+Current testnet state (verified at block ~8,613,750): no deposit at our
+hotkey, no service registered on netuid 1, and **gamma minting disabled
+network-wide or on the subnet** — the adapter surfaces that as
+`GammaDisabled` instead of swallowing it. Funding and gamma enablement are
+chain-side prerequisites; nothing in this repo can or should simulate them.

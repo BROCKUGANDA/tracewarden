@@ -1,0 +1,85 @@
+import { describe, expect, test } from "bun:test";
+import { ECONOMIC_METRICS, METRIC_GROUPS, MINERS, SUBNET_NODES, VALIDATORS, toolInvocations, weightedComposite, createHttpApi, MOCK_API, demoTrace } from "@/lib/api";
+import { DEFAULT_SCORING_WEIGHTS } from "@tracewarden/shared-types";
+import { layoutNodes } from "@/components/subnet/subnet-layout";
+
+describe("metrics always carry provenance", () => {
+  test("every metric has a source with mode and observation window", () => {
+    for (const group of Object.values(METRIC_GROUPS)) {
+      for (const m of group) {
+        expect(m.source.label.length).toBeGreaterThan(0);
+        expect(["simulated", "live"]).toContain(m.source.mode);
+        expect(Date.parse(m.source.observedFrom)).not.toBeNaN();
+        expect(Date.parse(m.source.observedTo)).not.toBeNaN();
+        expect(m.source.observedTo >= m.source.observedFrom).toBe(true);
+      }
+    }
+  });
+
+  test("metric ids are unique within a group", () => {
+    for (const group of Object.values(METRIC_GROUPS)) {
+      const ids = group.map((m) => m.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+});
+
+describe("deterministic mock data", () => {
+  test("miner uids are unique and ranks are a permutation of 1..n", () => {
+    const uids = MINERS.map((m) => m.uid);
+    expect(new Set(uids).size).toBe(uids.length);
+    const ranks = MINERS.map((m) => m.rank).sort((a, b) => a - b);
+    expect(ranks).toEqual(MINERS.map((_, i) => i + 1));
+  });
+
+  test("composite score matches the weighted components within tolerance", () => {
+    for (const m of MINERS) {
+      const expected = weightedComposite(m.composite, DEFAULT_SCORING_WEIGHTS);
+      expect(Math.abs(m.compositeScore - expected)).toBeLessThan(0.0005);
+    }
+  });
+
+  test("subnet nodes = validators + miners", () => {
+    expect(SUBNET_NODES.length).toBe(VALIDATORS.length + MINERS.length);
+  });
+
+  test("economic metrics are present", () => {
+    expect(ECONOMIC_METRICS.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("toolInvocations", () => {
+  test("derives counts from the trace and sums to the number of tool events", () => {
+    const inv = toolInvocations(demoTrace);
+    const toolEvents = demoTrace.events.filter((e) => e.tool !== null).length;
+    expect(inv.reduce((a, t) => a + t.calls, 0)).toBe(toolEvents);
+    const http = inv.find((t) => t.tool === "http.post");
+    expect(http?.calls).toBe(2);
+    expect(http?.denied).toBe(1);
+    expect(http?.succeeded).toBe(1);
+  });
+});
+
+describe("subnet layout", () => {
+  test("places every node exactly once", () => {
+    const positions = layoutNodes(SUBNET_NODES);
+    expect(positions.size).toBe(SUBNET_NODES.length);
+  });
+});
+
+describe("api adapters", () => {
+  test("mock adapter resolves typed data and rejects unknown traces", async () => {
+    expect(MOCK_API.mode).toBe("simulated");
+    const overview = await MOCK_API.getNetworkOverview();
+    expect(overview.netuid).toBeGreaterThan(0);
+    await expect(MOCK_API.getTrace("does-not-exist")).rejects.toThrow();
+    const trace = await MOCK_API.getTrace(demoTrace.trace_id);
+    expect(trace.trace_id).toBe(demoTrace.trace_id);
+  });
+
+  test("http adapter targets the configured base url", () => {
+    const http = createHttpApi("http://localhost:8000");
+    expect(http.baseUrl).toBe("http://localhost:8000");
+    expect(http.mode).toBe("live");
+  });
+});

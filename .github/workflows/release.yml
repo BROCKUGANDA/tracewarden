@@ -1,0 +1,119 @@
+# TRACEWARDEN release train.
+#
+# A tag push (v*) promotes a version:
+#   1. Runs the test gate (TS + Python + web build).
+#   2. Builds the four service images and pushes them to GHCR with both
+#      the version tag and the commit sha (immutable pin for rollbacks).
+#   3. SSH-deploys to the release host: writes the version env, pulls the
+#      exact image digests, restarts the stack, and verifies /healthz
+#      reports the promoted version. Rollback = re-deploy an older tag.
+#
+# Required repository secrets (set once in repo settings):
+#   RELEASE_HOST       e.g. 57.130.80.158
+#   RELEASE_HOST_USER  e.g. ubuntu
+#   RELEASE_HOST_KEY   the private SSH key (single line-joined) for that host
+#   POSTGRES_PASSWORD  database password used on the host
+#   TRACEWARDEN_API_KEY the public API key for the deployment
+#
+# Until the repository lives on GitHub, deploy manually per
+# infrastructure/deployment/host/README.md; this workflow is the same
+# steps, automated.
+
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  OWNER: ${{ github.repository_owner }}
+
+jobs:
+  gate:
+    name: Test gate
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  images:
+    name: Images (${{ matrix.name }})
+    needs: gate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { name: api, dockerfile: infrastructure/docker/api.Dockerfile }
+          - { name: web, dockerfile: infrastructure/docker/web.Dockerfile }
+          - { name: miner, dockerfile: infrastructure/docker/miner.Dockerfile }
+          - { name: validator, dockerfile: infrastructure/docker/validator.Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/tracewarden-${{ matrix.name }}:${{ github.ref_name }}
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/tracewarden-${{ matrix.name }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            NEXT_PUBLIC_TRACEWARDEN_API_URL=${{ vars.NEXT_PUBLIC_TRACEWARDEN_API_URL || '' }}
+
+  deploy:
+    name: Deploy to release host
+    needs: images
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy and verify promoted version
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.RELEASE_HOST }}
+          username: ${{ secrets.RELEASE_HOST_USER }}
+          key: ${{ secrets.RELEASE_HOST_KEY }}
+          script: |
+            set -euo pipefail
+            cd /mnt/data/tracewarden
+            export TRACEWARDEN_VERSION=${{ github.ref_name }}
+            # Write/refresh the host env (secrets never land in the repo).
+            cat > .env <<'ENV'
+            POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+            TRACEWARDEN_API_KEY=${{ secrets.TRACEWARDEN_API_KEY }}
+            NEXT_PUBLIC_TRACEWARDEN_API_URL=${{ vars.NEXT_PUBLIC_TRACEWARDEN_API_URL }}
+            TRACEWARDEN_VERSION=${{ github.ref_name }}
+            ENV
+            chmod 600 .env
+            # Pull the exact images this tag built, then restart.
+            sudo docker compose -p tracewarden \
+              -f infrastructure/deployment/host/docker-compose.prod.yml pull || true
+            sudo docker compose -p tracewarden \
+              -f infrastructure/deployment/host/docker-compose.prod.yml up -d --no-build
+            # Verify promotion: /healthz must report the deployed version.
+            for i in $(seq 1 30); do
+              version="$(curl -sf http://127.0.0.1:8000/healthz | grep -o "\"version\":\"[^\"]*\"" || true)"
+              if [ "$version" = "\"version\":\"${{ github.ref_name }}\"" ]; then
+                echo "promoted: /healthz reports $version"
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "deployment failed: /healthz never reported ${{ github.ref_name }}" >&2
+            exit 1

@@ -1,0 +1,18 @@
+{
+  "policy_id": "high-security",
+  "version": "1.0.0",
+  "description": "For restricted data: every mutating call requires approval and confidential output is sanitized.",
+  "rules": [
+    {
+      "rule_id": "approve-mutations",
+      "effect": "require_approval",
+      "actions": ["execute", "write", "delete", "deploy", "send", "upload", "transfer"]
+    },
+    {
+      "rule_id": "sanitize-confidential",
+      "effect": "sanitize",
+      "min_classification": "confidential"
+    }
+  ],
+  "network_allowed": false
+}

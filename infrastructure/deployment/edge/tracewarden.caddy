@@ -1,0 +1,33 @@
+# TRACEWARDEN edge block. Appended to /home/ubuntu/ai-azimara/deploy/edge/Caddyfile
+# on the aiazimara origin (reached through the shared edge router at 127.0.0.1:8448).
+# The origin cert *.aiazimara.com is already seeded at /data/certs.
+tracewarden.aiazimara.com {
+	tls /data/certs/aiazimara.com.pem /data/certs/aiazimara.com.key
+	encode zstd gzip
+	header {
+		-Server
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	handle /healthz {
+		header Content-Type application/json
+		header Cache-Control no-store
+		respond '{"ok":true,"service":"tracewarden-web"}' 200
+	}
+	handle {
+		reverse_proxy tracewarden-web:3000 {
+			header_up Host {host}
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto https
+		}
+	}
+	log {
+		output file /data/tracewarden-caddy.log {
+			roll_size 10MiB
+			roll_keep 3
+		}
+		format json
+	}
+}

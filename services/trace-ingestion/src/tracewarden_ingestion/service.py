@@ -1,0 +1,257 @@
+"""Ingestion service: the use-case layer shared by the HTTP API and CLI.
+
+Owns adapter dispatch, idempotency, normalization and the stored submission
+record. Thread-safe: concurrent submissions with one idempotency key
+serialize on a per-key lock and the second one replays the first result.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import threading
+from collections import OrderedDict
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
+
+from .canonical import AdapterRegistry, default_registry
+from .codes import IngestionErrorCode, IngestionFailure
+from .config import Settings
+from .jsonio import HardenedJSONError, check_limits
+from .normalize import NormalizationResult, Normalizer
+from .storage import StorageBackend, build_storage, canonical_json_bytes
+
+
+@dataclass
+class SubmissionRecord:
+    submission_id: str
+    idempotency_key: str | None
+    request_fingerprint: str
+    trace_id: str
+    created_at: str
+    result: NormalizationResult
+    status: str = "accepted"
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "submission_id": self.submission_id,
+            "trace_id": self.trace_id,
+            "status": self.status,
+            "idempotency_key": self.idempotency_key,
+            "created_at": self.created_at,
+            "artifact": {
+                "key": self.result.artifact_key,
+                "sha256": self.result.artifact_sha256,
+                "size": self.result.artifact_size,
+            },
+        }
+
+
+def fingerprint(adapter: str, payload: Any, extra: dict[str, Any] | None = None) -> str:
+    body = canonical_json_bytes({"adapter": adapter, "payload": payload, **(extra or {})})
+    return hashlib.sha256(body).hexdigest()
+
+
+class IngestionService:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        storage: StorageBackend | None = None,
+        registry: AdapterRegistry | None = None,
+        normalizer: Normalizer | None = None,
+        max_records: int = 10_000,
+    ):
+        self.settings = settings
+        self.storage = storage or build_storage(settings)
+        self.registry = registry or default_registry()
+        self.normalizer = normalizer or Normalizer(settings, self.storage)
+        self._records: OrderedDict[str, SubmissionRecord] = OrderedDict()
+        self._by_trace: dict[str, str] = {}
+        self._by_idempotency: dict[str, str] = {}
+        self._max_records = max_records
+        self._lock = threading.RLock()
+        self._key_locks: dict[str, threading.Lock] = {}
+
+    # --- public -----------------------------------------------------------
+    def submit(
+        self,
+        payload: Any,
+        *,
+        adapter: str = "structured-json",
+        tenant_id: str = "default",
+        trace_id: str | None = None,
+        source_system: str | None = None,
+        schema_version: str | None = None,
+        data_classification: str | None = None,
+        idempotency_key: str | None = None,
+        submission_id: str | None = None,
+    ) -> tuple[SubmissionRecord, bool]:
+        """Returns (record, replayed). Raises IngestionFailure on rejection."""
+        adapter_impl = self.registry.get(adapter)
+
+        # Hardening pass over already-parsed payloads (HTTP parses the body
+        # through loads_hardened; CLI callers may pass Python objects).
+        try:
+            check_limits(
+                payload,
+                max_depth=self.settings.max_json_depth,
+                max_string_length=self.settings.max_string_length,
+            )
+        except HardenedJSONError as exc:
+            raise IngestionFailure(exc.code, exc.message) from exc
+        if schema_version is not None and not adapter_impl.supports(schema_version):
+            raise IngestionFailure(
+                IngestionErrorCode.UNSUPPORTED_SCHEMA_VERSION,
+                f"schema_version {schema_version!r} is not supported by adapter {adapter!r}; "
+                f"supported: {', '.join(sorted(adapter_impl.supported_versions))}",
+                pointer="/schema_version",
+            )
+
+        fp = fingerprint(adapter, payload, {
+            "trace_id": trace_id,
+            "schema_version": schema_version,
+            "data_classification": data_classification,
+        })
+
+        if idempotency_key is None:
+            record = self._process(
+                adapter_impl, payload, tenant_id=tenant_id, trace_id=trace_id,
+                source_system=source_system, schema_version=schema_version,
+                data_classification=data_classification, idempotency_key=None,
+                submission_id=submission_id, fingerprint_value=fp,
+            )
+            return record, False
+
+        key_lock = self._key_lock(tenant_id, idempotency_key)
+        with key_lock:
+            existing = self._lookup_idempotent(tenant_id, idempotency_key)
+            if existing is not None:
+                if existing.request_fingerprint != fp:
+                    raise IngestionFailure(
+                        IngestionErrorCode.IDEMPOTENCY_CONFLICT,
+                        "idempotency key was already used with a different payload",
+                    )
+                return existing, True
+            record = self._process(
+                adapter_impl, payload, tenant_id=tenant_id, trace_id=trace_id,
+                source_system=source_system, schema_version=schema_version,
+                data_classification=data_classification, idempotency_key=idempotency_key,
+                submission_id=submission_id, fingerprint_value=fp,
+            )
+            return record, False
+
+    def get_submission(self, submission_id: str) -> SubmissionRecord | None:
+        with self._lock:
+            return self._records.get(submission_id)
+
+    def get_by_trace(self, trace_id: str) -> SubmissionRecord | None:
+        with self._lock:
+            submission_id = self._by_trace.get(trace_id)
+            return self._records.get(submission_id) if submission_id else None
+
+    def stats(self) -> dict[str, int]:
+        with self._lock:
+            return {
+                "submissions": len(self._records),
+                "traces": len(self._by_trace),
+                "idempotency_keys": len(self._by_idempotency),
+            }
+
+    # --- internals --------------------------------------------------------
+    def _process(
+        self,
+        adapter_impl: Any,
+        payload: Any,
+        *,
+        tenant_id: str,
+        trace_id: str | None,
+        source_system: str | None,
+        schema_version: str | None,
+        data_classification: str | None,
+        idempotency_key: str | None,
+        submission_id: str | None,
+        fingerprint_value: str,
+    ) -> SubmissionRecord:
+        result = adapter_impl.adapt(payload) if not _accepts_schema(adapter_impl) else (
+            adapter_impl.adapt(payload, schema_version=schema_version)
+        )
+        now = datetime.now(tz=timezone.utc)
+        sub_id = submission_id or "sub_" + hashlib.sha256(
+            (fingerprint_value + (idempotency_key or "") + now.isoformat()).encode()
+        ).hexdigest()[:24]
+
+        normalized = self.normalizer.normalize(
+            result,
+            tenant_id=tenant_id,
+            adapter_name=adapter_impl.name,
+            envelope_trace_id=trace_id,
+            envelope_source_system=source_system,
+            schema_version=schema_version,
+            data_classification=data_classification,
+            submitted_at=now,
+            submission_id=sub_id,
+        )
+        record = SubmissionRecord(
+            submission_id=sub_id,
+            idempotency_key=idempotency_key,
+            request_fingerprint=fingerprint_value,
+            trace_id=normalized.trace_id,
+            created_at=now.isoformat(),
+            result=normalized,
+            status="accepted" if not normalized.quarantined else "accepted_quarantined",
+        )
+
+        # Persist the submission record as a small artifact for recovery.
+        manifest = record.summary()
+        manifest["tenant_id"] = tenant_id
+        self.storage.put(
+            self._manifest_key(tenant_id, sub_id), canonical_json_bytes(manifest)
+        )
+
+        with self._lock:
+            self._records[sub_id] = record
+            self._by_trace[record.trace_id] = sub_id
+            if idempotency_key:
+                self._by_idempotency[self._idem_index_key(tenant_id, idempotency_key)] = sub_id
+            while len(self._records) > self._max_records:
+                _, evicted = self._records.popitem(last=False)
+                self._by_trace.pop(evicted.trace_id, None)
+                if evicted.idempotency_key:
+                    self._by_idempotency.pop(
+                        self._idem_index_key(tenant_id, evicted.idempotency_key), None
+                    )
+        return record
+
+    def _lookup_idempotent(self, tenant_id: str, key: str) -> SubmissionRecord | None:
+        with self._lock:
+            submission_id = self._by_idempotency.get(self._idem_index_key(tenant_id, key))
+            return self._records.get(submission_id) if submission_id else None
+
+    def _key_lock(self, tenant_id: str, key: str) -> threading.Lock:
+        index = self._idem_index_key(tenant_id, key)
+        with self._lock:
+            lock = self._key_locks.get(index)
+            if lock is None:
+                lock = self._key_locks[index] = threading.Lock()
+            return lock
+
+    @staticmethod
+    def _idem_index_key(tenant_id: str, key: str) -> str:
+        return f"{tenant_id}\x00{key}"
+
+    @staticmethod
+    def _manifest_key(tenant_id: str, submission_id: str) -> str:
+        from .storage import safe_segment
+
+        return f"{safe_segment(tenant_id)}/_submissions/{safe_segment(submission_id)}.json"
+
+
+def _accepts_schema(adapter: Any) -> bool:
+    import inspect
+
+    try:
+        params = inspect.signature(adapter.adapt).parameters
+    except (TypeError, ValueError):
+        return False
+    return "schema_version" in params

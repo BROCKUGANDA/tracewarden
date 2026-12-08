@@ -1,0 +1,100 @@
+"""All ORM models, imported so the mapper registry is complete."""
+
+from tracewarden_api.models.base import Base as Base
+from tracewarden_api.models.evaluation import (
+    EvaluationResult,
+    MinerScoreHistory,
+    WeightSubmissionRecord,
+)
+from tracewarden_api.models.findings import (
+    EvidenceReference,
+    FindingRecord,
+    RemediationPlan,
+    ReplayExecution,
+)
+from tracewarden_api.models.commercial import (
+    Invoice,
+    PaymentTransaction,
+    Subscription,
+    SubscriptionPlan,
+    WebhookDelivery,
+    WebhookDeliveryAttempt,
+    WebhookEndpoint,
+    WebhookEvent,
+)
+from tracewarden_api.models.governance import (
+    AuditRecord,
+    Incident,
+    Integration,
+    Policy,
+    UsageRecord,
+    WebhookSubscription,
+)
+from tracewarden_api.models.subnet import (
+    BenchmarkDataset,
+    BenchmarkVersion,
+    Challenge,
+    GroundTruthLabel,
+    MinerEndpoint,
+    MinerIdentity,
+    ValidatorIdentity,
+)
+from tracewarden_api.models.tenancy import (
+    ApiCredential,
+    Environment,
+    Membership,
+    Organization,
+    Project,
+    Role,
+    SubscriptionEntitlement,
+    User,
+)
+from tracewarden_api.models.traces import (
+    AnalysisTask,
+    MinerResponseRecord,
+    TraceEventRecord,
+    TraceRecord,
+)
+
+__all__ = [
+    "Invoice",
+    "PaymentTransaction",
+    "Subscription",
+    "SubscriptionPlan",
+    "WebhookDelivery",
+    "WebhookDeliveryAttempt",
+    "WebhookEndpoint",
+    "WebhookEvent",
+    "AnalysisTask",
+    "ApiCredential",
+    "AuditRecord",
+    "BenchmarkDataset",
+    "BenchmarkVersion",
+    "Challenge",
+    "Environment",
+    "EvaluationResult",
+    "EvidenceReference",
+    "FindingRecord",
+    "GroundTruthLabel",
+    "Incident",
+    "Integration",
+    "Membership",
+    "MinerEndpoint",
+    "MinerIdentity",
+    "MinerResponseRecord",
+    "MinerScoreHistory",
+    "Organization",
+    "Policy",
+    "Project",
+    "RemediationPlan",
+    "ReplayExecution",
+    "Role",
+    "SubscriptionEntitlement",
+    "TraceEventRecord",
+    "TraceRecord",
+    "UsageRecord",
+    "User",
+    "ValidatorIdentity",
+    "WebhookSubscription",
+    "WeightSubmissionRecord",
+]

@@ -1,0 +1,32 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: tracewarden
+    environment: local
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # FastAPI service exposes /metrics (prometheus-fastapi-instrumentator).
+  - job_name: tracewarden-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:8000"]
+
+  # Miner neurons expose their own metrics endpoint on the miner port.
+  - job_name: tracewarden-miners
+    static_configs:
+      - targets: ["miner-1:8091", "miner-2:8092"]
+
+  # Validator exposes scoring/weight metrics.
+  - job_name: tracewarden-validator
+    static_configs:
+      - targets: ["validator:8090"]
+
+  - job_name: tracewarden-web
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["web:3000"]

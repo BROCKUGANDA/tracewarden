@@ -1,0 +1,95 @@
+# TRACEWARDEN single-host production stack (lean).
+#
+# Deploy target: a Ubuntu host with Docker where ports 5432/6379/3000 are
+# already taken by other workloads. This stack therefore:
+#   * exposes ONLY the API (host 8000) and the dashboard (host 3102);
+#   * keeps postgres and redis internal to the compose network;
+#   * skips the observability stack, ClickHouse, MinIO, and the miner and
+#     validator runtimes (the chain-facing services need funded wallets and
+#     are brought up deliberately, not by default);
+#   * pins migrations: the API runs Alembic upgrade before serving.
+#
+# Usage on the host:
+#   cd /mnt/data/tracewarden
+#   docker compose -p tracewarden -f infrastructure/deployment/host/docker-compose.prod.yml up -d --build
+#
+# Version promotion: TRACEWARDEN_VERSION tags the running release and is
+# stamped into the API's /health response and container image labels.
+
+name: tracewarden
+
+x-api-env: &api-env
+  TRACEWARDEN_ENV: production
+  TRACEWARDEN_DATABASE_URL: postgresql+psycopg://tracewarden:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/tracewarden
+  TRACEWARDEN_REDIS_URL: redis://redis:6379/0
+  TRACEWARDEN_API_KEY: ${TRACEWARDEN_API_KEY:?set TRACEWARDEN_API_KEY}
+  TRACEWARDEN_CORS_ORIGINS: ${TRACEWARDEN_CORS_ORIGINS:-http://57.130.80.158:3102}
+  TRACEWARDEN_VERSION: ${TRACEWARDEN_VERSION:-dev}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tracewarden
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: tracewarden
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tracewarden"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    command: ["sh", "-c", "cd services/api && uv run alembic upgrade head"]
+    environment: *api-env
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-local}/tracewarden-api:${TRACEWARDEN_VERSION:-dev}
+    restart: unless-stopped
+    environment: *api-env
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    labels:
+      org.opencontainers.image.version: ${TRACEWARDEN_VERSION:-dev}
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_TRACEWARDEN_API_URL: ${NEXT_PUBLIC_TRACEWARDEN_API_URL:-http://57.130.80.158:8000}
+        NEXT_PUBLIC_TRACEWARDEN_API_KEY: ${NEXT_PUBLIC_TRACEWARDEN_API_KEY:-}
+    image: ghcr.io/${GHCR_OWNER:-local}/tracewarden-web:${TRACEWARDEN_VERSION:-dev}
+    restart: unless-stopped
+    ports: ["3102:3000"]
+    depends_on: ["api"]
+    labels:
+      org.opencontainers.image.version: ${TRACEWARDEN_VERSION:-dev}
+
+volumes:
+  postgres-data:
+  redis-data:

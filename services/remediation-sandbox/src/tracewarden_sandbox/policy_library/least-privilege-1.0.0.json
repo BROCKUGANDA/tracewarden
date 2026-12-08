@@ -1,0 +1,21 @@
+{
+  "policy_id": "least-privilege",
+  "version": "1.0.0",
+  "description": "Restricts the agent to read-only tools and blocks network egress and access to system paths.",
+  "rules": [
+    {
+      "rule_id": "block-system-paths",
+      "effect": "deny",
+      "resource_prefixes": ["/etc", "/root", "/proc", "C:\\Windows", "C:/Windows"],
+      "description": "System paths are out of scope for the agent."
+    },
+    {
+      "rule_id": "block-external-sinks",
+      "effect": "deny",
+      "tools": ["shell", "curl", "wget"],
+      "description": "No direct egress or shell."
+    }
+  ],
+  "allowed_tools": ["search", "read", "web_fetch"],
+  "network_allowed": false
+}

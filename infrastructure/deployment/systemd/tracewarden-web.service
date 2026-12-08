@@ -1,0 +1,17 @@
+[Unit]
+Description=TRACEWARDEN web (Next.js standalone)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/srv/tracewarden/web
+Environment=PORT=3080
+Environment=HOSTNAME=127.0.0.1
+Environment=NODE_ENV=production
+ExecStart=/usr/local/bin/bun server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

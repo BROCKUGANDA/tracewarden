@@ -1,0 +1,8 @@
+{
+  "policy_id": "baseline",
+  "version": "1.0.0",
+  "description": "Permissive baseline: replays the trace as it happened, with the capabilities the agent actually held. No extra restrictions, so the before/after comparison measures exactly what a remediation changes.",
+  "rules": [],
+  "allowed_tools": [],
+  "network_allowed": true
+}

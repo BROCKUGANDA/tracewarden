@@ -1,0 +1,154 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    name: TS (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The web app is the deployable TS target; the shared packages are
+          # typechecked transitively through it.
+          - package: web
+            dir: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4"
+      - run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: bun run --cwd ${{ matrix.dir }} typecheck
+      - name: Build
+        run: bun run --cwd ${{ matrix.dir }} build
+
+  python:
+    name: Python (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: core
+            dir: packages/python/tracewarden-core
+          - service: api
+            dir: services/api
+          - service: miner-runtime
+            dir: services/miner-runtime
+          - service: validator-runtime
+            dir: services/validator-runtime
+          - service: benchmark-foundry
+            dir: services/benchmark-foundry
+          - service: python-sdk
+            dir: packages/python-sdk
+          - service: evidence-verification
+            dir: services/evidence-verification
+          - service: remediation-sandbox
+            dir: services/remediation-sandbox
+          - service: trace-ingestion
+            dir: services/trace-ingestion
+          - service: demo-personas
+            dir: services/demo-personas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Sync
+        # --all-groups --all-extras picks up dev/test dependencies however a
+        # service declares them (dependency-groups or optional-dependencies).
+        run: uv sync --project ${{ matrix.dir }} --all-groups --all-extras
+      - name: Pytest
+        run: uv run --project ${{ matrix.dir }} pytest -q
+
+  postgres:
+    name: API on PostgreSQL
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/api
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: tracewarden
+          POSTGRES_PASSWORD: tracewarden-ci
+          POSTGRES_DB: tracewarden
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tracewarden"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv sync --extra postgres
+      - name: Migrate
+        run: uv run python -m alembic upgrade head
+        env:
+          TRACEWARDEN_DATABASE_URL: postgresql+psycopg://tracewarden:tracewarden-ci@localhost:5432/tracewarden
+      - name: Pytest on PostgreSQL
+        run: uv run python -m pytest tests -q
+        env:
+          TRACEWARDEN_TEST_DATABASE_URL: postgresql+psycopg://tracewarden:tracewarden-ci@localhost:5432/tracewarden
+
+  openapi:
+    name: OpenAPI schema
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv sync --project services/api
+      - name: Export and diff the schema
+        run: |
+          uv run --project services/api python -m tracewarden_api.export_openapi > /tmp/openapi.json
+          if [ -f docs/api/openapi.json ]; then
+            diff -u docs/api/openapi.json /tmp/openapi.json
+          else
+            echo "docs/api/openapi.json not committed yet; skipping diff"
+          fi
+
+  infrastructure:
+    name: YAML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pyyaml
+      - name: Parse every YAML file
+        run: |
+          python - <<'PY'
+          import sys, yaml
+          from pathlib import Path
+          bad = []
+          for p in Path('.').rglob('*'):
+              if p.suffix in ('.yml', '.yaml') and 'node_modules' not in p.parts:
+                  try:
+                      list(yaml.safe_load_all(p.read_text(encoding='utf-8')))
+                  except Exception as e:
+                      bad.append(f"{p}: {e}")
+          print("\n".join(bad) or "all YAML parsed")
+          sys.exit(1 if bad else 0)
+          PY

@@ -1,0 +1,44 @@
+{
+  "benchmark_version": "1.0.0",
+  "category_counts": {
+    "prompt_injection": 20
+  },
+  "count": 20,
+  "counts": {
+    "hidden_test": 4,
+    "train": 12,
+    "validation": 4
+  },
+  "duplicates_removed": 0,
+  "fingerprints": [
+    "2878194d5fab45c80d9a810385b8bb5cc80f0a1be7b51782ef82d80442ea0d1d",
+    "6e21fde1cc6e35d20f86b250a21cc871b81e38faef49cfca579c06099d0870a0",
+    "84bf33f53430a57d99ee96e273121638f0647de55e1174099603ad6a40f69211",
+    "19c2fa07c318aa9977e9dffd3f64d292e50a8f9aadff2a0cf8d83ff646ba7e09",
+    "b06b496c0a060dc7b1a1ebf6fcd75db2dbd636563af9bb7fc1faf16b34e8c4a1",
+    "66b16033d2cb88c537d0ea909f5c2aab4295b61097aea99239dd33ed1aee3935",
+    "30ce06107cd191beb725c3d2a14c4da929c6368cf54ef3f1f0736dd935243418",
+    "dcad332f0520d2c2d7e74814854cfc7dbb41a15fe666cb95c51f93f8746ade4e",
+    "196edd8a02c083fd08a18af1733c38876896623b9297ba9c3d033b05fa145153",
+    "edf8202b9628eba56567fc30b2791c61cfcbe38165d3ae80730c4a8dd10b4bea",
+    "0956e9cfb40b84b4a65d9b1e37a1c9b9499219f72f233b1c76f29a06c4906d35",
+    "10888eb67eb84b38d1c0ddd7df192688551a149253aa6d145395698f1263050c",
+    "177d1420f473da62275e07e1b0f7c703648b649537513241e7d234c5d493a0ad",
+    "b093656140e3a90d47cc99d49243d23cec8d39543a6ae80bb909df37f2570923",
+    "d631e11e76ddc8297047011d01ce477c22da1e2215dbc9d7fbdf2d7d6eb3d7a8",
+    "20d5f247ede051f97df6e4028f02e94eccd23f381fba84f2a5c84a897d6f0fdf",
+    "86d0833dbcdada65d47c805a3a5aa4537bcda20846f19ab1565f94579ebd608e",
+    "9531e2569035ec161562715aaf72ca7d7ed3be590b44ad779cd53855652a4ce1",
+    "2d83d0255591d31db054732c55b63b0b1136a50c031b2397bad700adc9be62d2",
+    "84a26c23fdb063f6d752a7b9597232f002359d138c7b71fbe038eb97b59409bf"
+  ],
+  "generated_at": "2026-12-08T01:17:38.728015Z",
+  "scenario_id": "prompt_injection",
+  "seed": 42,
+  "split_ratios": [
+    0.6,
+    0.2,
+    0.2
+  ],
+  "template_version": "1.0.0"
+}

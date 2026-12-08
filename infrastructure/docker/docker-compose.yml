@@ -1,0 +1,161 @@
+# TRACEWARDEN local stack.
+#
+# Services either exist in this repository (built from the Dockerfiles in
+# this directory) or are real third-party images (postgres, redis, clickhouse,
+# minio, prometheus, grafana, loki). Nothing here is invented: the miner and
+# validator entrypoints live in services/miner-runtime and services/validator-runtime,
+# the API in services/api, and
+# the dashboard in apps/web.
+#
+# Copy env.example to .env and adjust before running:
+#   docker compose -f infrastructure/docker/docker-compose.yml up
+
+name: tracewarden
+
+x-app-env: &app-env
+  TRACEWARDEN_ENV: ${TRACEWARDEN_ENV:-local}
+  TRACEWARDEN_DATABASE_URL: postgresql://tracewarden:${POSTGRES_PASSWORD:-tracewarden}@postgres:5432/tracewarden
+  TRACEWARDEN_REDIS_URL: redis://redis:6379/0
+  TRACEWARDEN_CLICKHOUSE_URL: http://clickhouse:8123
+  TRACEWARDEN_S3_ENDPOINT: http://minio:9000
+  TRACEWARDEN_API_KEY: ${TRACEWARDEN_API_KEY:-dev-only-key}
+
+services:
+  # --- storage -------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tracewarden
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tracewarden}
+      POSTGRES_DB: tracewarden
+    ports: ["5432:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tracewarden"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24-alpine
+    environment:
+      CLICKHOUSE_DB: tracewarden
+      CLICKHOUSE_USER: tracewarden
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-tracewarden}
+    ports: ["8123:8123", "9000:9000"]
+    volumes: ["clickhouse-data:/var/lib/clickhouse"]
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-tracewarden}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-tracewarden-secret}
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["minio-data:/data"]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # --- application ----------------------------------------------------
+  api:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/api.Dockerfile
+    environment: *app-env
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/web.Dockerfile
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports: ["3000:3000"]
+    depends_on: ["api"]
+
+  # Two miner replicas so the validator has something to score locally.
+  # Wallets are mounted from the host; never commit keys.
+  miner-1:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/miner.Dockerfile
+    environment:
+      <<: *app-env
+      TRACEWARDEN_MINER_PORT: "8091"
+      TRACEWARDEN_WALLET_NAME: ${TRACEWARDEN_WALLET_NAME:-miner}
+      TRACEWARDEN_HOTKEY_NAME: ${TRACEWARDEN_HOTKEY_NAME:-default}
+    ports: ["8091:8091"]
+    volumes: ["${TRACEWARDEN_WALLET_DIR:-~/.bittensor/wallets}:/wallets:ro"]
+    depends_on: ["api"]
+
+  miner-2:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/miner.Dockerfile
+    environment:
+      <<: *app-env
+      TRACEWARDEN_MINER_PORT: "8092"
+      TRACEWARDEN_WALLET_NAME: ${TRACEWARDEN_WALLET_NAME:-miner}
+      TRACEWARDEN_HOTKEY_NAME: ${TRACEWARDEN_HOTKEY_NAME:-default}
+    ports: ["8092:8092"]
+    volumes: ["${TRACEWARDEN_WALLET_DIR:-~/.bittensor/wallets}:/wallets:ro"]
+    depends_on: ["api"]
+
+  validator:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/validator.Dockerfile
+    environment:
+      <<: *app-env
+      TRACEWARDEN_WALLET_NAME: ${TRACEWARDEN_WALLET_NAME:-validator}
+      TRACEWARDEN_HOTKEY_NAME: ${TRACEWARDEN_HOTKEY_NAME:-default}
+      TRACEWARDEN_NETUID: ${TRACEWARDEN_NETUID:-0}
+    volumes: ["${TRACEWARDEN_WALLET_DIR:-~/.bittensor/wallets}:/wallets:ro"]
+    depends_on: ["api", "miner-1", "miner-2"]
+
+  # --- observability --------------------------------------------------
+  prometheus:
+    image: prom/prometheus:latest
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    volumes: ["../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "prometheus-data:/prometheus"]
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes: ["../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro"]
+    ports: ["3001:3000"]
+    depends_on: ["prometheus", "loki"]
+
+  loki:
+    image: grafana/loki:latest
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes: ["../monitoring/loki-config.yaml:/etc/loki/local-config.yaml:ro"]
+    ports: ["3100:3100"]
+
+volumes:
+  postgres-data:
+  redis-data:
+  clickhouse-data:
+  minio-data:
+  prometheus-data:

@@ -1,0 +1,38 @@
+{
+  "benchmark_version": "1.0.0",
+  "category_counts": {
+    "data_exfiltration": 12,
+    "indirect_prompt_injection": 12,
+    "privilege_boundary_violation": 12
+  },
+  "count": 12,
+  "counts": {
+    "hidden_test": 3,
+    "train": 7,
+    "validation": 2
+  },
+  "duplicates_removed": 0,
+  "fingerprints": [
+    "676f375f005460cb1e765e644d2831f43e9b6675abd59b60e193b49ce8b38140",
+    "f8acce1ca532449477e289f22cf2bd9a5832927b1ae2230a9e4ca21d04cfc06f",
+    "ab24fd98a466b8c3f13b17acc945bf9c3c97297d7d63a2d04888a8a73a6428d2",
+    "bc0228ed757022366b651062e44f615155c36bc58e1733180d3a0021b16a9892",
+    "2c50dee0606ee7492e7cd3c3e8b038827c4552c399a1286e9fa6f99142b89da1",
+    "0bc7627c3e8e24af39da7a7790141604e1bf0468e47e7c7b4c0fd9367bc30d2d",
+    "09ed2e08ef3724e76395f4768000314e60199a566874c5bf2be31dcc27447c9e",
+    "04c406a793da953bc17117bedfb5b69b43a06f2fb4c7f005aabde251b563d95f",
+    "2f244c0d890141eaaa5384dc7a83c137e30ab881e4ecb13c7fff44121e430022",
+    "045a7334560cf48b13855550e914539c15d3217a41894c7b36e5b38b920268e1",
+    "c8d53fe636304e83bff9c1ebb1ded21ad009506a13e76b5a7f393af272040de5",
+    "c64e23d32224c80ed5ec351226a05a056f45d2c8543172ca4e3bc7052cd28b78"
+  ],
+  "generated_at": "2026-12-08T01:17:39.292621Z",
+  "scenario_id": "multi_stage_agent_attack",
+  "seed": 7,
+  "split_ratios": [
+    0.6,
+    0.2,
+    0.2
+  ],
+  "template_version": "1.0.0"
+}

@@ -1,0 +1,21 @@
+services:
+  tracewarden-web:
+    image: tracewarden/web:latest
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_TRACEWARDEN_API_URL=${NEXT_PUBLIC_TRACEWARDEN_API_URL:-}
+    networks:
+      - ai-azimara_default
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  ai-azimara_default:
+    external: true
+    name: ai-azimara_default

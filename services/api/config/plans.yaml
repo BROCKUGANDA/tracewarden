@@ -1,0 +1,139 @@
+# TRACEWARDEN commercial plan catalog.
+#
+# This file is the single source of truth for plan definitions. Prices and
+# quotas live here, never in code: the application loads this document,
+# validates it against `tracewarden_api.commercial.plans.PlanCatalog`, and seeds
+# it into the database (`python -m tracewarden_api.commercial.seed`).
+#
+# Amounts are in minor currency units (cents) of `currency`. Quotas are per
+# billing period; `null` means unlimited. `metered_overage` prices a unit beyond
+# the quota and is only honored when `overage_allowed` is true.
+
+catalog_version: 1
+currency: USD
+
+# Metric names are the ones written to `usage_records.metric` by the API.
+metrics:
+  analyses:
+    label: Analysis credits
+    unit: analysis
+    description: Trace analyses executed by the analysis pipeline.
+  ingestions:
+    label: Trace ingestions
+    unit: trace
+    description: Trace documents ingested through the API.
+  exports:
+    label: Data exports
+    unit: export
+    description: Audit and usage exports downloaded.
+
+plans:
+  - slug: research
+    name: Research
+    tier: 1
+    description: For individual researchers evaluating agents in notebooks and small lab setups.
+    price_monthly: 0
+    price_annual: 0
+    trial_days: 14
+    entitlements:
+      features:
+        - trace_analysis
+        - usage_analytics
+        - webhook_delivery
+      support_level: community
+      sla_uptime: null
+    quotas:
+      analyses: 1000
+      ingestions: 5000
+      exports: 100
+      retention_days: 30
+      seats: 3
+    overage_allowed: false
+    metered_overage: {}
+
+  - slug: developer
+    name: Developer
+    tier: 2
+    description: For engineers shipping agent security checks into CI.
+    price_monthly: 4900
+    price_annual: 49000
+    trial_days: 14
+    entitlements:
+      features:
+        - trace_analysis
+        - usage_analytics
+        - webhook_delivery
+        - incident_management
+        - policy_engine
+      support_level: email
+      sla_uptime: 0.99
+    quotas:
+      analyses: 25000
+      ingestions: 100000
+      exports: 1000
+      retention_days: 90
+      seats: 10
+    overage_allowed: true
+    metered_overage:
+      analyses: 1
+      ingestions: 1
+
+  - slug: business
+    name: Business
+    tier: 3
+    description: For security teams operating multi-tenant deployments.
+    price_monthly: 19900
+    price_annual: 199000
+    trial_days: 14
+    entitlements:
+      features:
+        - trace_analysis
+        - usage_analytics
+        - webhook_delivery
+        - incident_management
+        - policy_engine
+        - sso
+        - audit_export_streaming
+      support_level: priority
+      sla_uptime: 0.995
+    quotas:
+      analyses: 150000
+      ingestions: 1000000
+      exports: 10000
+      retention_days: 365
+      seats: 50
+    overage_allowed: true
+    metered_overage:
+      analyses: 1
+      ingestions: 1
+      exports: 5
+
+  - slug: enterprise
+    name: Enterprise
+    tier: 4
+    description: For regulated organizations with dedicated deployment and support.
+    price_monthly: 99900
+    price_annual: 999000
+    trial_days: 30
+    entitlements:
+      features:
+        - trace_analysis
+        - usage_analytics
+        - webhook_delivery
+        - incident_management
+        - policy_engine
+        - sso
+        - audit_export_streaming
+        - dedicated_deployment
+        - custom_taxonomy
+        - data_residency
+      support_level: dedicated
+      sla_uptime: 0.999
+    quotas:
+      analyses: null
+      ingestions: null
+      exports: null
+      retention_days: 1095
+      seats: null
+    overage_allowed: false
+    metered_overage: {}

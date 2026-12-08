@@ -1,0 +1,20 @@
+# Default owners for the whole repository.
+*                                   @tracewarden/maintainers
+
+# Shared contracts: changes here ripple across every service.
+/packages/shared-types/             @tracewarden/contracts
+/packages/python/tracewarden-core/  @tracewarden/contracts
+/packages/security-taxonomy/        @tracewarden/contracts
+
+# Infrastructure and CI.
+/infrastructure/                    @tracewarden/infra
+/.github/                           @tracewarden/infra
+
+# Subnet services (miner/validator) and chain-facing code.
+/services/miner-runtime/            @tracewarden/subnet
+/services/validator-runtime/        @tracewarden/subnet
+/services/benchmark-foundry/        @tracewarden/subnet
+
+# Security-sensitive documentation and policy.
+/SECURITY.md                        @tracewarden/security
+/docs/security/                     @tracewarden/security
