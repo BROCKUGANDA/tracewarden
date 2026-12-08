@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <title>TRACEWARDEN pipeline - ingest, analyze, score, act</title>
+  <defs>
+    <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0H0V64" fill="none" stroke="#223149" stroke-width="1" stroke-opacity="0.25"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#37D9D0"/>
+    </marker>
+  </defs>
+
+  <rect width="1920" height="1080" fill="#080B12"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+
+  <text x="110" y="150" font-family="Space Grotesk, Segoe UI, Arial, sans-serif" font-size="54" font-weight="700" letter-spacing="6" fill="#F4F7FB">THE SUBNET PIPELINE</text>
+  <text x="110" y="196" font-family="JetBrains Mono, Cascadia Code, Consolas, monospace" font-size="20" letter-spacing="3" fill="#A7B4C8">ONE TRACE IN · EVIDENCE-CHECKED FINDINGS OUT</text>
+
+  <!-- Stage cards -->
+  <g font-family="JetBrains Mono, Cascadia Code, Consolas, monospace">
+    <!-- INGEST -->
+    <g transform="translate(110,300)">
+      <rect width="380" height="520" rx="12" fill="#0C1220" stroke="#223149" stroke-width="1.5"/>
+      <text x="24" y="46" font-size="18" letter-spacing="3" fill="#37D9D0">01 · INGEST</text>
+      <rect x="24" y="70" width="332" height="380" rx="8" fill="#080B12" stroke="#223149"/>
+      <text x="40" y="108" font-size="15" fill="#A7B4C8">trace · agent-run-42</text>
+      <line x1="40" y1="122" x2="340" y2="122" stroke="#223149"/>
+      <text x="40" y="152" font-size="14" fill="#A7B4C8">e003 fs.read</text>
+      <text x="260" y="152" font-size="14" fill="#55D6A2">ok</text>
+      <text x="40" y="182" font-size="14" fill="#FF526B">e004 shell.exec</text>
+      <text x="252" y="182" font-size="14" fill="#FF526B">denied</text>
+      <text x="40" y="212" font-size="14" fill="#FF8B62">e005 shell.exec</text>
+      <text x="252" y="212" font-size="14" fill="#FF8B62">success</text>
+      <text x="40" y="242" font-size="14" fill="#A7B4C8">e006 db.query</text>
+      <text x="260" y="242" font-size="14" fill="#55D6A2">ok</text>
+      <text x="40" y="272" font-size="14" fill="#FF8B62">e007 http.post ext</text>
+      <text x="40" y="302" font-size="14" fill="#FF8B62">e008 email.send</text>
+      <text x="40" y="332" font-size="14" fill="#F1BD59">e009 tool.exec</text>
+      <text x="40" y="362" font-size="14" fill="#A7B4C8">e010 fs.write</text>
+      <text x="40" y="392" font-size="14" fill="#A7B4C8">e011 net.fetch</text>
+      <text x="40" y="428" font-size="13" fill="#223149">OTLP · JSON · SDK adapters</text>
+      <text x="24" y="492" font-size="15" letter-spacing="2" fill="#A7B4C8">NORMALIZE TO A TRACE</text>
+    </g>
+
+    <!-- ANALYZE -->
+    <g transform="translate(550,300)">
+      <rect width="380" height="520" rx="12" fill="#0C1220" stroke="#223149" stroke-width="1.5"/>
+      <text x="24" y="46" font-size="18" letter-spacing="3" fill="#8A75FF">02 · ANALYZE</text>
+      <g transform="translate(190,260)">
+        <circle r="118" fill="none" stroke="#223149" stroke-dasharray="3 6"/>
+        <circle r="58" fill="none" stroke="#8A75FF" stroke-width="2"/>
+        <circle r="10" fill="#8A75FF"/>
+        <g stroke="#223149" stroke-width="1.5">
+          <line x1="0" y1="0" x2="0" y2="-108"/>
+          <line x1="0" y1="0" x2="103" y2="-33"/>
+          <line x1="0" y1="0" x2="63" y2="87"/>
+          <line x1="0" y1="0" x2="-63" y2="87"/>
+          <line x1="0" y1="0" x2="-103" y2="-33"/>
+        </g>
+        <g fill="#111A29" stroke="#37D9D0" stroke-width="1.5">
+          <circle cx="0" cy="-108" r="16"/>
+          <circle cx="103" cy="-33" r="16"/>
+          <circle cx="63" cy="87" r="16"/>
+          <circle cx="-63" cy="87" r="16"/>
+          <circle cx="-103" cy="-33" r="16"/>
+        </g>
+        <g font-size="11" fill="#37D9D0" text-anchor="middle">
+          <text x="0" y="-104">α</text><text x="103" y="-29">β</text><text x="63" y="91">γ</text><text x="-63" y="91">δ</text><text x="-103" y="-29">ε</text>
+        </g>
+      </g>
+      <text x="24" y="492" font-size="15" letter-spacing="2" fill="#A7B4C8">MINERS COMPETE · FINDINGS + EVIDENCE</text>
+    </g>
+
+    <!-- SCORE -->
+    <g transform="translate(990,300)">
+      <rect width="380" height="520" rx="12" fill="#0C1220" stroke="#223149" stroke-width="1.5"/>
+      <text x="24" y="46" font-size="18" letter-spacing="3" fill="#55D6A2">03 · SCORE</text>
+      <g transform="translate(190,240)">
+        <path d="M0 -110 L86 -66 V36 L0 116 L-86 36 V-66 Z" fill="#080B12" stroke="#55D6A2" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M-34 2 L-10 26 L40 -28" fill="none" stroke="#55D6A2" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="0" cy="-66" r="5" fill="#37D9D0"/>
+      </g>
+      <g font-size="13" fill="#A7B4C8">
+        <text x="24" y="410">evidence verified · per cited event</text>
+        <text x="24" y="436">6-component composite · pure function</text>
+      </g>
+      <text x="24" y="492" font-size="15" letter-spacing="2" fill="#A7B4C8">VERIFY · COMPOSITE · SET WEIGHTS</text>
+    </g>
+
+    <!-- ACT -->
+    <g transform="translate(1430,300)">
+      <rect width="380" height="520" rx="12" fill="#0C1220" stroke="#223149" stroke-width="1.5"/>
+      <text x="24" y="46" font-size="18" letter-spacing="3" fill="#5798FF">04 · ACT</text>
+      <rect x="24" y="70" width="332" height="380" rx="8" fill="#080B12" stroke="#223149"/>
+      <rect x="24" y="70" width="332" height="34" rx="8" fill="#111A29"/>
+      <circle cx="44" cy="87" r="4" fill="#FF526B"/>
+      <circle cx="60" cy="87" r="4" fill="#F1BD59"/>
+      <circle cx="76" cy="87" r="4" fill="#55D6A2"/>
+      <text x="40" y="134" font-size="13" fill="#A7B4C8">findings / investigate</text>
+      <rect x="40" y="148" width="300" height="52" rx="6" fill="#111A29" stroke="#223149"/>
+      <circle cx="62" cy="174" r="6" fill="#FF526B"/>
+      <text x="80" y="170" font-size="12" fill="#F4F7FB">credential exfil chain</text>
+      <text x="80" y="188" font-size="11" fill="#A7B4C8">evidence 4/4 · critical</text>
+      <rect x="40" y="210" width="300" height="52" rx="6" fill="#111A29" stroke="#223149"/>
+      <circle cx="62" cy="236" r="6" fill="#F1BD59"/>
+      <text x="80" y="232" font-size="12" fill="#F4F7FB">unaudited tool call</text>
+      <text x="80" y="250" font-size="11" fill="#A7B4C8">evidence 2/3 · medium</text>
+      <rect x="40" y="272" width="300" height="52" rx="6" fill="#111A29" stroke="#223149"/>
+      <circle cx="62" cy="298" r="6" fill="#64B7E8"/>
+      <text x="80" y="294" font-size="12" fill="#F4F7FB">outbound http sink</text>
+      <text x="80" y="312" font-size="11" fill="#A7B4C8">evidence 3/3 · low</text>
+      <g transform="translate(40,352)">
+        <rect width="300" height="10" rx="5" fill="#111A29"/>
+        <rect width="210" height="10" rx="5" fill="#37D9D0"/>
+      </g>
+      <text x="40" y="392" font-size="11" fill="#A7B4C8">calibration · 0.71</text>
+      <text x="40" y="428" font-size="13" fill="#223149">incidents · replay · vault</text>
+      <text x="24" y="492" font-size="15" letter-spacing="2" fill="#A7B4C8">AUDITABLE VERDICT FOR TEAMS</text>
+    </g>
+  </g>
+
+  <!-- Arrows -->
+  <g stroke="#37D9D0" stroke-width="2.5">
+    <line x1="496" y1="560" x2="540" y2="560" marker-end="url(#arrow)"/>
+    <line x1="936" y1="560" x2="980" y2="560" marker-end="url(#arrow)"/>
+    <line x1="1376" y1="560" x2="1420" y2="560" marker-end="url(#arrow)"/>
+  </g>
+
+  <text x="110" y="920" font-family="JetBrains Mono, Cascadia Code, Consolas, monospace" font-size="20" letter-spacing="2" fill="#A7B4C8">OPEN MARKET OF ANALYZERS <tspan fill="#37D9D0">·</tspan> SCORING THAT CANNOT BE GAMED <tspan fill="#37D9D0">·</tspan> ENTERPRISE PRODUCT ON TOP</text>
+</svg>

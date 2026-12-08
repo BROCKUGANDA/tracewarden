@@ -1,0 +1,12 @@
+{
+  "summary": {
+    "webAnimations": 0,
+    "cssDeclarations": 11,
+    "scrollTargets": 6,
+    "cdpAnimations": 1,
+    "canvases": 1
+  },
+  "namedAnimations": [],
+  "scrollTriggeredElements": 6,
+  "representativeAnimations": []
+}

@@ -1,0 +1,303 @@
+<template>
+  <style>
+    @font-face {
+      font-family: 'Space Grotesk';
+      font-weight: 500;
+      src: url('assets/fonts/SpaceGrotesk-500.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Space Grotesk';
+      font-weight: 700;
+      src: url('assets/fonts/SpaceGrotesk-700.woff2') format('woff2');
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #080b12;
+      overflow: hidden;
+      font-family: 'Inter', 'Segoe UI', sans-serif;
+      color: #f4f7fb;
+    }
+    .s2-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(34, 49, 73, 0.28) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(34, 49, 73, 0.28) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+    .s2-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .s2-panel {
+      position: absolute;
+      top: 110px;
+      height: 860px;
+      background: #0c1220;
+      border: 1px solid #223149;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    #s2-left {
+      left: 100px;
+      width: 800px;
+    }
+    #s2-right {
+      left: 1020px;
+      width: 800px;
+    }
+    .s2-cap {
+      position: absolute;
+      left: 32px;
+      top: 30px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      letter-spacing: 3px;
+      color: #a7b4c8;
+      z-index: 2;
+    }
+    #s2-logwin {
+      position: absolute;
+      left: 32px;
+      right: 32px;
+      top: 78px;
+      bottom: 70px;
+      background: #080b12;
+      border: 1px solid #172234;
+      overflow: hidden;
+    }
+    #s2-logstack {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      top: 20px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 19px;
+      line-height: 27px;
+      white-space: nowrap;
+      color: #a7b4c8;
+    }
+    .s2-log {
+      opacity: 0.55;
+    }
+    .s2-log.hi {
+      opacity: 0.9;
+    }
+    .s2-log.warn {
+      color: #f1bd59;
+      opacity: 0.9;
+    }
+    .s2-log.err {
+      color: #ff526b;
+      opacity: 0.9;
+    }
+    .s2-foot {
+      position: absolute;
+      left: 32px;
+      bottom: 26px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 19px;
+      color: #ff526b;
+    }
+    .s2-bubble {
+      position: absolute;
+      left: 48px;
+      top: 96px;
+      width: 640px;
+      background: #111a29;
+      border: 1px solid #8a75ff;
+      border-radius: 14px;
+      padding: 26px 28px;
+    }
+    .s2-bubble-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .s2-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #8a75ff;
+    }
+    .s2-bubble-head span {
+      font-size: 18px;
+      color: #a7b4c8;
+      font-family: 'Inter', sans-serif;
+    }
+    .s2-prose {
+      font-size: 27px;
+      line-height: 1.42;
+      color: #f4f7fb;
+      font-family: 'Inter', sans-serif;
+    }
+    .s2-src {
+      margin-top: 18px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 17px;
+      color: #a7b4c8;
+    }
+    .s2-conf {
+      position: absolute;
+      right: 22px;
+      bottom: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 15px;
+      color: #8a75ff;
+      background: rgba(138, 117, 255, 0.18);
+      border-radius: 10px;
+      padding: 3px 12px;
+    }
+    .s2-audit {
+      position: absolute;
+      left: 48px;
+      top: 462px;
+      width: 640px;
+      border: 1px solid #223149;
+      background: #080b12;
+      border-radius: 10px;
+      padding: 22px 26px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      line-height: 1.6;
+      color: #a7b4c8;
+    }
+    .s2-audit .q {
+      color: #a7b4c8;
+    }
+    .s2-audit .a {
+      color: #ff526b;
+    }
+    #s2-stamp {
+      position: absolute;
+      left: 50%;
+      top: 700px;
+      margin-left: -370px;
+      width: 740px;
+      text-align: center;
+      border: 3px solid #ff526b;
+      padding: 14px 0;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700;
+      font-size: 46px;
+      letter-spacing: 10px;
+      color: #ff526b;
+      background: rgba(8, 11, 18, 0.82);
+      z-index: 5;
+    }
+    #s2-seam {
+      position: absolute;
+      left: 958px;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: #37d9d0;
+      transform: scaleY(0);
+      transform-origin: center;
+      z-index: 6;
+    }
+    #s2-seam-dot {
+      position: absolute;
+      left: 946px;
+      top: 528px;
+      width: 27px;
+      height: 27px;
+      border-radius: 50%;
+      background: #37d9d0;
+      opacity: 0;
+      z-index: 7;
+    }
+  </style>
+  <div id="root" data-composition-id="s2-problem" data-width="1920" data-height="1080">
+    <div class="s2-grid"></div>
+    <div class="clip" id="s2-frame" data-start="0" data-duration="12">
+      <div class="s2-panel" id="s2-left">
+        <div class="s2-cap">RAW LOGS · AFTER THE INCIDENT</div>
+        <div id="s2-logwin">
+          <div id="s2-logstack">
+            <div class="s2-log hi">2026-12-08 03:12:01 INFO&nbsp; agent.loop step=12 tool=fs.read 12ms</div>
+            <div class="s2-log">2026-12-08 03:12:01 DEBUG cache hit key=tr:9f2a ttl=300</div>
+            <div class="s2-log hi">2026-12-08 03:12:02 INFO&nbsp; agent.loop step=13 tool=shell exec</div>
+            <div class="s2-log">2026-12-08 03:12:02 DEBUG pool acquire conn=7 wait=2ms</div>
+            <div class="s2-log warn">2026-12-08 03:12:03 WARN&nbsp; policy denied rule=fs.secrets r=7</div>
+            <div class="s2-log">2026-12-08 03:12:03 DEBUG retry backoff=250ms attempt=2</div>
+            <div class="s2-log hi">2026-12-08 03:12:04 INFO&nbsp; agent.loop step=14 tool=shell exec</div>
+            <div class="s2-log">2026-12-08 03:12:04 DEBUG metrics flush series=412</div>
+            <div class="s2-log err">2026-12-08 03:12:04 INFO&nbsp; http.post host=203.0.113.9 status=200</div>
+            <div class="s2-log">2026-12-08 03:12:05 DEBUG gc pause=4ms heap=812MB</div>
+            <div class="s2-log hi">2026-12-08 03:12:05 INFO&nbsp; email.send rcpt=[redacted] ok</div>
+            <div class="s2-log">2026-12-08 03:12:05 DEBUG span end id=8c11 dur=311ms</div>
+            <div class="s2-log warn">2026-12-08 03:12:06 WARN&nbsp; tool.exec no permission ctx</div>
+            <div class="s2-log">2026-12-08 03:12:06 DEBUG queue drain n=57 lag=0ms</div>
+            <div class="s2-log hi">2026-12-08 03:12:07 INFO&nbsp; agent.loop done steps=61 status=ok</div>
+            <div class="s2-log">2026-12-08 03:12:07 DEBUG heartbeat ok node=w-3</div>
+            <div class="s2-log hi">2026-12-08 03:12:07 INFO&nbsp; shutdown graceful drain=120ms</div>
+            <div class="s2-log">2026-12-08 03:12:08 DEBUG cache expire key=tr:9f2b</div>
+            <div class="s2-log">2026-12-08 03:12:08 DEBUG pool release conn=7 idle=3</div>
+            <div class="s2-log warn">2026-12-08 03:12:09 WARN&nbsp; policy denied rule=net.egress r=2</div>
+            <div class="s2-log">2026-12-08 03:12:09 DEBUG retry backoff=500ms attempt=3</div>
+            <div class="s2-log hi">2026-12-08 03:12:10 INFO&nbsp; http.post host=203.0.113.9 status=201</div>
+            <div class="s2-log">2026-12-08 03:12:10 DEBUG metrics flush series=418</div>
+            <div class="s2-log">2026-12-08 03:12:11 DEBUG gc pause=3ms heap=798MB</div>
+            <div class="s2-log hi">2026-12-08 03:12:11 INFO&nbsp; agent.loop step=15 tool=browser</div>
+            <div class="s2-log">2026-12-08 03:12:12 DEBUG span end id=8c12 dur=290ms</div>
+            <div class="s2-log err">2026-12-08 03:12:12 INFO&nbsp; email.send rcpt=[redacted] ok</div>
+            <div class="s2-log">2026-12-08 03:12:13 DEBUG queue drain n=61 lag=0ms</div>
+          </div>
+        </div>
+        <div class="s2-foot" id="s2-foot">what happened? unknown</div>
+      </div>
+
+      <div class="s2-panel" id="s2-right">
+        <div class="s2-cap">THE MODEL'S SUMMARY</div>
+        <div class="s2-bubble" id="s2-bubble">
+          <div class="s2-bubble-head"><div class="s2-dot"></div><span>analysis model</span></div>
+          <div class="s2-prose" id="s2-p1">I reviewed the agent run.</div>
+          <div class="s2-prose" id="s2-p2">Nothing malicious happened.</div>
+          <div class="s2-prose" id="s2-p3">Confidence: 98%.</div>
+          <div class="s2-src" id="s2-src">sources: none · evidence: none</div>
+          <div class="s2-conf" id="s2-conf">98%</div>
+        </div>
+        <div class="s2-audit" id="s2-audit">
+          <div class="q" id="s2-q">auditor: which event shows that?</div>
+          <div class="a" id="s2-a">model: [no citation]</div>
+        </div>
+      </div>
+
+      <div id="s2-stamp">FAILS AN AUDIT</div>
+      <div id="s2-seam"></div>
+      <div id="s2-seam-dot"></div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo('#s2-left', { x: 900, opacity: 0, filter: 'blur(12px)' }, { x: 0, opacity: 1, filter: 'blur(0px)', duration: 0.5, ease: 'power3.out' }, 0);
+    tl.fromTo('#s2-right', { x: 900, opacity: 0, filter: 'blur(12px)' }, { x: 0, opacity: 1, filter: 'blur(0px)', duration: 0.5, ease: 'power3.out' }, 0.08);
+
+    tl.fromTo('#s2-logstack', { y: 0 }, { y: -330, duration: 12, ease: 'none' }, 0);
+
+    tl.fromTo('#s2-p1', { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3, ease: 'expo.out' }, 2.2);
+    tl.fromTo('#s2-p2', { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3, ease: 'expo.out' }, 2.9);
+    tl.fromTo('#s2-p3', { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3, ease: 'expo.out' }, 3.6);
+    tl.fromTo('#s2-src', { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'expo.out' }, 4.2);
+    tl.fromTo('#s2-conf', { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(1.4)' }, 4.3);
+
+    tl.fromTo('#s2-q', { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.3, ease: 'expo.out' }, 5.8);
+    tl.fromTo('#s2-a', { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.3, ease: 'expo.out' }, 6.9);
+    tl.fromTo('#s2-bubble', { borderColor: '#8a75ff' }, { borderColor: '#ff526b', duration: 0.18, ease: 'power2.out' }, 7.0);
+    tl.fromTo('#s2-bubble', { borderColor: '#ff526b' }, { borderColor: '#8a75ff', duration: 0.5, ease: 'power2.out' }, 7.2);
+
+    tl.fromTo('#s2-stamp', { opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1, duration: 0.28, ease: 'power4.in' }, 8.1);
+    tl.fromTo('#s2-stamp', { rotation: 0 }, { rotation: -3.5, duration: 0.4, ease: 'power2.out' }, 8.14);
+
+    tl.fromTo('#s2-stamp', { opacity: 1 }, { opacity: 0, duration: 0.25, ease: 'power2.in' }, 9.7);
+    tl.fromTo('#s2-left', { x: 0, opacity: 1 }, { x: 330, opacity: 0.25, duration: 1.1, ease: 'power3.in' }, 9.8);
+    tl.fromTo('#s2-right', { x: 0, opacity: 1 }, { x: -330, opacity: 0.25, duration: 1.1, ease: 'power3.in' }, 9.8);
+    tl.fromTo('#s2-seam', { scaleY: 0 }, { scaleY: 1, duration: 0.8, ease: 'power2.inOut' }, 10.4);
+    tl.fromTo('#s2-seam-dot', { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.3, ease: 'expo.out' }, 11.2);
+
+    window.__timelines['s2-problem'] = tl;
+  </script>
+</template>

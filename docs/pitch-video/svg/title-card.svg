@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <title>TRACEWARDEN title card</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080B12"/>
+      <stop offset="0.55" stop-color="#0C1220"/>
+      <stop offset="1" stop-color="#111A29"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="0.82" cy="0.18" r="0.55">
+      <stop offset="0" stop-color="#37D9D0" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#37D9D0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowViolet" cx="0.12" cy="0.88" r="0.5">
+      <stop offset="0" stop-color="#8A75FF" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#8A75FF" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0H0V64" fill="none" stroke="#223149" stroke-width="1" stroke-opacity="0.35"/>
+    </pattern>
+    <pattern id="gridFine" width="16" height="16" patternUnits="userSpaceOnUse">
+      <path d="M16 0H0V16" fill="none" stroke="#223149" stroke-width="1" stroke-opacity="0.12"/>
+    </pattern>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <rect width="1920" height="1080" fill="url(#gridFine)"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+  <rect width="1920" height="1080" fill="url(#glowCyan)"/>
+  <rect width="1920" height="1080" fill="url(#glowViolet)"/>
+
+  <rect x="72" y="72" width="1776" height="936" fill="none" stroke="#223149" stroke-width="1.5"/>
+  <path d="M72 96 V72 H96 M1824 72 H1848 V96 M1848 984 V1008 H1824 M96 1008 H72 V984" fill="none" stroke="#37D9D0" stroke-width="3"/>
+
+  <g transform="translate(960,430)">
+    <circle r="150" fill="#37D9D0" opacity="0.08" filter="url(#soft)"/>
+    <g transform="translate(-120,-120) scale(3.75)">
+      <path d="M32 4 L53 13 V32 L32 60 L11 32 V13 Z" stroke="#A7B4C8" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+      <path d="M32 12 L45 17.5 V31 L32 48 L19 31 V17.5 Z" stroke="#223149" stroke-width="1.5" stroke-linejoin="round" fill="none"/>
+      <path d="M15 21 H24 V29 H27.5" stroke="#37D9D0" stroke-width="2" stroke-linejoin="round" fill="none"/>
+      <circle cx="15" cy="21" r="2" fill="#37D9D0"/>
+      <circle cx="24" cy="21" r="1.6" fill="#37D9D0" opacity="0.7"/>
+      <path d="M36.5 29 H40 V38 H47" stroke="#8A75FF" stroke-width="2" stroke-linejoin="round" fill="none"/>
+      <circle cx="47" cy="38" r="2" fill="#8A75FF"/>
+      <circle cx="40" cy="38" r="1.6" fill="#8A75FF" opacity="0.7"/>
+      <circle cx="32" cy="29" r="8" stroke="#37D9D0" stroke-width="1.2" stroke-dasharray="2.4 3" opacity="0.55" fill="none"/>
+      <circle cx="32" cy="29" r="3.6" fill="#37D9D0"/>
+    </g>
+  </g>
+
+  <text x="960" y="640" text-anchor="middle" font-family="Space Grotesk, Segoe UI, Arial, sans-serif" font-size="132" font-weight="700" letter-spacing="18" fill="#F4F7FB">TRACEWARDEN</text>
+  <text x="960" y="712" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="34" letter-spacing="2" fill="#A7B4C8">Decentralized AI-agent security intelligence</text>
+
+  <g transform="translate(960,812)">
+    <rect x="-330" y="-34" width="330" height="68" rx="8" fill="none" stroke="#37D9D0" stroke-width="2"/>
+    <text x="-165" y="10" text-anchor="middle" font-family="JetBrains Mono, Cascadia Code, Consolas, monospace" font-size="26" letter-spacing="3" fill="#37D9D0">TRACK 1 · BITTENSOR SUBNET</text>
+    <rect x="16" y="-34" width="314" height="68" rx="8" fill="none" stroke="#8A75FF" stroke-width="2"/>
+    <text x="173" y="10" text-anchor="middle" font-family="JetBrains Mono, Cascadia Code, Consolas, monospace" font-size="26" letter-spacing="2" fill="#8A75FF">tracewarden.aiazimara.com</text>
+  </g>
+</svg>

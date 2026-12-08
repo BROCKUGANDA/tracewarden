@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <radialGradient id="glow-cyan" cx="0.75" cy="0.24" r="0.62">
+      <stop offset="0" stop-color="#37D9D0" stop-opacity="0.32"/>
+      <stop offset="0.45" stop-color="#37D9D0" stop-opacity="0.11"/>
+      <stop offset="1" stop-color="#37D9D0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-violet" cx="0.21" cy="0.8" r="0.58">
+      <stop offset="0" stop-color="#8A75FF" stop-opacity="0.26"/>
+      <stop offset="0.5" stop-color="#8A75FF" stop-opacity="0.09"/>
+      <stop offset="1" stop-color="#8A75FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-blue" cx="0.5" cy="0.55" r="0.5">
+      <stop offset="0" stop-color="#5798FF" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#5798FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.5" r="0.75">
+      <stop offset="0.55" stop-color="#080B12" stop-opacity="0"/>
+      <stop offset="1" stop-color="#080B12" stop-opacity="0.92"/>
+    </radialGradient>
+    <pattern id="fine-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0 H0 V40" fill="none" stroke="#172234" stroke-width="1" stroke-opacity="0.5"/>
+    </pattern>
+    <pattern id="coarse-grid" width="200" height="200" patternUnits="userSpaceOnUse">
+      <path d="M200 0 H0 V200" fill="none" stroke="#223149" stroke-width="1" stroke-opacity="0.55"/>
+    </pattern>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080B12"/>
+      <stop offset="0.55" stop-color="#0C1220"/>
+      <stop offset="1" stop-color="#111A29"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#base)"/>
+  <rect width="1920" height="1080" fill="url(#fine-grid)"/>
+  <rect width="1920" height="1080" fill="url(#coarse-grid)"/>
+  <rect width="1920" height="1080" fill="url(#glow-cyan)"/>
+  <rect width="1920" height="1080" fill="url(#glow-violet)"/>
+  <rect width="1920" height="1080" fill="url(#glow-blue)"/>
+
+  <g fill="#37D9D0">
+    <circle cx="1382" cy="214" r="2" opacity="0.5"/>
+    <circle cx="1526" cy="342" r="1.5" opacity="0.35"/>
+    <circle cx="1664" cy="176" r="1.5" opacity="0.3"/>
+    <circle cx="1218" cy="398" r="1.5" opacity="0.3"/>
+    <circle cx="1702" cy="452" r="2" opacity="0.35"/>
+    <circle cx="1466" cy="118" r="1.5" opacity="0.25"/>
+  </g>
+  <g fill="#8A75FF">
+    <circle cx="312" cy="802" r="2" opacity="0.45"/>
+    <circle cx="462" cy="918" r="1.5" opacity="0.3"/>
+    <circle cx="212" cy="932" r="1.5" opacity="0.3"/>
+    <circle cx="566" cy="760" r="1.5" opacity="0.25"/>
+    <circle cx="388" cy="676" r="1.5" opacity="0.25"/>
+  </g>
+
+  <rect width="1920" height="1080" fill="url(#vignette)"/>
+</svg>

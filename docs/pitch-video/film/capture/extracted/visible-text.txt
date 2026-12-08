@@ -1,0 +1,38 @@
+[a] Skip to main content
+[span] TRACEWARDEN
+[a] Create account
+[a] Open workspace
+[p] Bittensor subnet · agent security intelligence
+[h1] Independent verification for
+[span] autonomous AI agents
+[p] TRACEWARDEN is a decentralized security intelligence network. Independent miners analyze agent execution traces; independent validators verify the evidence, replay the remediation and score the work on chain. The commodity is not another alert feed - it is
+[span] evidence-grounded agent execution risk intelligence
+[a] Open the workspace
+[a] Watch the signature demo
+[p] No account needed to explore - the workspace opens in local demonstration mode.
+[h2] Verification is the product
+[p] Three mechanisms separate TRACEWARDEN from a prompt-injection wrapper with a dashboard.
+[h3] Evidence-verified findings
+[p] A plausible narrative earns nothing. Every finding must cite real trace events; the evidence verification engine rejects unsupported claims, broken references and contradictory classifications.
+[h3] Independent validator evaluation
+[p] Validators score miners against hidden benchmark scenarios with controlled ground truth - threat localization, evidence grounding, remediation replay and confidence calibration - then prepare normalized weights for the chain.
+[h3] Remediation replay, not vibes
+[p] Proposed containment is replayed in an isolated sandbox against the original trace. A remediation ships only when it blocks the unsafe behavior without breaking legitimate function.
+[h2] How a trace becomes verified intelligence
+[h3] Trace ingested
+[p] Agent execution events are validated and normalized into a common forensic model.
+[h3] Miners analyze independently
+[p] Competing miner implementations return structured assessments with cited evidence.
+[h3] Validators verify
+[p] Evidence references are checked, findings are scored against hidden ground truth.
+[h3] Weights on chain
+[p] Performance becomes normalized Bittensor weights - traceable to evaluation records.
+[h3] Remediation replayed
+[p] Recommended containment is proven in the sandbox before anyone acts on it.
+[span] Sybil, collusion and evidence-fabrication countermeasures
+[span] Versioned benchmarks, scoring and challenge rotation
+[h2] See a real investigation
+[p] The signature demo submits a contaminated agent trace to five independent miner implementations and shows the validator separate accurate analysis from incomplete evidence, false positives, caching and fabrication.
+[a] Open the demo
+[span] TRACEWARDEN · 2026 Bittensor Global Hackathon, Track 1
+[span] This build runs in local demonstration mode: analysis, benchmarks and economics are real implementations with clearly-labeled local adapters; no live Bittensor chain or production services are connected from this page.

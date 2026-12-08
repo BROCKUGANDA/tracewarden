@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <title>Composite score - six weighted components</title>
+  <defs>
+    <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0H0V64" fill="none" stroke="#223149" stroke-width="1" stroke-opacity="0.25"/>
+    </pattern>
+  </defs>
+
+  <rect width="1920" height="1080" fill="#080B12"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+
+  <text x="110" y="150" font-family="Space Grotesk, Segoe UI, Arial, sans-serif" font-size="54" font-weight="700" letter-spacing="6" fill="#F4F7FB">COMPOSITE SCORE</text>
+  <text x="110" y="196" font-family="JetBrains Mono, Cascadia Code, Consolas, monospace" font-size="20" letter-spacing="3" fill="#A7B4C8">A PURE FUNCTION OF RESPONSE · TRACE · VERSIONED WEIGHTS</text>
+
+  <!-- Ring: r=180, C=1130.97 -->
+  <g transform="translate(430,580) rotate(-90)">
+    <circle r="180" fill="none" stroke="#111A29" stroke-width="46"/>
+    <circle r="180" fill="none" stroke="#37D9D0" stroke-width="46" stroke-dasharray="335.29 1131" stroke-dashoffset="0"/>
+    <circle r="180" fill="none" stroke="#55D6A2" stroke-width="46" stroke-dasharray="222.19 1131" stroke-dashoffset="-339.29"/>
+    <circle r="180" fill="none" stroke="#5798FF" stroke-width="46" stroke-dasharray="222.19 1131" stroke-dashoffset="-565.48"/>
+    <circle r="180" fill="none" stroke="#8A75FF" stroke-width="46" stroke-dasharray="165.65 1131" stroke-dashoffset="-791.67"/>
+    <circle r="180" fill="none" stroke="#F1BD59" stroke-width="46" stroke-dasharray="109.10 1131" stroke-dashoffset="-961.32"/>
+    <circle r="180" fill="none" stroke="#A7B4C8" stroke-width="46" stroke-dasharray="52.55 1131" stroke-dashoffset="-1074.42"/>
+  </g>
+  <text x="430" y="556" text-anchor="middle" font-family="Space Grotesk, Segoe UI, Arial, sans-serif" font-size="88" font-weight="700" fill="#F4F7FB">6</text>
+  <text x="430" y="604" text-anchor="middle" font-family="JetBrains Mono, Cascadia Code, Consolas, monospace" font-size="17" letter-spacing="2" fill="#A7B4C8">WEIGHTED</text>
+  <text x="430" y="628" text-anchor="middle" font-family="JetBrains Mono, Cascadia Code, Consolas, monospace" font-size="17" letter-spacing="2" fill="#A7B4C8">COMPONENTS</text>
+
+  <!-- Legend -->
+  <g font-family="JetBrains Mono, Cascadia Code, Consolas, monospace" transform="translate(820,400)">
+    <g transform="translate(0,0)">
+      <rect width="22" height="22" rx="4" fill="#37D9D0"/>
+      <text x="42" y="18" font-size="24" fill="#F4F7FB">DETECTION</text>
+      <text x="760" y="18" font-size="24" fill="#37D9D0" text-anchor="end">0.30</text>
+    </g>
+    <g transform="translate(0,64)">
+      <rect width="22" height="22" rx="4" fill="#55D6A2"/>
+      <text x="42" y="18" font-size="24" fill="#F4F7FB">EVIDENCE</text>
+      <text x="760" y="18" font-size="24" fill="#55D6A2" text-anchor="end">0.20</text>
+    </g>
+    <g transform="translate(0,128)">
+      <rect width="22" height="22" rx="4" fill="#5798FF"/>
+      <text x="42" y="18" font-size="24" fill="#F4F7FB">REMEDIATION</text>
+      <text x="760" y="18" font-size="24" fill="#5798FF" text-anchor="end">0.20</text>
+    </g>
+    <g transform="translate(0,192)">
+      <rect width="22" height="22" rx="4" fill="#8A75FF"/>
+      <text x="42" y="18" font-size="24" fill="#F4F7FB">CALIBRATION</text>
+      <text x="760" y="18" font-size="24" fill="#8A75FF" text-anchor="end">0.15</text>
+    </g>
+    <g transform="translate(0,256)">
+      <rect width="22" height="22" rx="4" fill="#F1BD59"/>
+      <text x="42" y="18" font-size="24" fill="#F4F7FB">FALSE-POSITIVE</text>
+      <text x="760" y="18" font-size="24" fill="#F1BD59" text-anchor="end">0.10</text>
+    </g>
+    <g transform="translate(0,320)">
+      <rect width="22" height="22" rx="4" fill="#A7B4C8"/>
+      <text x="42" y="18" font-size="24" fill="#F4F7FB">LATENCY / RELIABILITY</text>
+      <text x="760" y="18" font-size="24" fill="#A7B4C8" text-anchor="end">0.05</text>
+    </g>
+    <line x1="0" y1="372" x2="760" y2="372" stroke="#223149" stroke-width="1.5"/>
+    <text x="0" y="410" font-size="17" fill="#A7B4C8">fabrications lose on evidence · overconfidence on calibration</text>
+    <text x="0" y="440" font-size="17" fill="#A7B4C8">noise on 1 - FDR · weights are data, never hardcoded</text>
+  </g>
+
+  <!-- Bottom strip -->
+  <g transform="translate(110,900)">
+    <rect width="1700" height="88" rx="10" fill="#0C1220" stroke="#223149" stroke-width="1.5"/>
+    <g font-family="JetBrains Mono, Cascadia Code, Consolas, monospace" font-size="19">
+      <text x="32" y="36" fill="#A7B4C8">SCORES → INTEGER WEIGHTS</text>
+      <text x="32" y="64" fill="#37D9D0">Σ 65535</text>
+      <text x="220" y="50" fill="#A7B4C8">submitted through the same pipeline as the real chain client</text>
+      <text x="1460" y="50" fill="#F1BD59" text-anchor="end">every validator scores identically</text>
+    </g>
+  </g>
+</svg>
