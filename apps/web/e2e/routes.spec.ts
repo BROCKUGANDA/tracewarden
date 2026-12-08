@@ -8,6 +8,31 @@ import { allNavItems } from "../src/lib/nav";
  */
 const routes = allNavItems().map((item) => item.href);
 
+// The workspace shell redirects to /login without a session, so seed one
+// (the same persisted shape the sign-in form writes) before every test.
+const SEEDED_SESSION = {
+  state: {
+    session: {
+      user: {
+        name: "Ada Okonkwo",
+        email: "ada@example.com",
+        organization: "Example Security Org",
+        joinedAt: "2026-03-01T00:00:00.000Z",
+      },
+      role: "owner",
+      signedInAt: Date.now(),
+      expiresAt: Date.now() + 60 * 60 * 1000,
+    },
+  },
+  version: 0,
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript((session) => {
+    localStorage.setItem("tracewarden-session", JSON.stringify(session));
+  }, SEEDED_SESSION);
+});
+
 test.describe("workspace routes", () => {
   test("nav has the expected route count", () => {
     expect(routes.length).toBe(42);

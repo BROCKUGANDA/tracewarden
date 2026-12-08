@@ -133,10 +133,11 @@ payment-failure dunning and time-based expiry. Endpoints:
 
 **Billing and payments.** `commercial/payments.py` defines the
 `PaymentProvider` protocol, `LocalPaymentProvider` (deterministic, records
-state in `payment_transactions`) and `StripePaymentProvider`, which calls the
-Stripe REST API over `httpx` when `STRIPE_SECRET_KEY` is set; webhook
-signature verification works offline with only `STRIPE_WEBHOOK_SECRET`. With
-no credentials it refuses to act rather than faking a payment. Invoices are
+state in `payment_transactions`) and `DodoPaymentsProvider`, which calls the
+Dodo Payments REST API over `httpx` when `DODO_API_KEY` is set; webhook
+signature verification (Svix scheme) works offline with only
+`DODO_WEBHOOK_SECRET`. With no credentials it refuses to act rather than
+faking a payment. Invoices are
 issued from catalog prices plus overage (`commercial/billing.py`); `POST
 /api/v1/billing/provider-webhooks/{provider}` verifies signed provider events.
 `GET /api/v1/billing/invoices` and `/invoices/{id}` expose history.

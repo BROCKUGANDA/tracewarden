@@ -7,7 +7,7 @@ import { TracewardenMark } from "@/components/brand/tracewarden-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { useUiStore } from "@/stores/ui";
+import { useSessionStore } from "@/stores/session";
 
 /**
  * Local-session signup. Same honest contract as the login form: this creates
@@ -32,7 +32,7 @@ type FieldErrors = Partial<Record<keyof SignupValues, string>>;
 
 export function SignupForm() {
   const router = useRouter();
-  const setRole = useUiStore((s) => s.setRole);
+  const signIn = useSessionStore((s) => s.signIn);
   const [values, setValues] = useState({ organization: "", email: "", password: "", confirm: "" });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -57,7 +57,7 @@ export function SignupForm() {
     setErrors({});
     setSubmitting(true);
     // New workspaces start as owner of their own (local) organization.
-    setRole("owner");
+    signIn({ email: values.email, organization: values.organization, role: "owner" });
     router.push("/overview/command-center");
   };
 

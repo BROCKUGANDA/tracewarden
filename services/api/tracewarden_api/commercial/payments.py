@@ -4,12 +4,13 @@
 implementations exist:
 
 * ``LocalPaymentProvider`` - deterministic, in-process; records state in the
-  database and returns signed, Stripe-shaped payloads. Used in tests and local
-  development where no real processor is reachable.
-* ``StripePaymentProvider`` - Stripe over its REST API (``httpx``). Enabled
-  when ``STRIPE_SECRET_KEY`` is set; webhook signature verification works
-  offline with only ``STRIPE_WEBHOOK_SECRET``. Without credentials every
-  method raises ``ProviderUnavailable`` rather than faking a payment.
+  database and returns signed, provider-shaped payloads. Used in tests and
+  local development where no real processor is reachable.
+* ``DodoPaymentsProvider`` - Dodo Payments over its REST API (``httpx``).
+  Enabled when ``DODO_API_KEY`` is set; webhook signature verification
+  (Svix scheme) works offline with only ``DODO_WEBHOOK_SECRET``. Without
+  credentials every method raises ``ProviderUnavailable`` rather than faking
+  a payment.
 """
 
 from __future__ import annotations
@@ -101,7 +102,7 @@ DEFAULT_TOLERANCE_SECONDS = 300
 
 
 def sign_payload(secret: str, timestamp: str, payload: bytes) -> str:
-    """Stripe-style signature: ``v1=HMAC-SHA256(secret, "<timestamp>.<payload>")``."""
+    """Timestamped HMAC signature: ``v1=HMAC-SHA256(secret, "<timestamp>.<payload>")``."""
     signed = f"{timestamp}.".encode() + payload
     digest = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
     return f"{SIGNATURE_VERSION}={digest}"
@@ -166,7 +167,7 @@ class LocalPaymentProvider:
         )
 
     def webhook_payload(self, event_id: str, event_type: str, data: dict[str, Any]) -> bytes:
-        """Build a Stripe-shaped event body, for tests and local flows."""
+        """Build a provider-shaped event body, for tests and local flows."""
         return json.dumps(
             {
                 "id": event_id,
@@ -287,245 +288,6 @@ class PaymentProcessorError(RuntimeError):
     """The payment provider rejected an operation (declined card, bad request)."""
 
 
-class StripePaymentProvider:
-    """Stripe over its REST API, via ``httpx``.
-
-    Enabled when ``STRIPE_SECRET_KEY`` is configured (constructor argument or
-    environment). Without credentials every method raises
-    ``ProviderUnavailable`` — nothing is faked. ``verify_webhook`` needs only
-    ``STRIPE_WEBHOOK_SECRET`` (``whsec_...``) and works fully offline.
-
-    REST mapping:
-
-    * ``create_checkout``  -> ``POST /v1/checkout/sessions`` (subscription mode)
-    * ``verify_webhook``   -> ``Stripe-Signature: t=<ts>,v1=<sig>`` header,
-      HMAC-SHA256 over ``"<ts>.<body>"`` (same scheme :func:`sign_payload` uses)
-    * ``get_invoice``      -> ``GET /v1/invoices/{id}``
-    * ``charge``           -> ``POST /v1/payment_intents`` with an
-      ``Idempotency-Key`` header
-    * ``refund``           -> ``POST /v1/refunds`` against the original intent
-
-    API errors (declined card, invalid request) raise
-    :class:`PaymentProcessorError`; network failures raise
-    :class:`ProviderUnavailable`.
-    """
-
-    name = "stripe"
-
-    BASE_URL = "https://api.stripe.com/v1"
-    TIMEOUT_SECONDS = 30.0
-
-    def __init__(
-        self,
-        secret_key: str | None = None,
-        webhook_secret: str | None = None,
-        session: Session | None = None,
-    ) -> None:
-        import os
-
-        self._secret_key = secret_key or os.environ.get("STRIPE_SECRET_KEY")
-        self._webhook_secret = webhook_secret or os.environ.get("STRIPE_WEBHOOK_SECRET")
-        self._session = session
-
-    # -- configuration -----------------------------------------------------
-
-    def _unavailable(self, operation: str) -> ProviderUnavailable:
-        return ProviderUnavailable(
-            f"Stripe is not configured in this environment (no credentials). "
-            f"'{operation}' requires STRIPE_SECRET_KEY; see StripePaymentProvider.__doc__."
-        )
-
-    # -- REST plumbing -----------------------------------------------------
-
-    def _post(self, path: str, form: dict[str, Any], idempotency_key: str | None = None) -> dict[str, Any]:
-        return self._request("POST", path, form, idempotency_key)
-
-    def _get(self, path: str) -> dict[str, Any]:
-        return self._request("GET", path, None, None)
-
-    def _request(
-        self,
-        method: str,
-        path: str,
-        form: dict[str, Any] | None,
-        idempotency_key: str | None,
-    ) -> dict[str, Any]:
-        if not self._secret_key:
-            raise self._unavailable(method.lower() + "_" + path.strip("/").split("/")[0])
-        import httpx
-
-        headers = {"Authorization": f"Bearer {self._secret_key}"}
-        if idempotency_key:
-            headers["Idempotency-Key"] = idempotency_key
-        try:
-            response = httpx.request(
-                method,
-                self.BASE_URL + path,
-                data=form,
-                headers=headers,
-                timeout=self.TIMEOUT_SECONDS,
-            )
-        except httpx.HTTPError as exc:
-            raise ProviderUnavailable(f"Stripe API unreachable: {exc}") from exc
-        body = response.json() if response.content else {}
-        if response.status_code >= 400:
-            error = body.get("error", {})
-            raise PaymentProcessorError(
-                f"Stripe rejected '{path}' with {response.status_code}: "
-                f"{error.get('type', 'unknown')}: {error.get('message', response.text[:200])}"
-            )
-        return body
-
-    # -- PaymentProvider ---------------------------------------------------
-
-    def create_checkout(
-        self,
-        *,
-        tenant_id: str,
-        plan_slug: str,
-        billing_interval: str,
-        amount: int,
-        currency: str,
-        success_url: str,
-        cancel_url: str,
-        metadata: dict[str, Any] | None = None,
-    ) -> CheckoutSession:
-        interval = "year" if billing_interval in {"yearly", "annual", "year"} else "month"
-        form: dict[str, Any] = {
-            "mode": "subscription",
-            "success_url": success_url,
-            "cancel_url": cancel_url,
-            "client_reference_id": tenant_id,
-            "line_items[0][quantity]": 1,
-            "line_items[0][price_data][currency]": currency.lower(),
-            "line_items[0][price_data][unit_amount]": amount,
-            "line_items[0][price_data][recurring][interval]": interval,
-            "line_items[0][price_data][product_data][name]": f"TRACEWARDEN {plan_slug}",
-        }
-        merged = {"tenant_id": tenant_id, "plan_slug": plan_slug, **(metadata or {})}
-        for key, value in merged.items():
-            form[f"metadata[{key}]"] = str(value)
-        body = self._post("/checkout/sessions", form)
-        return CheckoutSession(
-            id=str(body["id"]),
-            url=str(body["url"]),
-            amount=amount,
-            currency=currency,
-            plan_slug=plan_slug,
-            billing_interval=billing_interval,
-            expires_at=datetime.fromtimestamp(int(body.get("expires_at", 0)), UTC),
-            metadata=merged,
-        )
-
-    def verify_webhook(
-        self,
-        payload: bytes,
-        signature: str,
-        timestamp: str | None = None,
-        *,
-        tolerance_seconds: int = DEFAULT_TOLERANCE_SECONDS,
-        now: datetime | None = None,
-    ) -> WebhookVerification:
-        if not self._webhook_secret:
-            raise self._unavailable("verify_webhook")
-        header_ts, signatures = parse_signature_header(signature)
-        ts = header_ts or timestamp
-        if not signatures or not ts:
-            raise WebhookVerificationError("missing signature")
-        moment = now or datetime.now(UTC)
-        delta = abs(moment.timestamp() - _parse_timestamp(ts))
-        if tolerance_seconds and delta > tolerance_seconds:
-            raise WebhookVerificationError("webhook timestamp outside tolerance")
-        expected = sign_payload(self._webhook_secret, ts, payload)
-        expected_digest = expected.split("=", 1)[1]
-        if not any(hmac.compare_digest(expected_digest, sig) for sig in signatures):
-            raise WebhookVerificationError("signature mismatch")
-        try:
-            event = json.loads(payload)
-        except json.JSONDecodeError as exc:
-            raise WebhookVerificationError("invalid webhook payload") from exc
-        return WebhookVerification(
-            event_id=str(event.get("id")),
-            event_type=str(event.get("type")),
-            payload=event,
-        )
-
-    def get_invoice(self, provider_invoice_id: str) -> ProviderInvoice:
-        body = self._get(f"/invoices/{provider_invoice_id}")
-        metadata = body.get("metadata") or {}
-        return ProviderInvoice(
-            id=str(body["id"]),
-            tenant_id=str(metadata.get("tenant_id", "")),
-            amount_due=int(body.get("amount_due", 0)),
-            amount_paid=int(body.get("amount_paid", 0)),
-            currency=str(body.get("currency", "")),
-            status=str(body.get("status", "")),
-            period_start=datetime.fromtimestamp(int(body.get("period_start", 0)), UTC),
-            period_end=datetime.fromtimestamp(int(body.get("period_end", 0)), UTC),
-            lines=[dict(line) for line in body.get("lines", {}).get("data", [])],
-        )
-
-    def charge(self, *, invoice: Invoice, idempotency_key: str) -> PaymentTransaction:
-        """Create and confirm a PaymentIntent for the invoice.
-
-        Production use attaches the customer's saved payment method; with a
-        test key the intent is created without one and reports
-        ``requires_payment_method``, which maps to a failed transaction
-        rather than an invented success.
-        """
-        form = {
-            "amount": invoice.total,
-            "currency": invoice.currency.lower(),
-            "description": f"TRACEWARDEN invoice {invoice.invoice_number}",
-            "metadata[invoice_id]": invoice.id,
-            "metadata[tenant_id]": invoice.tenant_id,
-        }
-        body = self._post("/payment_intents", form, idempotency_key=idempotency_key)
-        status = str(body.get("status", ""))
-        succeeded = status == "succeeded"
-        transaction = PaymentTransaction(
-            tenant_id=invoice.tenant_id,
-            invoice_id=invoice.id,
-            provider=self.name,
-            provider_ref=str(body.get("id", idempotency_key)),
-            kind="payment",
-            status="succeeded" if succeeded else "failed",
-            amount=invoice.total,
-            currency=invoice.currency,
-            detail={
-                "stripe_status": status,
-                "client_secret": body.get("client_secret"),
-                "invoice_number": invoice.invoice_number,
-            },
-            failure_reason=None if succeeded else f"stripe status: {status}",
-        )
-        if self._session is not None:
-            self._session.add(transaction)
-            self._session.flush()
-        return transaction
-
-    def refund(self, *, transaction: PaymentTransaction, amount: int | None = None) -> PaymentTransaction:
-        form: dict[str, Any] = {"payment_intent": transaction.provider_ref}
-        if amount is not None:
-            form["amount"] = amount
-        body = self._post("/refunds", form, idempotency_key=f"refund:{transaction.provider_ref}")
-        refund = PaymentTransaction(
-            tenant_id=transaction.tenant_id,
-            invoice_id=transaction.invoice_id,
-            provider=self.name,
-            provider_ref=f"refund:{transaction.provider_ref}",
-            kind="refund",
-            status="succeeded" if body.get("status") == "succeeded" else "failed",
-            amount=int(body.get("amount", amount if amount is not None else transaction.amount)),
-            currency=transaction.currency,
-            detail={"stripe_refund": str(body.get("id", ""))},
-        )
-        if self._session is not None:
-            self._session.add(refund)
-            self._session.flush()
-        return refund
-
-
 class DodoPaymentsProvider:
     """Dodo Payments over its REST API (``https://<mode>.dodopayments.com/v1``).
 
@@ -545,8 +307,8 @@ class DodoPaymentsProvider:
       error, not a silent fallback.
     * ``verify_webhook``   -> ``Webhook-Id`` / ``Webhook-Timestamp`` /
       ``Webhook-Signature`` headers (Svix scheme, see above).
-    * ``get_invoice``      -> ``GET /payments/{id}`` (Dodo has payments, not
-      Stripe-style invoices; metadata carries ``tenant_id``).
+    * ``get_invoice``      -> ``GET /payments/{id}`` (Dodo has payments
+      rather than invoices; metadata carries ``tenant_id``).
     * ``charge``           -> unsupported by design: Dodo is checkout-first.
       Payment confirmation arrives via the ``payment.succeeded`` webhook;
       call :meth:`verify_webhook` and apply the event. This raises
@@ -810,13 +572,11 @@ def payment_provider_from_settings(settings: Any, session: Session) -> PaymentPr
     """Build the configured payment provider (``TRACEWARDEN_PAYMENT_PROVIDER``).
 
     ``local`` (default) is deterministic and needs no credentials; ``dodo``
-    and ``stripe`` call their real REST APIs and refuse to run without keys.
+    calls the real Dodo Payments REST API and refuses to run without a key.
     """
     name = getattr(settings, "payment_provider", "local")
     if name == "dodo":
         return DodoPaymentsProvider(session=session)
-    if name == "stripe":
-        return StripePaymentProvider(session=session)
     if name == "local":
         return LocalPaymentProvider(session, settings.webhook_signing_secret or "local-dev")
     raise ValueError(f"unknown payment provider: {name}")
@@ -831,7 +591,6 @@ __all__ = [
     "PaymentProvider",
     "ProviderInvoice",
     "ProviderUnavailable",
-    "StripePaymentProvider",
     "WebhookVerification",
     "WebhookVerificationError",
     "parse_signature_header",

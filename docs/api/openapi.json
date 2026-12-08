@@ -279,6 +279,27 @@
         }
       }
     },
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Current credential's identity and role",
+        "operationId": "me_api_v1_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/api-credentials": {
       "get": {
         "tags": [
@@ -2430,7 +2451,7 @@
           "billing"
         ],
         "summary": "Provider Webhook",
-        "description": "Receive a payment-provider webhook, verifying its signature.\n\nThe local provider uses the same ``t=<ts>,v1=<hmac>`` scheme as Stripe, so\nthe verification path is identical once Stripe is wired. Replayed or\ntampered payloads are rejected with 400.",
+        "description": "Receive a payment-provider webhook, verifying its signature.\n\n``local`` uses the ``t=<ts>,v1=<hmac>`` scheme in ``X-Webhook-Signature``\nand ``dodo`` the Svix scheme\n(``Webhook-Id``/``Webhook-Timestamp``/``Webhook-Signature``). Replayed or\ntampered payloads are rejected with 400.",
         "operationId": "provider_webhook_api_v1_billing_provider_webhooks__provider__post",
         "parameters": [
           {
@@ -2443,7 +2464,7 @@
             }
           },
           {
-            "name": "Stripe-Signature",
+            "name": "X-Webhook-Signature",
             "in": "header",
             "required": false,
             "schema": {
@@ -2455,7 +2476,55 @@
                   "type": "null"
                 }
               ],
-              "title": "Stripe-Signature"
+              "title": "X-Webhook-Signature"
+            }
+          },
+          {
+            "name": "Webhook-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Webhook-Id"
+            }
+          },
+          {
+            "name": "Webhook-Timestamp",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Webhook-Timestamp"
+            }
+          },
+          {
+            "name": "Webhook-Signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Webhook-Signature"
             }
           }
         ],
@@ -3928,6 +3997,52 @@
           "provider_invoice_id"
         ],
         "title": "InvoiceOut"
+      },
+      "MeOut": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "organization_slug": {
+            "type": "string",
+            "title": "Organization Slug"
+          },
+          "organization_name": {
+            "type": "string",
+            "title": "Organization Name"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "user_email": {
+            "type": "string",
+            "title": "User Email"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "organization_slug",
+          "organization_name",
+          "user_id",
+          "user_email",
+          "role",
+          "scopes"
+        ],
+        "title": "MeOut"
       },
       "MemberInvite": {
         "properties": {

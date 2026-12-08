@@ -3,9 +3,16 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://tracewarden.aiazimara.com"),
   title: { default: "TRACEWARDEN", template: "%s · TRACEWARDEN" },
   description: "Agent security intelligence for the TRACEWARDEN subnet and enterprise platform.",
   applicationName: "TRACEWARDEN",
+  openGraph: {
+    title: "TRACEWARDEN",
+    description: "Decentralized AI-agent security intelligence - evidence-grounded analysis, scored on an open Bittensor subnet.",
+    siteName: "TRACEWARDEN",
+    type: "website",
+  },
 };
 
 export const viewport: Viewport = {

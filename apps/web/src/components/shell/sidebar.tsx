@@ -8,10 +8,11 @@ import { TracewardenMark } from "@/components/brand/tracewarden-mark";
 import { cn } from "@/lib/utils";
 import { visibleNav } from "@/lib/nav";
 import { useUiStore } from "@/stores/ui";
+import { useSessionStore } from "@/stores/session";
 
 export function Sidebar() {
   const pathname = usePathname();
-  const role = useUiStore((s) => s.role);
+  const role = useSessionStore((s) => s.session?.role ?? "viewer");
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const sections = useMemo(() => visibleNav(role), [role]);

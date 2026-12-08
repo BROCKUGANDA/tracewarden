@@ -21,7 +21,6 @@ from tracewarden_api.commercial.entitlements import (
 from tracewarden_api.commercial.payments import (
     DodoPaymentsProvider,
     LocalPaymentProvider,
-    StripePaymentProvider,
     WebhookVerification,
     payment_provider_from_settings,
 )
@@ -795,7 +794,7 @@ class ProviderEventOut(BaseModel):
 async def provider_webhook(
     provider: str,
     request: Request,
-    signature: str | None = Header(default=None, alias="Stripe-Signature"),
+    signature: str | None = Header(default=None, alias="X-Webhook-Signature"),
     webhook_id: str | None = Header(default=None, alias="Webhook-Id"),
     webhook_timestamp: str | None = Header(default=None, alias="Webhook-Timestamp"),
     webhook_signature: str | None = Header(default=None, alias="Webhook-Signature"),
@@ -804,12 +803,12 @@ async def provider_webhook(
 ) -> ProviderEventOut:
     """Receive a payment-provider webhook, verifying its signature.
 
-    ``local`` uses the ``t=<ts>,v1=<hmac>`` scheme, ``stripe`` its
-    ``Stripe-Signature`` header and ``dodo`` the Svix scheme
+    ``local`` uses the ``t=<ts>,v1=<hmac>`` scheme in ``X-Webhook-Signature``
+    and ``dodo`` the Svix scheme
     (``Webhook-Id``/``Webhook-Timestamp``/``Webhook-Signature``). Replayed or
     tampered payloads are rejected with 400.
     """
-    if provider not in ("local", "stripe", "dodo"):
+    if provider not in ("local", "dodo"):
         raise ProblemError(
             404, "unknown-provider", "Not Found", detail=f"Unknown provider: {provider}"
         )
@@ -841,11 +840,7 @@ async def provider_webhook(
                 metadata = obj.get("metadata") or {}
                 if "invoice_id" in metadata:
                     obj["invoice_id"] = metadata["invoice_id"]
-        elif provider == "stripe":
-            if not signature:
-                raise ValueError("missing Stripe-Signature header")
-            verified = StripePaymentProvider(session=session).verify_webhook(body, signature)
-        else:
+        elif provider == "local":
             if not signature:
                 raise ValueError("missing signature")
             verified = LocalPaymentProvider(

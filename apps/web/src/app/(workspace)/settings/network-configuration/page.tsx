@@ -4,14 +4,14 @@ import { PageHeader } from "@/components/data/page-header";
 import { SourceLabel } from "@/components/data/source-label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useUiStore } from "@/stores/ui";
+import { useSessionStore } from "@/stores/session";
 import { NETWORK_CONFIG, OBSERVATION_WINDOW, type Role } from "@/lib/api";
 
 const ROLES: Role[] = ["owner", "admin", "analyst", "developer", "viewer"];
 
 export default function NetworkConfigurationPage() {
-  const role = useUiStore((s) => s.role);
-  const setRole = useUiStore((s) => s.setRole);
+  const role = useSessionStore((s) => s.session?.role ?? "viewer");
+  const setRole = useSessionStore((s) => s.setRole);
   return (
     <div>
       <PageHeader eyebrow="Settings" title="Network Configuration" description="Endpoints and subnet parameters. Values are read from environment variables at build time." />

@@ -8,13 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Role } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { useUiStore } from "@/stores/ui";
+import { useSessionStore } from "@/stores/session";
 
 /**
  * Local-session auth. This build performs no backend authentication: signing
- * in establishes the local UI session (role) used by the workspace role gate.
- * The panel says so explicitly - nothing here pretends to reach an identity
- * provider.
+ * in establishes the local UI session (user + role) used by the workspace
+ * shell and role gate. The panel says so explicitly - nothing here pretends
+ * to reach an identity provider.
  */
 
 const DEMO_ROLES: { role: Role; label: string; blurb: string }[] = [
@@ -33,7 +33,7 @@ type FieldErrors = Partial<Record<keyof LoginValues, string>>;
 
 export function LoginForm() {
   const router = useRouter();
-  const setRole = useUiStore((s) => s.setRole);
+  const signIn = useSessionStore((s) => s.signIn);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [selectedRole, setSelectedRole] = useState<Role>("owner");
@@ -56,13 +56,13 @@ export function LoginForm() {
     setSubmitting(true);
     // RBAC-aware demo sign-in: the session adopts the selected role, which
     // drives permission-aware navigation and the API role gate.
-    setRole(selectedRole);
+    signIn({ email, role: selectedRole });
     router.push("/overview/command-center");
   };
 
   const demoEntry = (role: Role) => {
     setSelectedRole(role);
-    setRole(role);
+    signIn({ email: "ada@example.com", name: "Ada Okonkwo", role });
     router.push("/overview/command-center");
   };
 
@@ -171,8 +171,9 @@ export function LoginForm() {
 
       <p id="auth-mode-note" className="rounded-md border border-hairline bg-obsidian-900/60 p-3 text-[11.5px] leading-relaxed text-muted">
         <span className="font-medium text-secondary">Local demonstration mode.</span> This build
-        performs no backend authentication - signing in establishes a local UI session only. Wire
-        the TRACEWARDEN API identity provider for real authentication.
+        performs no backend authentication - signing in establishes a local UI session only
+        (12-hour expiry, sign out from the account menu). Wire the TRACEWARDEN API identity
+        provider for real authentication.
       </p>
 
       <p className="text-[12px] text-muted">

@@ -1,26 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, ChevronRight, Command, Search } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, LogOut, Search, Settings, UserRound } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { matchNavItem } from "@/lib/nav";
-import { CURRENT_USER } from "@/lib/api";
+import { initials } from "@/lib/session";
 import { useUiStore } from "@/stores/ui";
+import { useSessionStore } from "@/stores/session";
 import { cn } from "@/lib/utils";
 
 export function Topbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const setCommandPalette = useUiStore((s) => s.setCommandPalette);
-  // The role chip reflects the live session role (set by sign-in / demo-role
+  // The account chip reflects the live session (set by sign-in / demo-role
   // entry), not a constant - it must agree with the permission-aware nav.
-  const sessionRole = useUiStore((s) => s.role);
+  const session = useSessionStore((s) => s.session);
+  const signOut = useSessionStore((s) => s.signOut);
   const match = matchNavItem(pathname);
   const [shortcut, setShortcut] = useState("Ctrl K");
 
   useEffect(() => {
     setShortcut(/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K");
   }, []);
+
+  const user = session?.user;
+  const role = session?.role ?? "viewer";
+
+  const onSignOut = () => {
+    signOut();
+    router.push("/login");
+  };
 
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-hairline bg-obsidian-950/80 px-4 backdrop-blur">
@@ -48,18 +67,47 @@ export function Topbar() {
           <Bell className="h-4 w-4" aria-hidden />
           <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[color:var(--semantic-critical)]" aria-hidden />
         </Link>
-        <Link href="/settings/profile" className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-obsidian-800/60" aria-label="Account menu">
-          <span aria-hidden className="grid h-7 w-7 place-items-center rounded-full bg-intelligence/20 text-[11px] font-semibold text-intelligence">
-            {CURRENT_USER.name
-              .split(" ")
-              .map((p) => p[0])
-              .join("")}
-          </span>
-          <span className="hidden text-[12px] leading-tight md:block">
-            <span className="block">{CURRENT_USER.name}</span>
-            <span className="block text-[10px] capitalize text-muted">{sessionRole}</span>
-          </span>
-        </Link>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-obsidian-800/60"
+            aria-label="Account menu"
+          >
+            <span aria-hidden className="grid h-7 w-7 place-items-center rounded-full bg-intelligence/20 text-[11px] font-semibold text-intelligence">
+              {initials(user?.name ?? "Analyst")}
+            </span>
+            <span className="hidden text-left text-[12px] leading-tight md:block">
+              <span className="block">{user?.name ?? "Signed out"}</span>
+              <span className="block text-[10px] capitalize text-muted">{role}</span>
+            </span>
+            <ChevronDown className="hidden h-3 w-3 text-muted md:block" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Account</DropdownMenuLabel>
+            <div className="px-2.5 pb-1.5 text-[11.5px] leading-tight">
+              <span className="block font-medium">{user?.name}</span>
+              <span className="block text-muted">{user?.email}</span>
+              <span className="mt-0.5 block text-[10px] capitalize text-muted">
+                {role} · {user?.organization}
+              </span>
+            </div>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/settings/profile">
+                <UserRound className="h-3.5 w-3.5 text-muted" aria-hidden /> Profile
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/settings/appearance">
+                <Settings className="h-3.5 w-3.5 text-muted" aria-hidden /> Settings
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onSignOut} className="text-[color:var(--semantic-critical)]">
+              <LogOut className="h-3.5 w-3.5" aria-hidden /> Sign out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );

@@ -17,7 +17,6 @@ from tracewarden_api.commercial.payments import (
     PaymentProcessorError,
     PaymentProvider,
     ProviderUnavailable,
-    StripePaymentProvider,
     WebhookVerificationError,
     sign_payload,
 )
@@ -57,75 +56,6 @@ def test_local_provider_conforms_to_protocol(app):
     with app.state.session_factory() as session:
         provider = LocalPaymentProvider(session, SECRET)
         assert isinstance(provider, PaymentProvider)
-
-
-def test_stripe_seam_is_documented_and_refuses(monkeypatch):
-    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
-    stripe = StripePaymentProvider()
-    assert isinstance(stripe, PaymentProvider)
-    with pytest.raises(ProviderUnavailable) as excinfo:
-        stripe.create_checkout(
-            tenant_id="t1",
-            plan_slug="developer",
-            billing_interval="monthly",
-            amount=4900,
-            currency="usd",
-            success_url="https://app.test/success",
-            cancel_url="https://app.test/cancel",
-        )
-    assert "Stripe is not configured" in str(excinfo.value)
-
-
-def _stripe_webhook_payload(event_id="evt_test_1", event_type="invoice.paid"):
-    return json.dumps(
-        {
-            "id": event_id,
-            "object": "event",
-            "type": event_type,
-            "created": 1700000000,
-            "data": {"object": {"amount_paid": 4900}},
-        },
-        sort_keys=True,
-    ).encode()
-
-
-def test_stripe_webhook_verification_is_real_offline(monkeypatch):
-    """With only a webhook secret, Stripe signature verification is fully live."""
-    monkeypatch.delenv("STRIPE_WEBHOOK_SECRET", raising=False)
-    stripe = StripePaymentProvider(webhook_secret=SECRET, secret_key=None)
-    payload = _stripe_webhook_payload()
-    ts = str(int(datetime.now(UTC).timestamp()))
-    header = f"t={ts},{sign_payload(SECRET, ts, payload)}"
-    verified = stripe.verify_webhook(payload, header)
-    assert verified.event_id == "evt_test_1"
-    assert verified.event_type == "invoice.paid"
-
-    with pytest.raises(WebhookVerificationError):
-        stripe.verify_webhook(payload, f"t={ts},{sign_payload('wrong-secret', ts, payload)}")
-    with pytest.raises(WebhookVerificationError):
-        # Stale timestamp outside the replay tolerance.
-        stale = str(int(datetime.now(UTC).timestamp()) - 10_000)
-        stripe.verify_webhook(payload, f"t={stale},{sign_payload(SECRET, stale, payload)}")
-
-
-def test_stripe_webhook_refuses_without_secret(monkeypatch):
-    monkeypatch.delenv("STRIPE_WEBHOOK_SECRET", raising=False)
-    stripe = StripePaymentProvider(secret_key=None)
-    with pytest.raises(ProviderUnavailable):
-        stripe.verify_webhook(b"{}", "t=1700000000,v1=abc")
-
-
-def test_stripe_rest_wiring_reaches_stripe_api(monkeypatch):
-    """A real HTTPS round-trip: Stripe answers 401 for an invalid key, which
-    surfaces as PaymentProcessorError — proving the adapter talks to Stripe."""
-    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
-    stripe = StripePaymentProvider(secret_key="sk_test_invalid_key_for_wiring_check")
-    try:
-        with pytest.raises(PaymentProcessorError) as excinfo:
-            stripe.get_invoice("in_invalid")
-    except ProviderUnavailable as exc:  # offline environment: nothing to prove
-        pytest.skip(f"Stripe API unreachable: {exc}")
-    assert "401" in str(excinfo.value)
 
 
 # ---- Dodo Payments (Svix-signed webhooks, REST checkout) --------------------
@@ -367,7 +297,7 @@ def test_provider_webhook_paid_via_http(client, app, active_tenant):
     resp = client.post(
         "/api/v1/billing/provider-webhooks/local",
         content=payload,
-        headers={"Stripe-Signature": header, "Content-Type": "application/json"},
+        headers={"X-Webhook-Signature": header, "Content-Type": "application/json"},
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["handled"] is True
@@ -378,7 +308,7 @@ def test_provider_webhook_paid_via_http(client, app, active_tenant):
     bad = client.post(
         "/api/v1/billing/provider-webhooks/local",
         content=payload.replace(b"evt_paid", b"evt_evil"),
-        headers={"Stripe-Signature": header, "Content-Type": "application/json"},
+        headers={"X-Webhook-Signature": header, "Content-Type": "application/json"},
     )
     assert bad.status_code == 400
     assert bad.json()["code"] == "invalid-signature"

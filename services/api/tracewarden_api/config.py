@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     webhook_signing_secret: str = "local-dev-webhook-secret"
     dunning_max_attempts: int = 4
 
-    # Payment provider: "local" (default, no credentials), "dodo" or "stripe".
+    # Payment provider: "local" (default, no credentials) or "dodo".
     payment_provider: str = "local"
     dodo_mode: str = "test"  # "test" or "live"; selects the Dodo API host
     dodo_product_map: str = ""  # JSON: {"<plan_slug>:<interval>": "<product_id>"}

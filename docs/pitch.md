@@ -55,7 +55,7 @@ data, never hardcoded, so methodology changes stay auditable.
 
 Two engines: subnet emissions reward miners for good analysis, and the
 commercial platform (multi-tenant API, dashboard, plans as data,
-entitlements, metering, Stripe/Dodo payment adapters) sells the product to
+entitlements, metering, Dodo Payments adapter) sells the product to
 security teams. Open-source core (Apache-2.0).
 
 ## Status and next steps

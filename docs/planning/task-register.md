@@ -240,3 +240,20 @@ Seam-implementation pass (this host, 2026-02):
 
 A row is only ever marked DONE from a gate review with named evidence - never
 because code was merged.
+
+## 2026-12 pass: payments, session, brand assets
+
+- **Payment provider**: the Stripe adapter was removed; Dodo Payments
+  (`DodoPaymentsProvider`) is the real provider (Svix-signed webhooks,
+  checkout-first; REST wiring verified against test.dodopayments.com in the
+  earlier pass). `LocalPaymentProvider` remains the zero-config default.
+  The local webhook header is `X-Webhook-Signature`; `docs/api/openapi.json`
+  was regenerated.
+- **Web session**: `stores/session.ts` now owns the signed-in user, role and
+  a 12-hour expiry (previously the role lived in the UI-preferences store).
+  The workspace shell redirects to /login without a session; the account
+  menu has Profile, Settings and Sign out; the profile page edits the
+  session and shows its expiry.
+- **Brand assets**: favicon.ico (16/32/48), apple-icon.png,
+  opengraph-image.png, PWA icons and a manifest are generated from the
+  product mark by `scripts/brand/generate_assets.py` (Pillow + cairosvg).

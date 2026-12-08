@@ -6,6 +6,7 @@ import { ArrowRight, Command } from "lucide-react";
 import { allNavItems, canAccess } from "@/lib/nav";
 import { PROJECTS, MINERS } from "@/lib/api";
 import { useUiStore } from "@/stores/ui";
+import { useSessionStore } from "@/stores/session";
 import { cn } from "@/lib/utils";
 
 interface Entry {
@@ -24,7 +25,7 @@ export function CommandPalette() {
   const router = useRouter();
   const open = useUiStore((s) => s.commandPaletteOpen);
   const setOpen = useUiStore((s) => s.setCommandPalette);
-  const role = useUiStore((s) => s.role);
+  const role = useSessionStore((s) => s.session?.role ?? "viewer");
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);

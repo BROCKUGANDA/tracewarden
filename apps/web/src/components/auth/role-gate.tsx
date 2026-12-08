@@ -14,11 +14,11 @@ import { usePathname } from "next/navigation";
 import { ShieldX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { canAccessPath } from "@/lib/nav";
-import { useUiStore } from "@/stores/ui";
+import { useSessionStore } from "@/stores/session";
 
 export function RoleGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const role = useUiStore((s) => s.role);
+  const role = useSessionStore((s) => s.session?.role ?? "viewer");
   if (canAccessPath(role, pathname)) return <>{children}</>;
   return (
     <div
