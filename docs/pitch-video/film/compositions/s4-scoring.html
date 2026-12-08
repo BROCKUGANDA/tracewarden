@@ -1,0 +1,200 @@
+<template>
+  <style>
+    @font-face {
+      font-family: 'Space Grotesk';
+      font-weight: 500;
+      src: url('assets/fonts/SpaceGrotesk-500.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Space Grotesk';
+      font-weight: 700;
+      src: url('assets/fonts/SpaceGrotesk-700.woff2') format('woff2');
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #080b12;
+      overflow: hidden;
+      font-family: 'Inter', 'Segoe UI', sans-serif;
+      color: #f4f7fb;
+    }
+    .s4-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(34, 49, 73, 0.28) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(34, 49, 73, 0.28) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+    .s4-title {
+      position: absolute;
+      left: 110px;
+      top: 118px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700;
+      font-size: 54px;
+      letter-spacing: 6px;
+    }
+    .s4-sub {
+      position: absolute;
+      left: 112px;
+      top: 186px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      letter-spacing: 3px;
+      color: #a7b4c8;
+    }
+    .s4-line {
+      position: absolute;
+      left: 110px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 500;
+      font-size: 38px;
+      letter-spacing: 0.5px;
+      color: #f4f7fb;
+    }
+    .s4-line b {
+      color: #37d9d0;
+      font-weight: 500;
+    }
+    #s4-ringwrap {
+      position: absolute;
+      left: 200px;
+      top: 350px;
+      width: 460px;
+      height: 460px;
+      transform-origin: center;
+    }
+    .s4-ringc {
+      position: absolute;
+      left: 0;
+      top: 230px;
+      width: 460px;
+      text-align: center;
+      font-family: 'Space Grotesk', sans-serif;
+      font-weight: 700;
+      font-size: 84px;
+    }
+    .s4-ringm {
+      position: absolute;
+      left: 0;
+      top: 330px;
+      width: 460px;
+      text-align: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      letter-spacing: 2px;
+      color: #a7b4c8;
+      line-height: 1.6;
+    }
+    .s4-leg {
+      position: absolute;
+      left: 820px;
+      width: 900px;
+      height: 72px;
+    }
+    .s4-leg-main {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 25px;
+    }
+    .s4-sq {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      flex: none;
+    }
+    .s4-name {
+      color: #f4f7fb;
+      letter-spacing: 1px;
+    }
+    .s4-w {
+      margin-left: auto;
+      letter-spacing: 1px;
+    }
+    .s4-probe {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 17px;
+      letter-spacing: 0.5px;
+      margin: 6px 0 0 38px;
+      opacity: 0;
+    }
+    .s4-strip {
+      position: absolute;
+      left: 160px;
+      top: 880px;
+      width: 1600px;
+      height: 88px;
+      border: 1px solid #223149;
+      border-radius: 10px;
+      background: #0c1220;
+      display: flex;
+      align-items: center;
+      gap: 36px;
+      padding: 0 34px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 24px;
+      color: #a7b4c8;
+    }
+    .s4-strip b {
+      color: #37d9d0;
+      font-weight: 400;
+    }
+    .s4-bars {
+      position: absolute;
+      left: 160px;
+      top: 986px;
+      width: 1600px;
+      display: flex;
+      gap: 24px;
+    }
+    .s4-bar {
+      width: 296px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      color: #a7b4c8;
+    }
+    .s4-bar .bn {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .s4-bar .bv {
+      color: #37d9d0;
+    }
+    .s4-bar .btrack {
+      height: 10px;
+      background: #111a29;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .s4-bar .bfill {
+      height: 100%;
+      background: #37d9d0;
+      transform-origin: left center;
+    }
+    .s4-bar.eps .bv {
+      color: #f1bd59;
+    }
+    .s4-bar.eps .bfill {
+      background: #f1bd59;
+    }
+  </style>
+  <div id="root" data-composition-id="s4-scoring" data-width="1920" data-height="1080">
+    <div class="s4-grid"></div>
+    <div class="clip" id="s4-frame" data-start="0" data-duration="12">
+      <div class="s4-title" id="s4-title">COMPOSITE SCORE</div>
+      <div class="s4-sub" id="s4-sub">A PURE FUNCTION OF RESPONSE · TRACE · VERSIONED WEIGHTS</div>
+      <div class="s4-line" id="s4-l1" style="top: 250px">An open market of analyzers</div>
+      <div class="s4-line" id="s4-l2" style="top: 300px">beats any single model - <b>if scoring can't be gamed</b></div>
+      <!-- @@BODY@@ -->
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // @@JS@@
+    window.__timelines['s4-scoring'] = tl;
+  </script>
+</template>

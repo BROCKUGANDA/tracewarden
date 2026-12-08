@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { RotateCcw } from "lucide-react";
-import { TracewardenMark } from "@/components/brand/tracewarden-mark";
+import { SamuraiMark } from "@/components/brand/samurai-mark";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -29,7 +29,7 @@ export default function ErrorBoundary({
           className="absolute -inset-3 rounded-full border border-[color:var(--semantic-critical)]/30"
           aria-hidden
         />
-        <TracewardenMark size={48} />
+        <SamuraiMark size={48} />
       </div>
       <div>
         <h2 className="font-display text-xl font-semibold tracking-tight">Trace interrupted</h2>

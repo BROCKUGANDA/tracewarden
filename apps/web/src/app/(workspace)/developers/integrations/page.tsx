@@ -10,7 +10,7 @@ export default function IntegrationsPage() {
   const grouped = ["siem", "ticketing", "messaging", "cloud", "agent-framework"] as const;
   return (
     <div>
-      <PageHeader eyebrow="Developers" title="Integrations" description="Connect TRACEWARDEN to your existing security and engineering stack. Status reflects the last delivery attempt." />
+      <PageHeader eyebrow="Developers" title="Integrations" description="Connect SAMURAI to your existing security and engineering stack. Status reflects the last delivery attempt." />
       <div className="mb-3">
         <SourceLabel source={{ label: "integrations (simulated)", mode: "simulated", observedFrom: OBSERVATION_WINDOW.from, observedTo: OBSERVATION_WINDOW.to }} />
       </div>

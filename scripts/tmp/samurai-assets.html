@@ -1,0 +1,75 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Space Grotesk"; src: url("../../../docs/pitch-video/film/assets/fonts/SpaceGrotesk-700.woff2") format("woff2"); font-weight: 700; }
+  @font-face { font-family: "Space Grotesk"; src: url("../../../docs/pitch-video/film/assets/fonts/SpaceGrotesk-500.woff2") format("woff2"); font-weight: 500; }
+  body { margin: 0; background: transparent; }
+  .stage { display: inline-block; }
+</style>
+</head>
+<body>
+<!-- The mark, reused at every raster size -->
+<template id="mark">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF526B"/>
+      <stop offset="1" stop-color="#C7366F"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)"/>
+  <path d="M40.5 13.5 A10.5 10.5 0 0 0 23.5 13.5 A13 13 0 0 1 40.5 13.5 Z" fill="#F6F9FC"/>
+  <path d="M32 12 C20.5 12 12.5 21.5 12.5 35 L12.5 39 L51.5 39 L51.5 35 C51.5 21.5 43.5 12 32 12 Z" fill="#F6F9FC"/>
+  <path d="M13 33.5 L5.5 27.5 L13 25.5 Z" fill="#F6F9FC"/>
+  <path d="M51 33.5 L58.5 27.5 L51 25.5 Z" fill="#F6F9FC"/>
+  <rect x="16" y="28" width="32" height="9.5" rx="4.75" fill="#0C1220"/>
+  <rect x="20" y="30.6" width="8.2" height="4.3" rx="2.15" fill="#37D9D0"/>
+  <rect x="35.8" y="30.6" width="8.2" height="4.3" rx="2.15" fill="#37D9D0"/>
+  <rect x="10" y="38.5" width="44" height="5" rx="2.5" fill="#F6F9FC"/>
+  <path d="M20 47.5 L32 54 L44 47.5" stroke="#F6F9FC" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+  <path d="M24.5 54.5 L32 58.5 L39.5 54.5" stroke="#F6F9FC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
+</svg>
+</template>
+
+<div class="stage" id="s16"  data-w="16"  data-h="16"></div>
+<div class="stage" id="s32"  data-w="32"  data-h="32"></div>
+<div class="stage" id="s48"  data-w="48"  data-h="48"></div>
+<div class="stage" id="s180" data-w="180" data-h="180"></div>
+<div class="stage" id="s192" data-w="192" data-h="192"></div>
+<div class="stage" id="s512" data-w="512" data-h="512"></div>
+<div class="stage" id="s512m" data-w="512" data-h="512" style="background:#080B12"></div>
+
+<!-- Open-graph card -->
+<div class="stage" id="og" data-w="1200" data-h="630" style="width:1200px;height:630px;background:#080B12;display:flex;align-items:center;justify-content:center;gap:64px;position:relative;overflow:hidden">
+  <svg viewBox="0 0 64 64" style="width:300px;height:300px" fill="none">
+    <use href="#mark-inner"/>
+  </svg>
+  <div>
+    <div style="font-family:'Space Grotesk';font-weight:700;font-size:132px;letter-spacing:0.06em;color:#F6F9FC;line-height:1">SAMURAI</div>
+    <div style="font-family:'Space Grotesk';font-weight:500;font-size:34px;letter-spacing:0.28em;color:#37D9D0;margin-top:22px">DECENTRALIZED AI SECURITY INTELLIGENCE</div>
+    <div style="font-family:'Space Grotesk';font-weight:500;font-size:26px;letter-spacing:0.12em;color:#A7B4C8;margin-top:14px">A BITTENSOR SUBNET</div>
+  </div>
+</div>
+
+<script>
+  // Inline the mark template contents into every square stage, sized to fill.
+  const tpl = document.getElementById("mark");
+  for (const stage of document.querySelectorAll(".stage[data-w]")) {
+    if (stage.id === "og") continue;
+    const w = stage.dataset.w, h = stage.dataset.h;
+    const svg = tpl.content.firstElementChild.cloneNode(true);
+    svg.setAttribute("width", w); svg.setAttribute("height", h);
+    stage.appendChild(svg);
+  }
+  // OG uses the same mark by value (use/href into template is unreliable).
+  const ogSvg = tpl.content.firstElementChild.cloneNode(true);
+  ogSvg.setAttribute("viewBox", "0 0 64 64");
+  ogSvg.removeAttribute("width"); ogSvg.removeAttribute("height");
+  ogSvg.setAttribute("style", "width:300px;height:300px");
+  document.querySelector("#og svg").replaceWith(ogSvg);
+  document.title = "ready";
+</script>
+</body>
+</html>

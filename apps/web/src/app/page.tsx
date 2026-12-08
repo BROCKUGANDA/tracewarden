@@ -8,7 +8,7 @@ import {
   Scale,
   ShieldCheck,
 } from "lucide-react";
-import { TracewardenLockup, TracewardenMark } from "@/components/brand/tracewarden-mark";
+import { SamuraiLockup, SamuraiMark } from "@/components/brand/samurai-mark";
 import { BrandSignal } from "@/components/brand/brand-signal";
 import { Button } from "@/components/ui/button";
 
@@ -51,7 +51,7 @@ export default function LandingPage() {
   return (
     <div className="relative z-10 flex min-h-screen flex-col">
       <header className="flex h-16 items-center justify-between border-b border-hairline px-6 backdrop-blur">
-        <TracewardenLockup size={22} />
+        <SamuraiLockup size={22} />
         <nav aria-label="Landing" className="flex items-center gap-2">
           <Button asChild variant="ghost">
             <Link href="/login">Sign in</Link>
@@ -81,7 +81,7 @@ export default function LandingPage() {
               <span className="text-signal">autonomous AI agents</span>.
             </h1>
             <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-secondary">
-              TRACEWARDEN is a decentralized security intelligence network. Independent miners
+              SAMURAI is a decentralized security intelligence network. Independent miners
               analyze agent execution traces; independent validators verify the evidence, replay the
               remediation and score the work on chain. The commodity is not another alert feed -
               it is <span className="text-[color:var(--wc-text-primary)]">evidence-grounded agent execution risk intelligence</span>.
@@ -113,7 +113,7 @@ export default function LandingPage() {
               Verification is the product
             </h2>
             <p className="mt-2 max-w-2xl text-sm text-secondary">
-              Three mechanisms separate TRACEWARDEN from a prompt-injection wrapper with a dashboard.
+              Three mechanisms separate SAMURAI from a prompt-injection wrapper with a dashboard.
             </p>
             <div className="mt-10 grid gap-5 md:grid-cols-3">
               {PILLARS.map((p) => (
@@ -178,8 +178,8 @@ export default function LandingPage() {
       <footer className="border-t border-hairline px-6 py-6">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 text-[11.5px] text-muted sm:flex-row sm:items-center sm:justify-between">
           <span className="inline-flex items-center gap-2">
-            <TracewardenMark size={14} />
-            TRACEWARDEN · 2026 Bittensor Global Hackathon, Track 1
+            <SamuraiMark size={14} />
+            SAMURAI · 2026 Bittensor Global Hackathon, Track 1
           </span>
           <span className="max-w-xl">
             This build runs in local demonstration mode: analysis, benchmarks and economics are real

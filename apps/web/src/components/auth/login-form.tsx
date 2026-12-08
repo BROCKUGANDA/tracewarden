@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
-import { TracewardenMark } from "@/components/brand/tracewarden-mark";
+import { SamuraiMark } from "@/components/brand/samurai-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Role } from "@/lib/api";
@@ -69,9 +69,9 @@ export function LoginForm() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center gap-3">
-        <TracewardenMark size={28} animated />
+        <SamuraiMark size={28} animated />
         <div>
-          <h1 className="font-display text-xl font-semibold tracking-tight">Sign in to TRACEWARDEN</h1>
+          <h1 className="font-display text-xl font-semibold tracking-tight">Sign in to SAMURAI</h1>
           <p className="text-[12px] text-muted">Agent security intelligence workspace</p>
         </div>
       </div>
@@ -172,7 +172,7 @@ export function LoginForm() {
       <p id="auth-mode-note" className="rounded-md border border-hairline bg-obsidian-900/60 p-3 text-[11.5px] leading-relaxed text-muted">
         <span className="font-medium text-secondary">Local demonstration mode.</span> This build
         performs no backend authentication - signing in establishes a local UI session only
-        (12-hour expiry, sign out from the account menu). Wire the TRACEWARDEN API identity
+        (12-hour expiry, sign out from the account menu). Wire the SAMURAI API identity
         provider for real authentication.
       </p>
 

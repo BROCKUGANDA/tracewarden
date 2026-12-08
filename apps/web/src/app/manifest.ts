@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "TRACEWARDEN",
-    short_name: "TRACEWARDEN",
+    name: "SAMURAI",
+    short_name: "SAMURAI",
     description: "Decentralized AI-agent security intelligence.",
     start_url: "/",
     display: "standalone",

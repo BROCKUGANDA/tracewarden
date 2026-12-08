@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Menu } from "lucide-react";
-import { TracewardenMark } from "@/components/brand/tracewarden-mark";
+import { SamuraiMark } from "@/components/brand/samurai-mark";
 import { cn } from "@/lib/utils";
 import { visibleNav } from "@/lib/nav";
 import { useUiStore } from "@/stores/ui";
@@ -64,7 +64,7 @@ export function Sidebar() {
         aria-expanded={mobileOpen}
         onClick={() => setMobileOpen((v) => !v)}
       >
-        <TracewardenMark size={16} />
+        <SamuraiMark size={16} />
       </button>
       <aside
         className={cn(
@@ -75,11 +75,11 @@ export function Sidebar() {
       >
         <div className={cn("flex h-14 items-center gap-2 border-b border-hairline px-3", collapsed && "justify-center px-0")}>
           <span aria-hidden className="grid h-7 w-7 place-items-center rounded bg-signal/15">
-            <TracewardenMark size={18} />
+            <SamuraiMark size={18} />
           </span>
           {!collapsed && (
             <div className="leading-tight">
-              <p className="font-display text-[13px] font-semibold tracking-tight">TRACEWARDEN</p>
+              <p className="font-display text-[13px] font-semibold tracking-tight">SAMURAI</p>
               <p className="text-[10px] uppercase tracking-[0.16em] text-muted">Agent security</p>
             </div>
           )}
@@ -104,7 +104,7 @@ export function Sidebar() {
           <button type="button" aria-label="Close navigation" className="absolute inset-0 bg-obsidian-950/70" onClick={() => setMobileOpen(false)} />
           <div className="absolute left-0 top-0 h-full w-[260px] overflow-y-auto border-r border-hairline bg-obsidian-900 pt-14">
             <div className="flex h-14 items-center gap-2 border-b border-hairline px-3">
-              <span className="font-display text-[13px] font-semibold">TRACEWARDEN</span>
+              <span className="font-display text-[13px] font-semibold">SAMURAI</span>
             </div>
             {nav}
           </div>

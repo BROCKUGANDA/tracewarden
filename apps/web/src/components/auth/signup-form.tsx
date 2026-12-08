@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
-import { TracewardenMark } from "@/components/brand/tracewarden-mark";
+import { SamuraiMark } from "@/components/brand/samurai-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -94,7 +94,7 @@ export function SignupForm() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center gap-3">
-        <TracewardenMark size={28} animated />
+        <SamuraiMark size={28} animated />
         <div>
           <h1 className="font-display text-xl font-semibold tracking-tight">Create your workspace</h1>
           <p className="text-[12px] text-muted">Organize investigations, projects and API access</p>
@@ -117,7 +117,7 @@ export function SignupForm() {
       <p id="signup-mode-note" className="rounded-md border border-hairline bg-obsidian-900/60 p-3 text-[11.5px] leading-relaxed text-muted">
         <span className="font-medium text-secondary">Local demonstration mode.</span> No backend
         account, billing or identity provider is contacted in this build - the workspace is
-        provisioned locally. Connect the TRACEWARDEN API for real organization management.
+        provisioned locally. Connect the SAMURAI API for real organization management.
       </p>
 
       <p className="text-[12px] text-muted">

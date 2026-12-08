@@ -42,7 +42,7 @@ export default function CommandCenterPage() {
       <PageHeader
         eyebrow="Overview"
         title="Command Center"
-        description="Network, security, operational and economic intelligence for the TRACEWARDEN subnet and enterprise workspace."
+        description="Network, security, operational and economic intelligence for the SAMURAI subnet and enterprise workspace."
         actions={
           <Button asChild variant="secondary" size="sm">
             <Link href="/overview/network-status">

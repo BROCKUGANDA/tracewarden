@@ -4,13 +4,13 @@ import { Providers } from "./providers";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://tracewarden.aiazimara.com"),
-  title: { default: "TRACEWARDEN", template: "%s · TRACEWARDEN" },
-  description: "Agent security intelligence for the TRACEWARDEN subnet and enterprise platform.",
-  applicationName: "TRACEWARDEN",
+  title: { default: "SAMURAI", template: "%s · SAMURAI" },
+  description: "Decentralized AI-agent security intelligence - evidence-grounded analysis, scored on the open SAMURAI Bittensor subnet.",
+  applicationName: "SAMURAI",
   openGraph: {
-    title: "TRACEWARDEN",
+    title: "SAMURAI",
     description: "Decentralized AI-agent security intelligence - evidence-grounded analysis, scored on an open Bittensor subnet.",
-    siteName: "TRACEWARDEN",
+    siteName: "SAMURAI",
     type: "website",
   },
 };

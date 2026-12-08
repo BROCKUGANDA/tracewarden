@@ -7,7 +7,7 @@ export const metadata = { title: "Documentation" };
 export default function DocumentationPage() {
   return (
     <div>
-      <PageHeader eyebrow="Developers" title="Documentation" description="Concepts and guides for the TRACEWARDEN trace model, challenges, verification and webhooks." />
+      <PageHeader eyebrow="Developers" title="Documentation" description="Concepts and guides for the SAMURAI trace model, challenges, verification and webhooks." />
       <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)]">
         <nav aria-label="Documentation contents" className="panel h-max rounded-lg p-2">
           <ul className="space-y-0.5">
