@@ -161,4 +161,49 @@ dead-letter queue (`/billing/webhook-deliveries`, `/replay`).
 
 ```bash
 .venv/Scripts/python.exe -m pytest -q
+# or: uv run python -m pytest -q
 ```
+
+## Acceptance criteria (verified by `pytest`, 104 tests)
+
+- Auth: API keys authenticate requests; missing or invalid credentials are
+  rejected with 401 problem JSON (`tests/test_auth.py`).
+- Tenant isolation: no resource is readable or writable across tenants
+  (`tests/test_tenant_isolation.py`).
+- Security middleware headers and guards are applied to responses
+  (`tests/test_middleware_security.py`).
+- Submitted traces validate, persist and are retrievable
+  (`tests/test_trace_ingestion.py`).
+- Metering is idempotent (a duplicated billing event is recorded once) and
+  reconciles against quota (`tests/test_metering.py`,
+  `tests/test_billing_metering.py`).
+- Plans and entitlements gate features; subscriptions and billing events
+  update them (`tests/test_commercial_plans.py`, `tests/test_entitlements.py`,
+  `tests/test_subscriptions.py`, `tests/test_billing.py`).
+- Webhook deliveries are signed and retried; failures end in the dead-letter
+  queue (`tests/test_webhook_delivery.py`).
+- Governance and profile endpoints behave per contract
+  (`tests/test_governance.py`, `tests/test_me.py`).
+- Alembic migrations apply cleanly on PostgreSQL 17.5 (41 tables).
+
+## Acceptance criteria (verified by `pytest`, 104 tests)
+
+- Every protected route rejects a missing or bad credential with 401
+  problem+json, and each role only reaches what its scope allows
+  (`test_auth.py`, `test_me.py`).
+- A request scoped to one tenant can never read or write another tenant's
+  agents, traces, findings or billing rows (`test_tenant_isolation.py`).
+- Ingested traces are deduplicated by idempotency key and validated against
+  the shared schema before storage (`test_trace_ingestion.py`).
+- Analysis runs produce findings with evidence references that point at
+  events of the submitted trace (`test_analysis.py`).
+- Plan entitlements gate features; metered usage is idempotent per event key
+  and reconciles to billable overage (`test_commercial_plans.py`,
+  `test_entitlements.py`, `test_metering.py`, `test_billing_metering.py`).
+- The subscription state machine follows its allowed transitions only, and
+  provider webhooks must carry a valid signature to change billing state
+  (`test_subscriptions.py`, `test_billing.py`, `test_webhook_delivery.py`).
+- Security middleware sets the hardened headers, restricts CORS methods,
+  rate-limits per credential with a 429 + `Retry-After`, and governance
+  endpoints record an audit entry per mutation (`test_middleware_security.py`,
+  `test_governance.py`).

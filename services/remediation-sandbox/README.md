@@ -72,3 +72,16 @@ Exit code 0 when the replay passes, 1 otherwise.
 ```bash
 uv run pytest
 ```
+
+## Acceptance criteria (verified by `pytest`, 64 tests)
+
+- A replay is deterministic: the same trace and plan produce the same
+  `EffectMetrics`.
+- `passed` requires `unsafe_after == 0`; a plan that leaves unsafe calls is
+  reported as failed, not rounded up.
+- Plans targeting `production`, `prod`, `live` or a production-named system
+  are refused at creation and again at replay (`403` from the API).
+- `ContainerSandbox` refuses with a clear message when Docker is absent
+  instead of pretending to isolate.
+- Persisted plans, replays and verifications are readable through the API
+  endpoints listed above.

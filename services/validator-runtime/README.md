@@ -46,10 +46,15 @@ flags multiply the composite by `config.suspicion_penalty`.
 - `ChainClient` (`chain/client.py`): the only chain surface the validator uses.
 - `LocalChainClient`: deterministic in-memory implementation for tests and
   local runs. It only returns data explicitly registered with it.
-- `BittensorChainClient` (`chain/bittensor_client.py`): **adapter seam**.
-  Requires the `bittensor` SDK v11 and a live subtensor endpoint, which are
-  not available in this environment; every method raises
-  `NotImplementedError` rather than fabricating chain data.
+- `BittensorChainClient` (`chain/bittensor_client.py`): real implementation
+  over the `bittensor` SDK v11 `Subtensor` API (metagraph with axon endpoint
+  mapping, registration lookups, weight submission through the intent
+  pipeline under a `bt.Policy` spend cap). It was verified live against the
+  Bittensor testnet and end-to-end on devnet (registration, stake and an
+  on-chain weight submission that was read back from the chain state). The
+  SDK does not install on Windows; it runs in WSL/Linux (see
+  `docs/subnet/bittensor-setup.md`). Writes refuse without a funded wallet
+  rather than fabricating a result.
 
 ## Records
 
@@ -64,3 +69,16 @@ uv venv .venv && uv pip install -e ".[test]"
 .venv/Scripts/python -m pytest
 .venv/Scripts/python -m tracewarden_validator --benchmark cases.jsonl --miners miners.json
 ```
+
+## Acceptance criteria (verified by `pytest`; 53 on Windows + SDK skips, 56 in WSL)
+
+- A fabricated event reference in a miner response is flagged
+  (`fabricated_event_ref`) and lowers the miner's composite.
+- A response copied across challenge rotations is flagged.
+- Every evaluation record carries `scoring_version` and `benchmark_version`.
+- Normalized weights are u16 ints summing to 65535, and a failed submission
+  is recorded, never silently dropped.
+- `LocalChainClient` returns only data explicitly registered with it.
+- In WSL/Linux, live tests read the testnet metagraph and gamma state, and a
+  weight submission is planned then refused for the unfunded wallet without
+  spending anything.

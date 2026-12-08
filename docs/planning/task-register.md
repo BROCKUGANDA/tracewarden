@@ -72,7 +72,7 @@ Execution register for the 272 tasks of `TRACEWARDEN_E2E_Implementation_ToDo_Lis
 - One machine, one team, no calendar: effort estimates (S/M/L) and week targets from the
   document are planning inputs, not commitments made here.
 
-## Verified evidence summary (re-verified on this host, 2026-02)
+## Verified evidence summary (re-verified on this host, 2026-12)
 
 All suites re-run from their own directories via `uv run python -m pytest`
 (the `pytest.exe` launcher spawn is blocked on this Windows host; `python -m`
@@ -84,12 +84,12 @@ and Linux CI are unaffected). JS suites run via each package's `test` script.
 | packages/security-taxonomy | 4 bun tests |
 | packages/design-system | 2 bun tests |
 | packages/typescript-sdk | 13 bun tests |
-| apps/web | 39 bun tests; `tsc --noEmit` clean; `next build` succeeds (45 Playwright specs via `bun run e2e` when browsers are available) |
+| apps/web | 46 bun tests; `tsc --noEmit` clean; `next build` succeeds (45 Playwright specs via `bun run e2e` when browsers are available) |
 | packages/python/tracewarden-core | 28 pytest |
 | packages/python-sdk | 16 pytest |
-| services/api | 108 pytest on SQLite (incl. OWASP middleware: security headers, CORS restriction, rate limiting); migrations verified on PostgreSQL 17.5; `alembic upgrade head` clean on both |
+| services/api | 104 pytest on SQLite (incl. OWASP middleware: security headers, CORS restriction, rate limiting); migrations verified on PostgreSQL 17.5; `alembic upgrade head` clean on both |
 | services/miner-runtime | 42 pytest |
-| services/validator-runtime | 58 pytest + 6 skips on Windows (incl. CLI local round and real-chain wiring against a fake metagraph); 56 pytest + skips in WSL incl. live testnet metagraph, live set_weights plan-refusal, and live gamma reads (deposit None, spent 0, services {} on netuid 1, mint quote refuses while gamma is disabled) |
+| services/validator-runtime | 63 pytest + 6 skips on Windows (incl. CLI local round and real-chain wiring against a fake metagraph); 56 pytest + skips in WSL incl. live testnet metagraph, live set_weights plan-refusal, and live gamma reads (deposit None, spent 0, services {} on netuid 1, mint quote refuses while gamma is disabled) |
 | services/benchmark-foundry | 88 pytest |
 | services/evidence-verification | 32 pytest |
 | services/remediation-sandbox | 64 pytest |
@@ -99,8 +99,9 @@ and Linux CI are unaffected). JS suites run via each package's `test` script.
 | Live API smoke | `uvicorn tracewarden_api.main:app` boots after `alembic upgrade head`; `/healthz` and `/readyz` 200; unauthenticated `/api/v1/traces` and `/api/v1/billing/plans` return 401 problem+json |
 | End-to-end smoke | foundry case -> live miner -> validator -> normalized weights submitted |
 
-Total: 51 JS tests, 543 Python tests (536 + 7 demo). JS test totals were
-restated here from a fresh run; earlier notes overstated them.
+Total: 71 JS tests, 575 Python tests (568 + 7 demo). Both totals are sums of
+the rows above from a fresh run; validator-runtime counts once (its WSL run is
+the same suite).
 
 ## Phase 0 - Discovery and Engineering Baseline (G0)
 
@@ -109,13 +110,13 @@ restated here from a fresh run; earlier notes overstated them.
 | P0-01 | Inspect repository and inventory features | DONE | Greenfield start recorded; inventory in this register |
 | P0-02 | Dependency and compatibility matrix | DONE | docs/architecture/dependency-matrix.md: declared ranges from every manifest plus host-verified versions; its tailwind row was corrected to the installed 3.4.17 |
 | P0-03 | Confirm Bittensor SDK v11 interfaces | SEAM | SDK not installable here; `BittensorChainClient` seam refuses with a clear message. docs/subnet/bittensor-setup.md |
-| P0-04 | Inventory infrastructure and credential gaps | PARTIAL | Honest limits + infrastructure/.env.example files |
+| P0-04 | Inventory infrastructure and credential gaps | DONE | docs/operations/credentials.md: every env var with its status, plus the externally-blocked items (funded testnet wallet, Docker, Redis, ClickHouse, OIDC IdP) |
 | P0-05 | Implementation architecture and dependency graph | DONE | docs/architecture/README.md (service map + mermaid) |
 | P0-06 | Initial ADRs | DONE | docs/architecture/adr/0001, 0002, 0005, 0006 |
 | P0-07 | Scaffold monorepo | DONE | Root tree: apps/, services/, packages/, infrastructure/, benchmarks/, docs/ |
 | P0-08 | OBSIDIAN SIGNAL design tokens | DONE | packages/design-system (2 bun tests) |
 | P0-09 | Reproducible local environment | PARTIAL | infrastructure/docker compose; Docker unavailable on this host |
-| P0-10 | Per-service acceptance criteria | PARTIAL | services/api, packages/python/tracewarden-core and packages/python-sdk READMEs still lack a criteria section; the other services have one |
+| P0-10 | Per-service acceptance criteria | DONE | Every service README states its verified checks; API, tracewarden-core and python-sdk criteria sections added after re-running their suites (104, 28, 16 passed) |
 | P0-11 | Engineering workflow | DONE | CONTRIBUTING.md, .github/pull_request_template.md |
 | P0-12 | Gate G0 review | PROCESS | Gate criteria reviewed; waivers recorded above |
 

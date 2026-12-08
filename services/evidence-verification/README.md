@@ -63,3 +63,14 @@ uv run pytest
 
 Every check has a positive and a negative fixture; the unsupported-claim,
 contradictory-evidence, duplicate and over-confidence negatives are all rejected.
+
+## Acceptance criteria (verified by `pytest`, 32 tests)
+
+- Every registered check has a positive and a negative fixture, and the
+  negatives (unsupported claim, contradictory evidence, duplicate,
+  over-confidence) are rejected (`tests/test_checks.py`).
+- The engine embeds `verification_schema_version` and `checks_version` in each
+  verdict, and every `CheckOutcome` echoes its check's own version
+  (`tests/test_engine.py`).
+- The CLI `checks` and `verify` commands use the same registered check set and
+  exit 0 only for `verified` / `partially_verified` (`tests/test_cli.py`).

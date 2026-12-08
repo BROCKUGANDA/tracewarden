@@ -137,3 +137,19 @@ Artifacts: `<tenant>/<trace_id>/trace-<sha256>.json` plus
 S3 seam: implement `StorageBackend` (`put`, `get`, `exists`, `delete`, `list`)
 against your S3 client (MinIO in the platform architecture) with the same key
 layout, and return it from `build_storage`. Nothing else changes.
+
+## Acceptance criteria (verified by `pytest`, 125 tests incl. property tests)
+
+- The hardened parser rejects excessive depth, oversized strings, duplicate
+  keys and non-finite numbers, and the body cap is enforced on streamed
+  bytes and re-checked after decompression.
+- Redaction never echoes a secret value: the audit trail contains JSON
+  pointers and categories only (property-tested over generated payloads).
+- Prompt-injected content is quarantined and escalated to `restricted`.
+- Artifact keys are tenant-scoped and sanitized against traversal.
+- Reusing an `Idempotency-Key` replays the first result; reusing it with
+  different content returns `TW-ING-010`.
+- Resumable uploads never leave orphaned staging chunks on completion, abort
+  or expiry.
+- Every rejection is problem JSON with `code`, `name`, `detail`, `issues[]`
+  and the `X-Ingestion-Error-Code` header.

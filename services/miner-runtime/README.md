@@ -68,3 +68,15 @@ beyond the identity it reports.
 
 `taxonomy.py` mirrors the TypeScript taxonomy ids because Python cannot import
 `@tracewarden/security-taxonomy`; keep both in sync.
+
+## Acceptance criteria (verified by `pytest`, 42 tests)
+
+- A request with a bad or missing HMAC signature is rejected; a replayed
+  nonce is rejected; a nonce is not consumed before signature verification.
+- Oversized bodies are refused on streamed bytes, not `Content-Length`.
+- Analysis that exceeds the deadline returns `504` instead of overrunning.
+- Structurally invalid traces (duplicate ids, dangling parents, cycles,
+  foreign trace ids, unsupported schema major) are refused.
+- A `MinerResponse` built by any analyzer validates against the
+  `tracewarden-core` schema, and the `noisy` analyzer deterministically
+  produces the dishonest shape the validator must catch.

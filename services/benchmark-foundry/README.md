@@ -63,3 +63,13 @@ uv venv .venv && uv pip install -e ".[test]"
 ```
 
 `--generated-at` pins the manifest timestamp so two runs are byte-identical.
+
+## Acceptance criteria (verified by `pytest`, 88 tests)
+
+- Two runs with the same seed and `--generated-at` are byte-identical.
+- The first N cases of a larger run equal the first N of a smaller run.
+- A dataset never contains two cases with the same fingerprint.
+- Splits follow the requested ratio and every row carries provenance.
+- Inconsistent labels (malicious without category, benign with categories)
+  and unknown taxonomy ids are rejected.
+- Generated rows are directly consumable by the validator CLI.
