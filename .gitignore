@@ -20,3 +20,5 @@ artifacts/
 .tracewarden/
 .hypothesis/
 .deploy/
+test-results/
+playwright-report/
