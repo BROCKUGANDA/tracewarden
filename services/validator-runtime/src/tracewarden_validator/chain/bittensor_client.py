@@ -174,9 +174,12 @@ class BittensorChainClient:
         miners = []
         validator_hotkeys = []
         for neuron in neurons:
-            stake = _tao(getattr(neuron, "total_stake", 0.0) or 0.0)
+            # Validators hold permits and run this software, not challenges:
+            # dispatching to them would score the validator fleet against itself.
             if getattr(neuron, "validator_permit", False):
                 validator_hotkeys.append(str(neuron.hotkey))
+                continue
+            stake = _tao(getattr(neuron, "total_stake", 0.0) or 0.0)
             base_url = self._endpoint_from_neuron(neuron)
             if base_url:
                 miners.append(

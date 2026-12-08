@@ -238,3 +238,42 @@ def test_bittensor_live_devnet_weight_row_readback():
         pytest.skip(f"no local wallet: {exc}")
     assert last is not None, "weight row missing after a verified submission"
     assert last.weights == {DEVNET_HOTKEY: 65535}
+
+
+class _FakeNeuron:
+    def __init__(self, hotkey: str, uid: int, *, permit: bool, ip: int, port: int, stake: float = 1.0):
+        self.hotkey = hotkey
+        self.uid = uid
+        self.validator_permit = permit
+        self.total_stake = stake
+        self.raw = {"axon_info": {"ip": ip, "port": port}}
+
+
+def _fake_neuron_client(monkeypatch, neurons):
+    client = BittensorChainClient(network="local")
+    monkeypatch.setattr(client, "_neurons", lambda netuid: neurons)
+    monkeypatch.setattr(client, "_current_block", lambda: 42)
+    return client
+
+
+def test_metagraph_dispatch_targets_exclude_validators(monkeypatch):
+    """Validators hold permits; dispatching challenges to them is never right."""
+    ip = 0x0A000001
+    neurons = [
+        _FakeNeuron("miner-a", 0, permit=False, ip=ip, port=8001),
+        _FakeNeuron("validator-a", 1, permit=True, ip=ip, port=8002),
+        _FakeNeuron("miner-b", 2, permit=False, ip=ip, port=8003),
+    ]
+    snap = _fake_neuron_client(monkeypatch, neurons).metagraph(1)
+    assert [m.hotkey for m in snap.miners] == ["miner-a", "miner-b"]
+    assert snap.validator_hotkeys == ("validator-a",)
+    assert {m.uid for m in snap.miners} == {0, 2}
+
+
+def test_metagraph_skips_neurons_without_axon(monkeypatch):
+    neurons = [
+        _FakeNeuron("miner-a", 0, permit=False, ip=0, port=0),
+        _FakeNeuron("miner-b", 1, permit=False, ip=0x0A000001, port=8003),
+    ]
+    snap = _fake_neuron_client(monkeypatch, neurons).metagraph(1)
+    assert [m.hotkey for m in snap.miners] == ["miner-b"]

@@ -22,7 +22,7 @@ from pathlib import Path
 from tracewarden_core.models import Trace
 
 from tracewarden_validator.challenge import BenchmarkCase, GroundTruth
-from tracewarden_validator.chain import BittensorChainClient, LocalChainClient
+from tracewarden_validator.chain import BittensorChainClient, ChainClient, LocalChainClient
 from tracewarden_validator.config import ValidatorConfig
 from tracewarden_validator.dispatch import ChallengeDispatcher
 from tracewarden_validator.records import RecordStore
@@ -100,6 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     if not cases:
         print("no benchmark cases", file=sys.stderr)
         return 2
+    chain: ChainClient
     if args.network.strip().lower() == "local":
         chain, secrets = load_miners(args.miners, args.netuid)
     else:
@@ -109,6 +110,17 @@ def main(argv: list[str] | None = None) -> int:
             wallet_hotkey=os.environ.get("TRACEWARDEN_HOTKEY_NAME") or None,
         )
         secrets = load_secrets(args.miners)
+        # The dispatch secrets are keyed by miner hotkey; a metagraph miner
+        # nobody can authenticate to is simply skipped by the runtime, so
+        # surface the mismatch instead of running a round that reaches no one.
+        reachable = {m.hotkey for m in chain.metagraph(args.netuid).miners}
+        unmatched = sorted(reachable - secrets.keys())
+        if unmatched:
+            print(
+                f"warning: {len(unmatched)} metagraph miner(s) have no secret in "
+                f"{args.miners}: {', '.join(unmatched[:5])}{' ...' if len(unmatched) > 5 else ''}",
+                file=sys.stderr,
+            )
     print(f"chain={args.network} netuid={args.netuid}")
     runtime = ValidatorRuntime(
         config=ValidatorConfig(netuid=args.netuid),
