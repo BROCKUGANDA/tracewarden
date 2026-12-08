@@ -23,9 +23,11 @@ recorded in [`docs/planning/task-register.md`](docs/planning/task-register.md).
   as UID 276 (tx 2045821-0007), staked, and weights submitted and revealed
   on chain (tx 2045927-0006; `SubtensorModule.Weights[3][276]` read back).
 - **No testnet NetUID is registered yet.** The testnet wallet (coldkey
-  `5HVesp5tFrz9XcoYwkva2KKcXCiM8XGftqiHXFqWdP8YguUf`) holds zero TAO, and
-  there is no faucet on any public network - funding is a manual Discord
-  testnet-TAO request (`docs/subnet/bittensor-setup.md` section 4).
+  `5HVesp5tFrz9XcoYwkva2KKcXCiM8XGftqiHXFqWdP8YguUf`) is funded with τ1.0 on
+  testnet (verified at block 8,615,061). Testnet TAO comes from the Miners'
+  Union testnet faucet on Taoswap (<https://taoswap.org/testnet-faucet>) or
+  a Discord testnet-TAO request; every testnet `btcli` command must pass
+  `--network test` (`docs/subnet/bittensor-setup.md` section 4).
 - Consequently, the signature demo submits weights through
   `LocalChainClient` (a deterministic local simulator), and its output says
   so in plain text. The orchestrator also attempts the real

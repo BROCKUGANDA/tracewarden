@@ -89,7 +89,7 @@ and Linux CI are unaffected). JS suites run via each package's `test` script.
 | packages/python-sdk | 16 pytest |
 | services/api | 108 pytest on SQLite (incl. OWASP middleware: security headers, CORS restriction, rate limiting); migrations verified on PostgreSQL 17.5; `alembic upgrade head` clean on both |
 | services/miner-runtime | 42 pytest |
-| services/validator-runtime | 53 pytest + 3 SDK-skips on Windows; 56 pytest in WSL incl. live testnet metagraph, live set_weights plan-refusal, and live gamma reads (deposit None, spent 0, services {} on netuid 1, mint quote refuses while gamma is disabled) |
+| services/validator-runtime | 58 pytest + 6 skips on Windows (incl. CLI local round and real-chain wiring against a fake metagraph); 56 pytest + skips in WSL incl. live testnet metagraph, live set_weights plan-refusal, and live gamma reads (deposit None, spent 0, services {} on netuid 1, mint quote refuses while gamma is disabled) |
 | services/benchmark-foundry | 88 pytest |
 | services/evidence-verification | 32 pytest |
 | services/remediation-sandbox | 64 pytest |
@@ -107,7 +107,7 @@ restated here from a fresh run; earlier notes overstated them.
 | ID | Task | Status | Evidence / note |
 | --- | --- | --- | --- |
 | P0-01 | Inspect repository and inventory features | DONE | Greenfield start recorded; inventory in this register |
-| P0-02 | Dependency and compatibility matrix | PARTIAL | Toolchain probed (node 26, bun 1.4, python 3.13, uv); full matrix doc pending |
+| P0-02 | Dependency and compatibility matrix | DONE | docs/architecture/dependency-matrix.md: declared ranges from every manifest plus host-verified versions; its tailwind row was corrected to the installed 3.4.17 |
 | P0-03 | Confirm Bittensor SDK v11 interfaces | SEAM | SDK not installable here; `BittensorChainClient` seam refuses with a clear message. docs/subnet/bittensor-setup.md |
 | P0-04 | Inventory infrastructure and credential gaps | PARTIAL | Honest limits + infrastructure/.env.example files |
 | P0-05 | Implementation architecture and dependency graph | DONE | docs/architecture/README.md (service map + mermaid) |
@@ -115,7 +115,7 @@ restated here from a fresh run; earlier notes overstated them.
 | P0-07 | Scaffold monorepo | DONE | Root tree: apps/, services/, packages/, infrastructure/, benchmarks/, docs/ |
 | P0-08 | OBSIDIAN SIGNAL design tokens | DONE | packages/design-system (2 bun tests) |
 | P0-09 | Reproducible local environment | PARTIAL | infrastructure/docker compose; Docker unavailable on this host |
-| P0-10 | Per-service acceptance criteria | PARTIAL | Each service README states its verified checks |
+| P0-10 | Per-service acceptance criteria | PARTIAL | services/api, packages/python/tracewarden-core and packages/python-sdk READMEs still lack a criteria section; the other services have one |
 | P0-11 | Engineering workflow | DONE | CONTRIBUTING.md, .github/pull_request_template.md |
 | P0-12 | Gate G0 review | PROCESS | Gate criteria reviewed; waivers recorded above |
 
@@ -180,10 +180,13 @@ Seams (adapter + local implementation, documented):
   + local substitutes.
 
 Deferred:
-- Live testnet deployment and soak (needs a funded Bittensor testnet; official
-  path is a Discord testnet-TAO request for coldkey
-  `5HVesp5tFrz9XcoYwkva2KKcXCiM8XGftqiHXFqWdP8YguUf` — no faucet exists on any
-  public network, see docs/subnet/bittensor-setup.md §4).
+- Live testnet deployment and soak (needs more testnet TAO; the wallet is
+  funded with τ1.0 as of block 8,615,061 - exactly the subnet-creation cost,
+  so creation waits until the balance covers creation plus fees and stake.
+  Fund via the Miners' Union testnet faucet on Taoswap
+  (https://taoswap.org/testnet-faucet) or a Discord testnet-TAO request for
+  coldkey `5HVesp5tFrz9XcoYwkva2KKcXCiM8XGftqiHXFqWdP8YguUf`; always pass
+  `--network test`, see docs/subnet/bittensor-setup.md §4).
 
 Production deployment (57.130.80.158, this session):
 - Lean prod stack live on the host via

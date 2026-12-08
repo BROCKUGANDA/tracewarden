@@ -104,15 +104,19 @@ Rules:
 ## 4. Get testnet TAO (funding)
 
 **requires live testnet.** The legacy `btcli wallet faucet` command was removed
-in the v11 CLI, and the automated testnet faucet is disabled. The current,
-official way to fund a testnet coldkey is a manual request:
+in the v11 CLI. Two funding paths work today:
 
-1. Join the Bittensor Discord (<https://discord.gg/bittensor>) and request test
-   TAO in the testnet-TAO request channel, quoting your coldkey ss58 address.
-2. Verify arrival:
+1. The Miners' Union testnet faucet on Taoswap:
+   <https://taoswap.org/testnet-faucet>.
+2. A manual Discord request: join the Bittensor Discord
+   (<https://discord.gg/bittensor>), post in the testnet-TAO request channel,
+   and quote your coldkey ss58 address.
+
+Always pass `--network test` to testnet `btcli` commands (`-n test` is the
+same flag); without it they target mainnet. Verify arrival:
 
 ```bash
-~/btenv/bin/btcli wallet balance --wallet tracewarden -n test
+~/btenv/bin/btcli wallet balance --wallet tracewarden --network test
 ```
 
 The TRACEWARDEN testnet wallet is already generated in WSL
@@ -121,10 +125,13 @@ The TRACEWARDEN testnet wallet is already generated in WSL
 - coldkey: `5HVesp5tFrz9XcoYwkva2KKcXCiM8XGftqiHXFqWdP8YguUf`
 - hotkey: `5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH`
 
-Balance was verified on-chain at block 8,613,497 (0 TAO, awaiting funding).
-Fund the *coldkey*; registration and fees burn from it. Testnet amounts are
-small but not free. Note the keys were created with `--no-password`
-(unencrypted on disk) - acceptable for a throwaway testnet wallet only.
+Balance was verified on-chain at block 8,615,061 (τ1.0 free). Fund the
+*coldkey*; registration and fees burn from it. τ1.0 is exactly the current
+subnet-creation cost (`btcli subnets create-cost --network test`), so top up
+before creating a subnet - fees and staking need headroom beyond the lock.
+Testnet amounts are small but not free. Note the keys were created with
+`--no-password` (unencrypted on disk) - acceptable for a throwaway testnet
+wallet only.
 
 ## 5. Register on the subnet
 
