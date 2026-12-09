@@ -37,12 +37,14 @@ VIOLET = "#8A75FF"
 TEXT = "#E9F0F7"
 MUTED = "#98A9BA"
 
-# At 16px the full mark collapses; the shield outline + observation point
-# survive. Used for favicon sizes only.
+# At 16px the full mark collapses; the kabuto silhouette (crest, dome, visor
+# band with one lens glint, rim) survives. Used for favicon sizes only.
 SIMPLE_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <path d="M32 4 L53 13 V32 L32 60 L11 32 V13 Z" fill="#0C1220" stroke="#37D9D0" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M32 12 L45 17.5 V31 L32 48 L19 31 V17.5 Z" stroke="#223149" stroke-width="2" stroke-linejoin="round"/>
-  <circle cx="32" cy="29" r="6" fill="#37D9D0"/>
+  <path d="M40.5 13.5 A10.5 10.5 0 0 0 23.5 13.5 A13 13 0 0 1 40.5 13.5 Z" fill="#F6F9FC"/>
+  <path d="M32 12 C20.5 12 12.5 21.5 12.5 35 L12.5 39 L51.5 39 L51.5 35 C51.5 21.5 43.5 12 32 12 Z" fill="#F6F9FC"/>
+  <rect x="14" y="28" width="36" height="10" rx="5" fill="#0C1220"/>
+  <circle cx="32" cy="33" r="3.4" fill="#37D9D0"/>
+  <rect x="10" y="38.5" width="44" height="5.5" rx="2.75" fill="#F6F9FC"/>
 </svg>"""
 
 FONT_DISPLAY = "C:/Windows/Fonts/bahnschrift.ttf"
