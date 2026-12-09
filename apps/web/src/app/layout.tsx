@@ -2,16 +2,43 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "./providers";
 
+const BASE = "https://tracewarden.aiazimara.com";
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://tracewarden.aiazimara.com"),
-  title: { default: "SAMURAI", template: "%s · SAMURAI" },
-  description: "Decentralized AI-agent security intelligence - evidence-grounded analysis, scored on the open SAMURAI Bittensor subnet.",
-  applicationName: "SAMURAI",
+  metadataBase: new URL(BASE),
+  title: { default: "TRACEWARDEN", template: "%s · TRACEWARDEN" },
+  description: "Decentralized AI-agent security intelligence - evidence-grounded analysis, scored on the SAMURAI Bittensor subnet.",
+  applicationName: "TRACEWARDEN",
+  keywords: [
+    "Bittensor subnet",
+    "AI agent security",
+    "decentralized intelligence",
+    "TAO staking",
+    "agent trace analysis",
+    "prompt injection detection",
+    "SAMURAI netuid 311",
+  ],
+  alternates: { canonical: "/" },
   openGraph: {
-    title: "SAMURAI",
+    title: "TRACEWARDEN",
     description: "Decentralized AI-agent security intelligence - evidence-grounded analysis, scored on an open Bittensor subnet.",
-    siteName: "SAMURAI",
+    siteName: "TRACEWARDEN",
     type: "website",
+    url: BASE,
+    locale: "en_US",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "TRACEWARDEN — agent security intelligence on Bittensor" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "TRACEWARDEN",
+    description: "Decentralized AI-agent security intelligence on Bittensor.",
+    images: ["/og.png"],
+  },
+  robots: { index: true, follow: true },
+  other: {
+    "geo.region": "GLOBAL",
+    "geo.placename": "Internet - decentralized network",
+    "content-language": "en",
   },
 };
 
@@ -20,11 +47,26 @@ export const viewport: Viewport = {
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const orgJsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "TRACEWARDEN",
+    url: BASE,
+    description:
+      "Decentralized AI-agent security intelligence network on Bittensor: evidence-grounded trace analysis by competing miners, verified by independent validators.",
+    logo: `${BASE}/icons/icon-512.png`,
+    sameAs: [],
+  });
+
   return (
     <html lang="en" className="dark" data-contrast="normal" suppressHydrationWarning>
+      <head>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: orgJsonLd }} />
+      </head>
       <body className="min-h-screen antialiased">
         <a
           href="#main"

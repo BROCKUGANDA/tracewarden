@@ -44,7 +44,7 @@ export function Topbar() {
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-hairline bg-obsidian-950/80 px-4 backdrop-blur">
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[12px]">
-        <span className="text-muted">{match?.section.title ?? "SAMURAI"}</span>
+        <span className="text-muted">{match?.section.title ?? "TRACEWARDEN"}</span>
         <ChevronRight className="h-3 w-3 text-muted" aria-hidden />
         <span className="truncate font-medium">{match?.item.title ?? "Command Center"}</span>
       </nav>

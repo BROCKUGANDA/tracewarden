@@ -1,7 +1,8 @@
 import { cn } from "@/lib/utils";
 
 /**
- * SAMURAI brand mark - kabuto (samurai helmet) coin.
+ * Brand mark - kabuto (samurai helmet) coin, used for the TRACEWARDEN
+ * platform and its SAMURAI subnet on Bittensor.
  *
  * WSB-icon language: a bold mascot centered on a colored rounded square,
  * readable at 16px. The helmet carries an obsidian visor with two signal-cyan
@@ -70,7 +71,7 @@ export function SamuraiLockup({
     <span className={cn("inline-flex items-center gap-2", className)}>
       <SamuraiMark size={size} />
       <span className="font-display font-semibold tracking-[0.18em] text-[color:var(--wc-text-primary)]">
-        SAMURAI
+        TRACEWARDEN
       </span>
     </span>
   );

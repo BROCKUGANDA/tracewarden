@@ -164,3 +164,20 @@
     animation: none;
   }
 }
+
+/* Brand signal edge fade: orbit rings that reach the canvas boundary dissolve
+   instead of being hard-clipped by the frame. */
+.tw-signal-fade {
+  -webkit-mask-image: radial-gradient(
+    115% 115% at 50% 46%,
+    #000 58%,
+    rgba(0, 0, 0, 0.55) 78%,
+    transparent 96%
+  );
+  mask-image: radial-gradient(
+    115% 115% at 50% 46%,
+    #000 58%,
+    rgba(0, 0, 0, 0.55) 78%,
+    transparent 96%
+  );
+}

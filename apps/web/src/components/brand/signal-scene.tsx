@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { Group } from "three";
 
 /**
@@ -95,6 +95,25 @@ function Core() {
   );
 }
 
+/** Outermost orbit radius; everything must fit inside the visible frame. */
+const OUTER_RADIUS = 3.9;
+/** Safety margin so tilted rings + particles clear the edge with room. */
+const FIT_MARGIN = 1.12;
+/** Never shrink the composition below this — presence matters on phones too. */
+const MIN_FIT = 0.58;
+
+/**
+ * Scale the whole composition so the outermost orbit stays inside the canvas
+ * frame on every aspect ratio. Without this the orbit rings are hard-clipped
+ * by the canvas edge, which reads as broken borders.
+ */
+function FittedScene({ children }: { children: React.ReactNode }) {
+  const viewport = useThree((s) => s.viewport);
+  const visible = Math.min(viewport.width, viewport.height);
+  const fit = Math.max(MIN_FIT, Math.min(1, visible / (2 * OUTER_RADIUS * FIT_MARGIN)));
+  return <group scale={fit}>{children}</group>;
+}
+
 function SignalScene({ reducedMotion }: { reducedMotion: boolean }) {
   return (
     <>
@@ -102,12 +121,14 @@ function SignalScene({ reducedMotion }: { reducedMotion: boolean }) {
       <fog attach="fog" args={["#080B12", 6, 14]} />
       <ambientLight intensity={0.5} />
       <pointLight position={[6, 6, 6]} intensity={0.9} color={VIOLET} />
-      <Core />
-      <group rotation={[0.42, 0, 0.18]}>
-        <OrbitRing radius={2.1} count={14} color={CYAN} tilt={[0, 0, 0]} speed={0.12} reducedMotion={reducedMotion} />
-        <OrbitRing radius={3.0} count={20} color={VIOLET} tilt={[0.5, 0.3, 0]} speed={-0.08} reducedMotion={reducedMotion} />
-        <OrbitRing radius={3.9} count={26} color={CYAN} tilt={[-0.35, 0.6, 0]} speed={0.05} reducedMotion={reducedMotion} />
-      </group>
+      <FittedScene>
+        <Core />
+        <group rotation={[0.42, 0, 0.18]}>
+          <OrbitRing radius={2.1} count={14} color={CYAN} tilt={[0, 0, 0]} speed={0.12} reducedMotion={reducedMotion} />
+          <OrbitRing radius={3.0} count={20} color={VIOLET} tilt={[0.5, 0.3, 0]} speed={-0.08} reducedMotion={reducedMotion} />
+          <OrbitRing radius={OUTER_RADIUS} count={26} color={CYAN} tilt={[-0.35, 0.6, 0]} speed={0.05} reducedMotion={reducedMotion} />
+        </group>
+      </FittedScene>
     </>
   );
 }

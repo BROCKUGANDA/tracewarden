@@ -1,4 +1,8 @@
-# TRACEWARDEN
+# SAMURAI
+
+> Formerly developed under the codename TRACEWARDEN; the subnet commodity and
+> product are branded **SAMURAI** (kabuto coin mark). Package and service
+> identifiers keep the `tracewarden` name.
 
 Decentralized AI-agent security intelligence: a Bittensor subnet where
 miners analyze agent execution traces and validators score them, wrapped by

@@ -65,6 +65,36 @@ def create_credential(
         resource_id=credential.id, detail={"name": body.name},
     )
     session.commit()
+    # Security notice to the tenant's owners/admins (never contains the secret).
+    from tracewarden_api.services import email as email_service
+
+    try:
+        recipients = email_service.billing_recipients(session, principal.tenant_id)
+        email_service.send_async(
+            "credential_created",
+            recipients,
+            {
+                "name": body.name,
+                "prefix": credential.prefix,
+                "scopes": list(body.scopes or []),
+                "expires_at": body.expires_at.isoformat() if body.expires_at else "never",
+                "organization_name": principal.org.name,
+                "actor_email": principal.user.email,
+            },
+        )
+    except Exception:  # noqa: BLE001 — email is best-effort
+        pass
+    email_service.owner_notify(
+        "credential_created",
+        {
+            "name": body.name,
+            "prefix": credential.prefix,
+            "scopes": list(body.scopes or []),
+            "expires_at": body.expires_at.isoformat() if body.expires_at else "never",
+            "organization_name": principal.org.name,
+            "actor_email": principal.user.email,
+        },
+    )
     base = ApiCredentialOut.model_validate(credential)
     return ApiCredentialCreated(**base.model_dump(), api_key=raw_key)
 
@@ -90,4 +120,22 @@ def revoke_credential(
         resource_id=credential.id,
     )
     session.commit()
+    # Security notice to owners/admins + the platform owner.
+    from tracewarden_api.services import email as email_service
+
+    ctx = {
+        "name": credential.name,
+        "prefix": credential.prefix,
+        "revoked_at": credential.revoked_at.strftime("%d %b %Y %H:%M UTC")
+        if credential.revoked_at
+        else "",
+        "organization_name": principal.org.name,
+        "actor_email": principal.user.email,
+    }
+    try:
+        recipients = email_service.billing_recipients(session, principal.tenant_id)
+        email_service.send_async("credential_revoked", recipients, ctx)
+    except Exception:  # noqa: BLE001 — email is best-effort
+        pass
+    email_service.owner_notify("credential_revoked", ctx)
     return ApiCredentialOut.model_validate(credential)

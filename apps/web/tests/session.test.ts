@@ -1,29 +1,60 @@
 import { describe, expect, test } from "bun:test";
-import { createSession, initials, isSessionExpired, nameFromEmail, SESSION_TTL_MS } from "@/lib/session";
+import {
+  createSession,
+  initials,
+  isSessionExpired,
+  nameFromEmail,
+  roleFromApi,
+  SESSION_TTL_MS,
+  type ApiIdentity,
+} from "@/lib/session";
 
-describe("local session model", () => {
+const identity = (overrides: Partial<ApiIdentity> = {}): ApiIdentity => ({
+  tenantId: "t-1",
+  organizationSlug: "acme",
+  organizationName: "Acme Security Operations",
+  userId: "u-1",
+  userEmail: "ada.okonkwo@example.com",
+  role: "analyst",
+  scopes: ["traces:read"],
+  ...overrides,
+});
+
+describe("API-credential session model", () => {
   const now = Date.UTC(2026, 11, 8, 12, 0, 0);
 
-  test("sign-in creates a user, role and a 12-hour expiry", () => {
-    const s = createSession({ email: "ada.okonkwo@example.com", role: "analyst" }, now);
+  test("sign-in adopts the API-verified identity and a 12-hour expiry", () => {
+    const s = createSession("twk_test", identity(), now);
     expect(s.user.email).toBe("ada.okonkwo@example.com");
     expect(s.user.name).toBe("Ada Okonkwo");
+    expect(s.user.organization).toBe("Acme Security Operations");
     expect(s.role).toBe("analyst");
+    expect(s.apiKey).toBe("twk_test");
+    expect(s.identity.tenantId).toBe("t-1");
     expect(s.signedInAt).toBe(now);
     expect(s.expiresAt).toBe(now + SESSION_TTL_MS);
   });
 
-  test("an explicit name and organization win over derived defaults", () => {
-    const s = createSession({ email: "x@y.z", role: "owner", name: " Ada ", organization: "Acme" }, now);
-    expect(s.user.name).toBe("Ada");
-    expect(s.user.organization).toBe("Acme");
+  test("roleFromApi maps the API role catalog and falls back to viewer", () => {
+    expect(roleFromApi("owner")).toBe("owner");
+    expect(roleFromApi("admin")).toBe("admin");
+    expect(roleFromApi("analyst")).toBe("analyst");
+    expect(roleFromApi("developer")).toBe("developer");
+    expect(roleFromApi("viewer")).toBe("viewer");
+    expect(roleFromApi("root")).toBe("viewer");
+    expect(roleFromApi("")).toBe("viewer");
   });
 
   test("sessions expire exactly at the TTL boundary", () => {
-    const s = createSession({ email: "a@b.c", role: "viewer" }, now);
+    const s = createSession("twk_test", identity({ role: "viewer" }), now);
     expect(isSessionExpired(s, now + SESSION_TTL_MS - 1)).toBe(false);
     expect(isSessionExpired(s, now + SESSION_TTL_MS)).toBe(true);
     expect(isSessionExpired(null)).toBe(false);
+  });
+
+  test("organization falls back to the slug when the name is empty", () => {
+    const s = createSession("twk_test", identity({ organizationName: "" }), now);
+    expect(s.user.organization).toBe("acme");
   });
 
   test("name derivation handles odd emails", () => {

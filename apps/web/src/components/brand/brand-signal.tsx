@@ -30,7 +30,7 @@ export function StaticOrbitFallback({ live = true }: { live?: boolean }) {
       viewBox="0 0 400 400"
       className={cn("h-full w-full", live && "tw-orbit-live")}
       role="img"
-      aria-label="SAMURAI brand signal visualization (static)"
+      aria-label="TRACEWARDEN brand signal visualization (static)"
     >
       <g transform="translate(200 200)">
         <circle r="26" fill="#37D9D0" opacity="0.9" />
@@ -90,7 +90,10 @@ export function BrandSignal({ className }: { className?: string }) {
   const showCanvas = webgl === true && !reducedMotion;
 
   return (
-    <div className={cn("relative overflow-hidden", className)} aria-hidden={showCanvas ? undefined : true}>
+    <div
+      className={cn("relative overflow-hidden tw-signal-fade", className)}
+      aria-hidden={showCanvas ? undefined : true}
+    >
       {showCanvas ? (
         <SignalSceneCanvas reducedMotion={false} />
       ) : (

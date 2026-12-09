@@ -9,7 +9,7 @@ export default function UsageBillingPage() {
       <PageHeader
         eyebrow="Organization"
         title="Usage & Billing"
-        description="Metered usage from the SAMURAI API, plus plan, seats and the next invoice. Plan and seat fields are demo values for this workspace."
+        description="Metered usage from the TRACEWARDEN API, plus plan, seats and the next invoice. Plan and seat fields are demo values for this workspace."
       />
       <UsageBillingView />
     </div>

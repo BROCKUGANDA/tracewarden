@@ -8,18 +8,24 @@ import {
   Scale,
   ShieldCheck,
 } from "lucide-react";
-import { SamuraiLockup, SamuraiMark } from "@/components/brand/samurai-mark";
 import { BrandSignal } from "@/components/brand/brand-signal";
 import { Button } from "@/components/ui/button";
 
 /**
  * Landing page. Root `/` previously redirected straight into the workspace;
  * this page gives the product an entry point and routes into the workspace,
- * the signature demo and the auth pages.
+ * the signature demo and the auth pages. Chrome (header/footer) comes from
+ * the (public) layout's SiteShell.
  *
  * Honest-mode note: this build runs the workspace against local fixtures and
  * clearly-labeled local adapters (no live chain, no production services).
  */
+
+export const metadata = {
+  title: "TRACEWARDEN - Independent verification for autonomous AI agents",
+  description:
+    "TRACEWARDEN is a decentralized security intelligence platform on Bittensor, built on the SAMURAI subnet: independent miners analyze agent execution traces, validators verify evidence and score work on chain.",
+};
 
 const PILLARS = [
   {
@@ -49,42 +55,25 @@ const FLOW = [
 
 export default function LandingPage() {
   return (
-    <div className="relative z-10 flex min-h-screen flex-col">
-      <header className="flex h-16 items-center justify-between border-b border-hairline px-6 backdrop-blur">
-        <SamuraiLockup size={22} />
-        <nav aria-label="Landing" className="flex items-center gap-2">
-          <Button asChild variant="ghost">
-            <Link href="/login">Sign in</Link>
-          </Button>
-          <Button asChild variant="secondary">
-            <Link href="/signup">Create account</Link>
-          </Button>
-          <Button asChild variant="primary" className="hidden sm:inline-flex">
-            <Link href="/overview/command-center">
-              Open workspace
-              <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden />
-            </Link>
-          </Button>
-        </nav>
-      </header>
-
+    <>
       <main className="flex-1">
         {/* Hero */}
         <section className="mx-auto grid w-full max-w-7xl items-center gap-10 px-6 py-16 lg:grid-cols-[1.1fr_0.9fr] lg:py-24">
           <div>
             <p className="mb-4 inline-flex items-center gap-2 rounded-sm border border-hairline bg-obsidian-900/70 px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-secondary">
               <Radar className="h-3.5 w-3.5 text-signal" aria-hidden />
-              Bittensor subnet · agent security intelligence
+              Bittensor testnet · netuid 311 · agent security intelligence
             </p>
             <h1 className="max-w-xl font-display text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl">
               Independent verification for{" "}
               <span className="text-signal">autonomous AI agents</span>.
             </h1>
             <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-secondary">
-              SAMURAI is a decentralized security intelligence network. Independent miners
-              analyze agent execution traces; independent validators verify the evidence, replay the
-              remediation and score the work on chain. The commodity is not another alert feed -
-              it is <span className="text-[color:var(--wc-text-primary)]">evidence-grounded agent execution risk intelligence</span>.
+              The platform for the SAMURAI subnet, a decentralized security intelligence network on
+              Bittensor. Independent miners analyze agent execution traces; independent validators
+              verify the evidence, replay the remediation and score the work on chain. The commodity
+              is not another alert feed - it is{" "}
+              <span className="text-[color:var(--wc-text-primary)]">evidence-grounded agent execution risk intelligence</span>.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Button asChild variant="primary" size="lg">
@@ -95,6 +84,9 @@ export default function LandingPage() {
               </Button>
               <Button asChild variant="secondary" size="lg">
                 <Link href="/research/signature-demo">Watch the signature demo</Link>
+              </Button>
+              <Button asChild variant="outline" size="lg">
+                <Link href="/invest">Stake in SAMURAI</Link>
               </Button>
             </div>
             <p className="mt-4 font-mono text-[11px] text-muted">
@@ -113,7 +105,7 @@ export default function LandingPage() {
               Verification is the product
             </h2>
             <p className="mt-2 max-w-2xl text-sm text-secondary">
-              Three mechanisms separate SAMURAI from a prompt-injection wrapper with a dashboard.
+              Three mechanisms separate TRACEWARDEN from a prompt-injection wrapper with a dashboard.
             </p>
             <div className="mt-10 grid gap-5 md:grid-cols-3">
               {PILLARS.map((p) => (
@@ -174,20 +166,6 @@ export default function LandingPage() {
           </div>
         </section>
       </main>
-
-      <footer className="border-t border-hairline px-6 py-6">
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 text-[11.5px] text-muted sm:flex-row sm:items-center sm:justify-between">
-          <span className="inline-flex items-center gap-2">
-            <SamuraiMark size={14} />
-            SAMURAI · 2026 Bittensor Global Hackathon, Track 1
-          </span>
-          <span className="max-w-xl">
-            This build runs in local demonstration mode: analysis, benchmarks and economics are real
-            implementations with clearly-labeled local adapters; no live Bittensor chain or
-            production services are connected from this page.
-          </span>
-        </div>
-      </footer>
-    </div>
+    </>
   );
 }

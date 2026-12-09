@@ -1,17 +1,30 @@
 /**
- * Local UI session model.
+ * Session bound to a REAL API identity.
  *
- * This build has no backend identity provider for the browser: the session is
- * a client-side record with a role, a signed-in time and an expiry. It is not
- * an authenticated token - the API itself is key-authenticated and
- * `/api/v1/me` reports the key's real role. The UI says so wherever the
- * session is shown as authoritative.
+ * Signing in validates a TRACEWARDEN API credential (`twk_…`) against the
+ * live API identity provider (`GET /api/v1/me`). The session therefore
+ * carries the credential's verified tenant, organization, user email and
+ * role — not a client-side preference. The credential itself lives in
+ * sessionStorage for the tab's lifetime (never localStorage, never a
+ * cookie), and the workspace sends you back to sign-in after 12 hours or
+ * when the tab closes.
  */
 
 import type { Role } from "./api";
 
-/** A local session lasts 12 hours, then the workspace sends you back to sign-in. */
+/** A session lasts 12 hours, then the workspace sends you back to sign-in. */
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+/** The subset of the API's MeOut the session keeps. */
+export interface ApiIdentity {
+  tenantId: string;
+  organizationSlug: string;
+  organizationName: string;
+  userId: string;
+  userEmail: string;
+  role: string;
+  scopes: string[];
+}
 
 export interface SessionUser {
   name: string;
@@ -25,13 +38,15 @@ export interface Session {
   role: Role;
   signedInAt: number;
   expiresAt: number;
+  /** The verified credential; used for authenticated API calls from this tab. */
+  apiKey: string;
+  identity: ApiIdentity;
 }
 
-export interface SignInInput {
-  email: string;
-  role: Role;
-  name?: string;
-  organization?: string;
+/** Map the API's fixed role catalog to the UI role union. Unknown -> viewer. */
+export function roleFromApi(apiRole: string): Role {
+  const known: Role[] = ["owner", "admin", "analyst", "developer", "viewer"];
+  return (known as string[]).includes(apiRole) ? (apiRole as Role) : "viewer";
 }
 
 /** "ada.okonkwo@example.com" -> "Ada Okonkwo". */
@@ -42,17 +57,23 @@ export function nameFromEmail(email: string): string {
   return words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ");
 }
 
-export function createSession(input: SignInInput, now: number = Date.now()): Session {
+export function createSession(
+  apiKey: string,
+  identity: ApiIdentity,
+  now: number = Date.now(),
+): Session {
   return {
     user: {
-      name: input.name?.trim() || nameFromEmail(input.email),
-      email: input.email.trim(),
-      organization: input.organization?.trim() || "Example Security Org",
+      name: nameFromEmail(identity.userEmail),
+      email: identity.userEmail,
+      organization: identity.organizationName || identity.organizationSlug,
       joinedAt: new Date(now).toISOString(),
     },
-    role: input.role,
+    role: roleFromApi(identity.role),
     signedInAt: now,
     expiresAt: now + SESSION_TTL_MS,
+    apiKey,
+    identity,
   };
 }
 

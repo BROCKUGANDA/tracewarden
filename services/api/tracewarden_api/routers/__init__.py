@@ -1,6 +1,7 @@
 """HTTP routers."""
 
 from tracewarden_api.routers import (
+    access_requests,
     audit,
     billing,
     benchmarks,
@@ -16,7 +17,10 @@ from tracewarden_api.routers import (
     webhooks,
 )
 
+# Access requests come first: its POST route is public (no tenant key), so
+# it must not be shadowed by any parameterized prefix above it.
 API_ROUTERS = (
+    access_requests.router,
     organizations.router,
     me.router,
     credentials.router,

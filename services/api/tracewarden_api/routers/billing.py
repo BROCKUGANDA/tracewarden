@@ -20,6 +20,7 @@ from tracewarden_api.commercial.entitlements import (
 )
 from tracewarden_api.commercial.payments import (
     DodoPaymentsProvider,
+    PaystackProvider,
     LocalPaymentProvider,
     WebhookVerification,
     payment_provider_from_settings,
@@ -43,6 +44,7 @@ from tracewarden_api.deps import (
 )
 from tracewarden_api.models import (
     Invoice,
+    Organization,
     Subscription,
     UsageRecord,
     WebhookDelivery,
@@ -318,6 +320,10 @@ def renew_subscription(
         resource_id=subscription.id, detail={"invoice": invoice.invoice_number},
     )
     session.commit()
+    if invoice.status == "paid":
+        _send_invoice_email(session, invoice, failed=False)
+    elif invoice.status in ("failed", "past_due"):
+        _send_invoice_email(session, invoice, failed=True)
     return _subscription_out(subscription)
 
 
@@ -798,6 +804,7 @@ async def provider_webhook(
     webhook_id: str | None = Header(default=None, alias="Webhook-Id"),
     webhook_timestamp: str | None = Header(default=None, alias="Webhook-Timestamp"),
     webhook_signature: str | None = Header(default=None, alias="Webhook-Signature"),
+    paystack_signature: str | None = Header(default=None, alias="x-paystack-signature"),
     session: Session = Depends(get_db),
     settings: Settings = Depends(get_settings_dep),
 ) -> ProviderEventOut:
@@ -808,7 +815,7 @@ async def provider_webhook(
     (``Webhook-Id``/``Webhook-Timestamp``/``Webhook-Signature``). Replayed or
     tampered payloads are rejected with 400.
     """
-    if provider not in ("local", "dodo"):
+    if provider not in ("local", "dodo", "paystack"):
         raise ProblemError(
             404, "unknown-provider", "Not Found", detail=f"Unknown provider: {provider}"
         )
@@ -840,6 +847,31 @@ async def provider_webhook(
                 metadata = obj.get("metadata") or {}
                 if "invoice_id" in metadata:
                     obj["invoice_id"] = metadata["invoice_id"]
+        elif provider == "paystack":
+            if not paystack_signature:
+                raise ValueError("missing x-paystack-signature header")
+            verified = PaystackProvider(
+                secret_key=settings.paystack_secret_key or None,
+                public_key=settings.paystack_public_key or None,
+                webhook_secret=settings.paystack_webhook_secret or None,
+                session=session,
+            ).verify_webhook(body, paystack_signature)
+            # Normalize PayStack events onto the internal billing event names;
+            # charge.success carries tenant/invoice in data.metadata.
+            verified = WebhookVerification(
+                event_id=verified.event_id,
+                event_type={
+                    "charge.success": "invoice.payment_succeeded",
+                }.get(verified.event_type, "billing.unhandled"),
+                payload=verified.payload,
+            )
+            obj = (verified.payload.get("data") or {}) if isinstance(verified.payload, dict) else {}
+            if isinstance(obj, dict):
+                metadata = obj.get("metadata") or {}
+                if "invoice_id" in metadata and "invoice_id" not in obj:
+                    obj["invoice_id"] = metadata["invoice_id"]
+                if "tenant_id" in metadata and not verified.payload.get("tenant_id"):
+                    verified.payload["tenant_id"] = metadata["tenant_id"]
         elif provider == "local":
             if not signature:
                 raise ValueError("missing signature")
@@ -857,7 +889,7 @@ async def provider_webhook(
         raise ProblemError(
             400, "missing-tenant", "Bad Request", detail="Event does not identify a tenant."
         )
-    handled, detail = _apply_provider_event(
+    handled, detail, invoice = _apply_provider_event(
         session,
         verified.event_type,
         verified.payload,
@@ -876,6 +908,11 @@ async def provider_webhook(
         detail={"type": verified.event_type},
     )
     session.commit()
+    # Transactional email goes out only after the state change is committed,
+    # and only for a *fresh* transition (the apply step reports "already
+    # paid" for replays without re-emailing).
+    if handled and invoice is not None and detail in ("invoice paid", "payment failure recorded"):
+        _send_invoice_email(session, invoice, failed=verified.event_type == "invoice.payment_failed")
     return ProviderEventOut(
         event_id=verified.event_id,
         event_type=verified.event_type,
@@ -891,17 +928,32 @@ def _apply_provider_event(
     now: datetime,
     *,
     max_dunning_attempts: int = subscriptions.DEFAULT_MAX_DUNNING_ATTEMPTS,
-) -> tuple[bool, str]:
-    """Apply a verified provider event to billing state; idempotent per invoice."""
-    obj = (payload.get("data") or {}).get("object") or {}
-    invoice_id = obj.get("invoice_id")
+) -> tuple[bool, str, Invoice | None]:
+    """Apply a verified provider event to billing state; idempotent per invoice.
+
+    Returns (handled, detail, invoice) — invoice is set when the event
+    resolved to one, so callers can send transactional email after commit.
+    """
+    data = payload.get("data") or {}
+    # invoice_id placement differs by provider: the local provider wraps it in
+    # data.object; PayStack/Dodo carry it in data.metadata (hoisted onto data
+    # by the webhook normalizer) or directly on data.
+    candidates = [
+        data.get("object") or {},
+        data,
+        data.get("metadata") or {},
+        payload,
+    ]
+    invoice_id = next(
+        (c.get("invoice_id") for c in candidates if c.get("invoice_id")), None
+    )
     if event_type in ("invoice.payment_succeeded", "invoice.payment_failed"):
         invoice = session.get(Invoice, invoice_id) if invoice_id else None
         if invoice is None:
-            return False, "unknown invoice"
+            return False, "unknown invoice", None
         if event_type == "invoice.payment_succeeded":
             if invoice.status == "paid":
-                return True, "already paid"
+                return True, "already paid", invoice
             invoice.status = "paid"
             invoice.paid_at = now
             subscription = (
@@ -911,9 +963,9 @@ def _apply_provider_event(
             )
             if subscription is not None:
                 subscriptions.mark_payment_succeeded(session, subscription, now)
-            return True, "invoice paid"
+            return True, "invoice paid", invoice
         if invoice.status == "paid":
-            return True, "already paid"
+            return True, "already paid", invoice
         subscription = (
             session.get(Subscription, invoice.subscription_id) if invoice.subscription_id else None
         )
@@ -924,15 +976,68 @@ def _apply_provider_event(
                 now,
                 max_attempts=max_dunning_attempts,
             )
-        return True, "payment failure recorded"
+        return True, "payment failure recorded", invoice
     if event_type == "customer.subscription.deleted":
         tenant_id = obj.get("tenant_id")
         subscription = get_subscription(session, tenant_id) if tenant_id else None
         if subscription is None:
-            return False, "unknown subscription"
+            return False, "unknown subscription", None
         subscriptions.cancel(subscription, now, at_period_end=False)
-        return True, "subscription canceled"
-    return False, f"unhandled event type: {event_type}"
+        org = session.get(Organization, tenant_id) if tenant_id else None
+        if org is not None:
+            from tracewarden_api.services import email as email_service
+
+            cancel_ctx = {
+                "organization_name": org.name,
+                "reason": "canceled at the payment provider",
+                "ended_at": now.strftime("%d %b %Y"),
+            }
+            try:
+                recipients = email_service.billing_recipients(session, tenant_id)
+                email_service.send_async("subscription_canceled", recipients, cancel_ctx)
+            except Exception:  # noqa: BLE001 — email is best-effort
+                pass
+            email_service.owner_notify("subscription_canceled", cancel_ctx)
+        return True, "subscription canceled", None
+    return False, f"unhandled event type: {event_type}", None
+
+
+def _billing_email_ctx(session: Session, invoice: Invoice) -> dict:
+    """Context for invoice emails; best-effort, never raises."""
+    try:
+        org = session.get(Organization, invoice.tenant_id)
+        plan = load_catalog().get(invoice.plan_slug)
+        return {
+            "invoice_number": invoice.invoice_number,
+            "total": invoice.total,
+            "currency": invoice.currency,
+            "organization_name": getattr(org, "name", ""),
+            "plan_name": getattr(plan, "name", invoice.plan_slug) if plan else invoice.plan_slug,
+            "period_end": invoice.period_end.strftime("%d %b %Y") if invoice.period_end else "",
+        }
+    except Exception:  # noqa: BLE001 — email is best-effort
+        return {
+            "invoice_number": invoice.invoice_number,
+            "total": invoice.total,
+            "currency": invoice.currency,
+        }
+
+
+def _send_invoice_email(session: Session, invoice: Invoice | None, *, failed: bool) -> None:
+    if invoice is None:
+        return
+    from tracewarden_api.services import email as email_service
+
+    try:
+        recipients = email_service.billing_recipients(session, invoice.tenant_id)
+        if recipients:
+            email_service.send_async(
+                "payment_failed" if failed else "invoice_paid",
+                recipients,
+                _billing_email_ctx(session, invoice),
+            )
+    except Exception:  # noqa: BLE001 — email is best-effort
+        logger.warning("invoice email dispatch failed", exc_info=True)
 
 
 __all__ = ["METERED_ROUTES", "router"]

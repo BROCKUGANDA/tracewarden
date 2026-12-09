@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Menu } from "lucide-react";
 import { SamuraiMark } from "@/components/brand/samurai-mark";
 import { cn } from "@/lib/utils";
@@ -17,6 +17,29 @@ export function Sidebar() {
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const sections = useMemo(() => visibleNav(role), [role]);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileTriggerRef = useRef<HTMLButtonElement>(null);
+
+  // Escape closes the mobile drawer; body scroll is locked while it is open;
+  // navigation returns focus to the trigger.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+        mobileTriggerRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   const nav = (
     <nav aria-label="Primary" className="flex flex-col gap-5 px-2 py-4">
@@ -58,6 +81,7 @@ export function Sidebar() {
   return (
     <>
       <button
+        ref={mobileTriggerRef}
         type="button"
         className="fixed left-3 top-3 z-40 rounded-md border border-hairline bg-obsidian-900 p-2 md:hidden"
         aria-label="Open navigation"
@@ -79,7 +103,7 @@ export function Sidebar() {
           </span>
           {!collapsed && (
             <div className="leading-tight">
-              <p className="font-display text-[13px] font-semibold tracking-tight">SAMURAI</p>
+              <p className="font-display text-[13px] font-semibold tracking-tight">TRACEWARDEN</p>
               <p className="text-[10px] uppercase tracking-[0.16em] text-muted">Agent security</p>
             </div>
           )}
@@ -104,7 +128,7 @@ export function Sidebar() {
           <button type="button" aria-label="Close navigation" className="absolute inset-0 bg-obsidian-950/70" onClick={() => setMobileOpen(false)} />
           <div className="absolute left-0 top-0 h-full w-[260px] overflow-y-auto border-r border-hairline bg-obsidian-900 pt-14">
             <div className="flex h-14 items-center gap-2 border-b border-hairline px-3">
-              <span className="font-display text-[13px] font-semibold">SAMURAI</span>
+              <span className="font-display text-[13px] font-semibold">TRACEWARDEN</span>
             </div>
             {nav}
           </div>

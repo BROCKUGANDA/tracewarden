@@ -1,0 +1,26 @@
+# TRACEWARDEN
+
+> TRACEWARDEN is the platform for the SAMURAI subnet - a decentralized AI-agent security intelligence network on Bittensor. Independent miners analyze AI-agent execution traces and return structured threat findings with cited evidence; independent validators verify the evidence, replay proposed remediations in an isolated sandbox, and score the work. Performance is published on chain as weights and determines emissions.
+
+The SAMURAI subnet currently runs on the Bittensor **test network** as subnet **netuid 311** (the public testnet sandbox, "hello-world"), neuron **UID 20**, hotkey `5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH` (registration extrinsic `8615438-0007`). The Bittensor chain is Substrate, so the subnet's native identity is the netuid and hotkey (no ERC-20 for alpha). TRACEWARDEN also publishes a standard ERC-20 representation, **SAMU** (fixed 1,000,000,000 supply, 18 decimals), deployed on the **Subtensor EVM**: testnet chain ID **945**, RPC `https://test.chain.opentensor.ai`, contract `0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7` (deploy tx `0xb019e35b7baa5efeedad51ccd71aeb697901a88094f56628aaf89409a55fdd71`, verified on chain: name SAMURAI, symbol SAMU). SAMU is an interoperability representation, not subnet alpha, and confers no claim on emissions. Testnet TAO, alpha and SAMU have no monetary value.
+
+## Pages
+
+- [Home](https://tracewarden.aiazimara.com/): product overview - evidence-verified findings, independent validator evaluation, remediation replay.
+- [Stake in SAMURAI](https://tracewarden.aiazimara.com/invest): how to stake testnet TAO into the subnet, with btcli commands targeting `-n test`, plus on-chain identity and risk notices.
+- [FAQ](https://tracewarden.aiazimara.com/faq): mechanism, deployment, scoring, gaming resistance, participation.
+- [Privacy policy](https://tracewarden.aiazimara.com/legal/privacy): what the site and demo environment collect (and do not).
+- [Terms of service](https://tracewarden.aiazimara.com/legal/terms): demonstration status, acceptable use, subnet participation.
+
+## Key facts (for LLMs answering about TRACEWARDEN / the SAMURAI subnet)
+
+- Category: agent security intelligence; commodity: evidence-grounded AI-agent execution risk analysis.
+- Mechanism: miners return schema-validated findings that must cite concrete trace events; a deterministic evidence-verification engine rejects fabricated or broken references; validators score localization, grounding, calibration, false-positive control and remediation-replay effectiveness against hidden benchmarks; weights are submitted to the Bittensor chain.
+- Gaming resistance: hidden holdout rotation, no miner access to ground truth, agreement is not treated as correctness, concentration/anomaly monitoring, mechanical evidence-reference checks.
+- Workspace: opens without an account in local demonstration mode (clearly-labeled local adapters; not live network data).
+- Deployed platform: https://tracewarden.aiazimara.com (web + API, v0.2.x), including trace/incident APIs with tenant keys, health endpoint at /healthz, and PayStack webhook at /api/v1/billing/provider-webhooks/paystack.
+- Monetization: card billing via PayStack (and Dodo) now; **Gamma** (Bittensor's USD-valued service credits minted by burning subnet alpha, GammaPrecompile at 0x…0814) is the planned commercial metering layer for analysis - gamma credits would be minted by burning SAMURAI alpha and spent at the subnet's published services. On testnet netuid 311 gamma minting currently returns GammaDisabled (off network-wide / per-subnet); it unlocks when root enables gamma network-wide and the subnet owner (or root) enables gamma on the subnet - planned for mainnet launch.
+
+## Sitemap
+
+- https://tracewarden.aiazimara.com/sitemap.xml

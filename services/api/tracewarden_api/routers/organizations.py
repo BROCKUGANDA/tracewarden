@@ -101,6 +101,15 @@ def invite_member(
         resource_id=membership.id, detail={"email": user.email, "role": role.slug},
     )
     session.commit()
+    from tracewarden_api.services import email as email_service
+
+    invite_ctx = {
+        "organization_name": principal.org.name,
+        "role": role.slug,
+        "actor_email": principal.user.email,
+    }
+    email_service.send_async("member_invited", [user.email], invite_ctx)
+    email_service.owner_notify("member_invited", invite_ctx)
     return _member_out(membership, user, role)
 
 

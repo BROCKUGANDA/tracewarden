@@ -16,6 +16,7 @@ from tracewarden_api.commercial.payments import (
     LocalPaymentProvider,
     PaymentProcessorError,
     PaymentProvider,
+    PaystackProvider,
     ProviderUnavailable,
     WebhookVerificationError,
     sign_payload,
@@ -67,6 +68,75 @@ def _dodo_provider(**kwargs):
     kwargs.setdefault("webhook_secret", f"whsec_{DODO_SECRET}")
     kwargs.setdefault("api_key", None)
     return DodoPaymentsProvider(**kwargs)
+
+
+# ---- PayStack (HMAC-SHA512-signed webhooks, REST checkout) ------------------
+
+
+def _paystack_provider(**kwargs):
+    kwargs.setdefault("secret_key", "sk_test_dummy")
+    return PaystackProvider(**kwargs)
+
+
+def test_paystack_provider_conforms_to_protocol():
+    provider = _paystack_provider()
+    assert isinstance(provider, PaymentProvider)
+    assert provider.name == "paystack"
+
+
+def test_paystack_unavailable_without_credentials(monkeypatch):
+    monkeypatch.delenv("PAYSTACK_SECRET_KEY", raising=False)
+    provider = PaystackProvider()
+    with pytest.raises(ProviderUnavailable, match="PAYSTACK_SECRET_KEY"):
+        provider.get_invoice("ref_x")
+
+
+def test_paystack_webhook_verification_is_real_offline():
+    """HMAC-SHA512 hex verification with only the secret key."""
+    provider = _paystack_provider()
+    payload = json.dumps(
+        {
+            "event": "charge.success",
+            "data": {"reference": "tw_t1_dev_abc", "amount": 4900, "status": "success",
+                     "metadata": {"tenant_id": "t1", "invoice_id": "inv-1"}},
+        },
+        sort_keys=True,
+    ).encode()
+    header = provider.sign_webhook(payload)
+    verified = provider.verify_webhook(payload, header)
+    assert verified.event_type == "charge.success"
+    assert verified.event_id == "tw_t1_dev_abc"
+
+    with pytest.raises(WebhookVerificationError):
+        tampered = bytearray(payload)
+        tampered[-2] = ord("9")
+        provider.verify_webhook(bytes(tampered), header)
+    with pytest.raises(WebhookVerificationError):
+        provider.verify_webhook(payload, "0" * 128)
+
+
+def test_paystack_charge_is_checkout_first():
+    provider = _paystack_provider()
+    invoice = Invoice(
+        tenant_id="t1", subscription_id=None, invoice_number="TW-0002",
+        provider_invoice_id="tw_ref", status="open", total=4900, currency="usd",
+        period_start=NOW, period_end=NOW,
+    )
+    with pytest.raises(PaymentProcessorError, match="checkout-first"):
+        provider.charge(invoice=invoice, idempotency_key="pay:inv-2")
+
+
+def test_paystack_rest_wiring_reaches_paystack_api(monkeypatch):
+    """A real HTTPS round-trip: PayStack's API rejects an invalid key with a
+    401 — proving the adapter talks to the real service."""
+    monkeypatch.delenv("PAYSTACK_SECRET_KEY", raising=False)
+    provider = _paystack_provider(secret_key="sk_test_invalid_key_for_wiring_check")
+    try:
+        with pytest.raises(PaymentProcessorError) as excinfo:
+            provider.get_invoice("ref_invalid")
+    except ProviderUnavailable as exc:  # offline environment: nothing to prove
+        pytest.skip(f"PayStack API unreachable: {exc}")
+    assert "401" in str(excinfo.value) or "4" in str(excinfo.value).split("with ")[1][:1]
 
 
 def test_dodo_checkout_requires_product_mapping(monkeypatch):
@@ -342,3 +412,71 @@ def test_sign_payload_matches_header_format():
     signature = sign_payload(SECRET, timestamp, body)
     assert signature.startswith("v1=")
     assert f"t={timestamp},{signature}" == f"t={timestamp},v1={signature.split('=')[1]}"
+
+
+def test_paystack_webhook_marks_invoice_paid_via_http(client, app, active_tenant, monkeypatch):
+    """Full payment pipeline: a correctly-signed PayStack charge.success marks
+    the invoice paid, signed with the dashboard webhook signing secret
+    (whsec_...). A tampered body is rejected."""
+    from tracewarden_api.commercial.payments import PaystackProvider
+    import hashlib
+    import hmac as hmac_mod
+    import json as json_mod
+
+    tenant = active_tenant
+    factory = app.state.session_factory
+    with factory() as session:
+        subscription = session.scalar(
+            select(Subscription).where(Subscription.tenant_id == tenant.org.id)
+        )
+        assert subscription is not None
+        subscription.current_period_start = NOW - timedelta(days=30)
+        subscription.current_period_end = NOW
+        session.commit()
+        invoice = billing.issue_invoice(session, subscription=subscription, now=NOW)
+        invoice_id = invoice.id
+        session.commit()
+
+    # The webhook carries the invoice/tenant in data.metadata, the way
+    # PayStack checkout metadata round-trips them.
+    reference = f"tw_test_{invoice_id[:8]}"
+    payload = json_mod.dumps(
+        {
+            "event": "charge.success",
+            "data": {
+                "reference": reference,
+                "amount": 4900,
+                "status": "success",
+                "metadata": {"tenant_id": tenant.org.id, "invoice_id": invoice_id},
+            },
+        }
+    ).encode()
+    secret = "whsec_test_webhook_signing_secret"
+    signature = hmac_mod.new(secret.encode(), payload, hashlib.sha512).hexdigest()
+
+    # Provider with only the secret key set must still verify a webhook-secret
+    # signature; the router builds it from settings, which read the env.
+    monkeypatch.setenv("PAYSTACK_WEBHOOK_SECRET", secret)
+    resp = client.post(
+        "/api/v1/billing/provider-webhooks/paystack",
+        content=payload,
+        headers={"x-paystack-signature": signature, "Content-Type": "application/json"},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["handled"] is True, body
+    assert body["detail"] in ("invoice paid", "already paid"), body
+
+    with factory() as session:
+        assert session.get(Invoice, invoice_id).status == "paid"
+
+    # Tampered body is rejected outright.
+    bad_payload = payload.replace(b"4900", b"1")
+    bad_resp = client.post(
+        "/api/v1/billing/provider-webhooks/paystack",
+        content=bad_payload,
+        headers={"x-paystack-signature": signature, "Content-Type": "application/json"},
+    )
+    assert bad_resp.status_code == 400
+    with factory() as session:
+        assert session.get(Invoice, invoice_id).status == "paid"  # unchanged

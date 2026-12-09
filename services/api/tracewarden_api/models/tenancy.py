@@ -9,6 +9,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -129,3 +130,28 @@ class SubscriptionEntitlement(IdMixin, TimestampMixin, TenantScopedMixin, Base):
     used_value: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AccessRequest(IdMixin, TimestampMixin, Base):
+    """A self-serve workspace access request from the public site.
+
+    Not tenant-scoped: a request exists before any workspace does. The
+    platform owner reviews it and provisions via the token-guarded endpoint.
+    """
+
+    __tablename__ = "access_requests"
+    __table_args__ = (
+        Index("ix_access_requests_status", "status"),
+        Index("ix_access_requests_email", "contact_email"),
+    )
+
+    organization_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    contact_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    intended_use: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    # Set when approved; links the request to the workspace it created.
+    provisioned_tenant_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True
+    )
+    decision_note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

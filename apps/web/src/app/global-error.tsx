@@ -37,7 +37,7 @@ export default function GlobalError({
             onClick={reset}
             className="h-10 rounded-md bg-[#37D9D0] px-5 text-[13px] font-medium text-[#080B12] transition-colors hover:bg-[#37D9D0]/90"
           >
-            Restart SAMURAI
+            Restart TRACEWARDEN
           </button>
         </div>
       </body>

@@ -40,6 +40,7 @@ from tracewarden_api.models.subnet import (
     ValidatorIdentity,
 )
 from tracewarden_api.models.tenancy import (
+    AccessRequest,
     ApiCredential,
     Environment,
     Membership,

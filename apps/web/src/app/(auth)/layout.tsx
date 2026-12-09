@@ -14,7 +14,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         aria-label="Brand"
         className="relative hidden flex-col justify-between overflow-hidden border-r border-hairline bg-obsidian-900/40 p-10 lg:flex"
       >
-        <Link href="/" className="relative z-10 w-fit" aria-label="SAMURAI home">
+        <Link href="/" className="relative z-10 w-fit" aria-label="TRACEWARDEN home">
           <SamuraiLockup size={22} />
         </Link>
         <div className="pointer-events-none absolute inset-0 opacity-80">
@@ -32,7 +32,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </aside>
       <main className="flex flex-col items-center justify-center px-6 py-14">
         {/* Mobile: the brand panel is hidden below lg, so keep a way home. */}
-        <Link href="/" className="mb-8 lg:hidden" aria-label="SAMURAI home">
+        <Link href="/" className="mb-8 lg:hidden" aria-label="TRACEWARDEN home">
           <SamuraiLockup size={18} />
         </Link>
         <div className="w-full max-w-md">{children}</div>

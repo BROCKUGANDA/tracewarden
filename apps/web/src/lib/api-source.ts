@@ -2,10 +2,11 @@
  * Runtime data source: the FastAPI service when it is reachable, otherwise
  * the clearly-labeled in-process demo data.
  *
- * The API needs an API key for every tenant-scoped route, so it is only
- * considered "live" when `NEXT_PUBLIC_TRACEWARDEN_API_KEY` is configured and
- * `/healthz` answers. When it is not, `source()` returns the MOCK_API adapter
- * and every page labels its numbers as simulated.
+ * The API needs an API key for every tenant-scoped route. The credential used
+ * is, in order: the signed-in session's verified credential (from /login), or
+ * `NEXT_PUBLIC_TRACEWARDEN_API_KEY` as the shared fallback. When neither
+ * works, `source()` returns the MOCK_API adapter and every page labels its
+ * numbers as simulated.
  */
 import {
   MOCK_API,
@@ -15,8 +16,14 @@ import {
   type MetricSource,
   type TracewardenApi,
 } from "./api";
+import { readSessionApiKey } from "@/stores/session";
 
 export type ApiSource = "live" | "denied" | "mock" | "checking" | "error";
+
+/** The active credential: the signed-in session's key, else the shared key. */
+function activeApiKey(): string {
+  return readSessionApiKey() ?? API_KEY;
+}
 
 /** What /api/v1/me reports about the configured key. */
 export interface ApiIdentity {
@@ -41,7 +48,8 @@ export const API_KEY = process.env.NEXT_PUBLIC_TRACEWARDEN_API_KEY ?? "";
 
 /** The HTTP adapter when a key is configured, else the mock adapter. */
 export function configuredApi(): TracewardenApi {
-  return API_KEY ? createHttpApi(API_BASE_URL, API_KEY) : MOCK_API;
+  const key = activeApiKey();
+  return key ? createHttpApi(API_BASE_URL, key) : MOCK_API;
 }
 
 /**
@@ -51,7 +59,7 @@ export function configuredApi(): TracewardenApi {
 export async function probeApi(
   fetchImpl: typeof fetch = fetch,
   baseUrl = API_BASE_URL,
-  key = API_KEY,
+  key = activeApiKey(),
 ): Promise<ApiStatus> {
   const checkedAt = new Date().toISOString();
   if (!key) {
@@ -59,7 +67,7 @@ export async function probeApi(
       source: "mock",
       mode: "simulated",
       baseUrl,
-      detail: `No API key configured (NEXT_PUBLIC_TRACEWARDEN_API_KEY); showing clearly-labeled demo data. The API at ${baseUrl} requires authentication.`,
+      detail: `No credential signed in (and NEXT_PUBLIC_TRACEWARDEN_API_KEY unset); showing clearly-labeled demo data. The API at ${baseUrl} requires authentication.`,
       checkedAt,
     };
   }
@@ -105,7 +113,7 @@ export async function probeApi(
 
 /** Adapter for a status: live only when the probe succeeded. */
 export function sourceFor(status: ApiStatus | undefined): TracewardenApi {
-  if (status?.source === "live") return createHttpApi(status.baseUrl, API_KEY);
+  if (status?.source === "live") return createHttpApi(status.baseUrl, activeApiKey());
   return MOCK_API;
 }
 

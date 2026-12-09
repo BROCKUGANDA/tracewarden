@@ -572,14 +572,273 @@ def payment_provider_from_settings(settings: Any, session: Session) -> PaymentPr
     """Build the configured payment provider (``TRACEWARDEN_PAYMENT_PROVIDER``).
 
     ``local`` (default) is deterministic and needs no credentials; ``dodo``
-    calls the real Dodo Payments REST API and refuses to run without a key.
+    calls the real Dodo Payments REST API; ``paystack`` calls the real
+    PayStack REST API. Each refuses to run without its credentials.
     """
     name = getattr(settings, "payment_provider", "local")
     if name == "dodo":
         return DodoPaymentsProvider(session=session)
+    if name == "paystack":
+        return PaystackProvider(
+            session=session,
+            webhook_secret=getattr(settings, "paystack_webhook_secret", None),
+        )
     if name == "local":
         return LocalPaymentProvider(session, settings.webhook_signing_secret or "local-dev")
     raise ValueError(f"unknown payment provider: {name}")
+
+
+class PaystackProvider:
+    """PayStack over its REST API (``https://api.paystack.co``).
+
+    Enabled when ``PAYSTACK_SECRET_KEY`` is set (``sk_test_...``/``sk_live_...``;
+    the key's mode selects the PayStack environment implicitly). Without
+    credentials every REST method raises ``ProviderUnavailable`` — nothing is
+    faked. Webhook verification needs only the secret key and works fully
+    offline: PayStack signs webhooks with ``x-paystack-signature``, an
+    HMAC-SHA512 hex digest of the raw body keyed with the secret key.
+
+    REST mapping:
+
+    * ``create_checkout``  -> ``POST /transaction/initialize`` with the
+      amount in the currency's subunits (kobo for NGN, cents for USD),
+      a unique ``reference`` (idempotency), ``callback_url`` and metadata.
+    * ``verify_webhook``   -> ``x-paystack-signature`` header (see above).
+      Only ``charge.success`` maps to a billing event; everything else is
+      returned with its PayStack event name and ignored by the handler.
+    * ``get_invoice``      -> ``GET /transaction/verify/{reference}``.
+    * ``charge``           -> unsupported by design: PayStack is
+      checkout-first. Confirmation arrives via the ``charge.success``
+      webhook; call :meth:`verify_webhook` and apply the event. This raises
+      :class:`PaymentProcessorError` rather than pretending to charge.
+    * ``refund``           -> ``POST /refund`` with the transaction reference.
+
+    API errors raise :class:`PaymentProcessorError`; network failures raise
+    :class:`ProviderUnavailable`.
+    """
+
+    name = "paystack"
+
+    BASE_URL = "https://api.paystack.co"
+    TIMEOUT_SECONDS = 30.0
+
+    def __init__(
+        self,
+        secret_key: str | None = None,
+        public_key: str | None = None,
+        session: Session | None = None,
+        webhook_secret: str | None = None,
+    ) -> None:
+        import os
+
+        self._secret_key = secret_key or os.environ.get("PAYSTACK_SECRET_KEY")
+        self._public_key = public_key or os.environ.get("PAYSTACK_PUBLIC_KEY")
+        # PayStack dashboard "webhook signing secret" (``whsec_...``). When
+        # set, webhooks are verified against it in addition to the secret key.
+        self._webhook_secret = webhook_secret or os.environ.get("PAYSTACK_WEBHOOK_SECRET")
+        self._session = session
+
+    # -- configuration -----------------------------------------------------
+
+    def _unavailable(self, operation: str) -> ProviderUnavailable:
+        return ProviderUnavailable(
+            "PayStack is not configured in this environment (no credentials). "
+            f"'{operation}' requires PAYSTACK_SECRET_KEY; see PaystackProvider.__doc__."
+        )
+
+    # -- REST plumbing -----------------------------------------------------
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        json_body: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if not self._secret_key:
+            raise self._unavailable(method.lower() + "_" + path.strip("/").split("/")[0])
+        import httpx
+
+        headers = {"Authorization": f"Bearer {self._secret_key}"}
+        try:
+            response = httpx.request(
+                method,
+                self.BASE_URL + path,
+                json=json_body,
+                headers=headers,
+                timeout=self.TIMEOUT_SECONDS,
+            )
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailable(f"PayStack API unreachable: {exc}") from exc
+        try:
+            body = response.json() if response.content else {}
+        except ValueError:
+            body = {"raw": response.text[:300]}
+        if response.status_code >= 400:
+            raise PaymentProcessorError(
+                f"PayStack rejected '{path}' with {response.status_code}: {str(body)[:300]}"
+            )
+        return body
+
+    # -- webhook verification (offline-capable) ----------------------------
+
+    def sign_webhook(self, payload: bytes) -> str:
+        """Produce an ``x-paystack-signature`` value (tests and local flows).
+
+        Signs with the dedicated webhook signing secret when one is
+        configured, falling back to the secret key (PayStack's default).
+        """
+        import hashlib
+        import hmac
+
+        key = self._webhook_secret or self._secret_key
+        if not key:
+            raise self._unavailable("sign_webhook")
+        return hmac.new(key.encode(), payload, hashlib.sha512).hexdigest()
+
+    def verify_webhook(
+        self,
+        payload: bytes,
+        signature: str,
+        timestamp: str | None = None,
+        *,
+        tolerance_seconds: int = DEFAULT_TOLERANCE_SECONDS,
+        now: datetime | None = None,
+    ) -> WebhookVerification:
+        """Verify a PayStack webhook.
+
+        ``signature`` is the ``x-paystack-signature`` header. PayStack does
+        not timestamp its webhooks, so replay protection relies on the
+        billing layer's event-id idempotency rather than a tolerance window.
+        """
+        import hashlib
+        import hmac
+
+        if not self._secret_key and not self._webhook_secret:
+            raise self._unavailable("verify_webhook")
+        if not signature:
+            raise WebhookVerificationError("missing signature")
+        # Accept a signature keyed with the dedicated webhook signing secret
+        # and/or the secret key, so either PayStack signing mode verifies.
+        expected: list[str] = []
+        if self._webhook_secret:
+            expected.append(
+                hmac.new(self._webhook_secret.encode(), payload, hashlib.sha512).hexdigest()
+            )
+        if self._secret_key:
+            expected.append(
+                hmac.new(self._secret_key.encode(), payload, hashlib.sha512).hexdigest()
+            )
+        candidate = signature.strip().lower()
+        if not any(hmac.compare_digest(exp, candidate) for exp in expected):
+            raise WebhookVerificationError("signature mismatch")
+        try:
+            event = json.loads(payload)
+        except json.JSONDecodeError as exc:
+            raise WebhookVerificationError("invalid webhook payload") from exc
+        return WebhookVerification(
+            event_id=str((event.get("data") or {}).get("reference") or event.get("id", "")),
+            event_type=str(event.get("event", "")),
+            payload=event,
+        )
+
+    # -- PaymentProvider ---------------------------------------------------
+
+    def create_checkout(
+        self,
+        *,
+        tenant_id: str,
+        plan_slug: str,
+        billing_interval: str,
+        amount: int,
+        currency: str,
+        success_url: str,
+        cancel_url: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> CheckoutSession:
+        merged = {"tenant_id": tenant_id, "plan_slug": plan_slug, **(metadata or {})}
+        # PayStack requires an email; without a customer email on file we use
+        # a deterministic per-tenant billing address the dashboard shows.
+        email = str(merged.get("email") or f"{tenant_id}@billing.tracewarden.local")
+        reference = f"tw_{tenant_id[:8]}_{plan_slug}_{billing_interval}_{secrets.token_hex(6)}"
+        body = self._request(
+            "POST",
+            "/transaction/initialize",
+            {
+                "email": email,
+                "amount": int(amount),
+                "currency": str(currency or "USD").upper(),
+                "reference": reference,
+                "callback_url": success_url,
+                "metadata": {**merged, "cancel_url": cancel_url},
+            },
+        )
+        data = body.get("data") or {}
+        return CheckoutSession(
+            id=str(data.get("reference", reference)),
+            url=str(data.get("authorization_url", "")),
+            amount=amount,
+            currency=currency,
+            plan_slug=plan_slug,
+            billing_interval=billing_interval,
+            expires_at=datetime.now(UTC),
+            metadata=merged,
+        )
+
+    def get_invoice(self, provider_invoice_id: str) -> ProviderInvoice:
+        body = self._request("GET", f"/transaction/verify/{provider_invoice_id}")
+        data = body.get("data") or {}
+        metadata = data.get("metadata") or {}
+        paid_at = data.get("paid_at") or data.get("created_at") or ""
+        try:
+            moment = datetime.fromisoformat(str(paid_at).replace("Z", "+00:00"))
+        except ValueError:
+            moment = datetime.now(UTC)
+        status = str(data.get("status", ""))
+        return ProviderInvoice(
+            id=str(data.get("reference", provider_invoice_id)),
+            tenant_id=str(metadata.get("tenant_id", "")),
+            amount_due=int(data.get("amount", 0)),
+            amount_paid=int(data.get("amount", 0)) if status == "success" else 0,
+            currency=str(data.get("currency", "")).lower(),
+            status="succeeded" if status == "success" else status,
+            period_start=moment,
+            period_end=moment,
+            lines=[],
+        )
+
+    def charge(self, *, invoice: Invoice, idempotency_key: str) -> PaymentTransaction:
+        raise PaymentProcessorError(
+            "PayStack is checkout-first: confirmations arrive via the "
+            "charge.success webhook, not a direct charge API. Configure the "
+            "webhook endpoint (POST /api/v1/billing/provider-webhooks/paystack) "
+            "and let it apply the payment."
+        )
+
+    def refund(self, *, transaction: PaymentTransaction, amount: int | None = None) -> PaymentTransaction:
+        body = self._request(
+            "POST",
+            "/refund",
+            {
+                "transaction": transaction.provider_ref,
+                **({"amount": amount} if amount is not None else {}),
+                **({"currency": transaction.currency.upper()} if transaction.currency else {}),
+            },
+        )
+        refund = PaymentTransaction(
+            tenant_id=transaction.tenant_id,
+            invoice_id=transaction.invoice_id,
+            provider=self.name,
+            provider_ref=f"refund:{transaction.provider_ref}",
+            kind="refund",
+            status="succeeded" if body.get("status") else "failed",
+            amount=int(amount if amount is not None else transaction.amount),
+            currency=transaction.currency,
+            detail={"paystack_refund": str((body.get("data") or {}).get("transaction_reference", ""))},
+        )
+        if self._session is not None:
+            self._session.add(refund)
+            self._session.flush()
+        return refund
 
 
 __all__ = [
@@ -589,6 +848,7 @@ __all__ = [
     "LocalPaymentProvider",
     "PaymentProcessorError",
     "PaymentProvider",
+    "PaystackProvider",
     "ProviderInvoice",
     "ProviderUnavailable",
     "WebhookVerification",
