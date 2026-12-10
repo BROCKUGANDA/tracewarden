@@ -482,3 +482,12 @@ because code was merged.
   The legacy `NEXT_PUBLIC_TRACEWARDEN_API_URL` / `NEXT_PUBLIC_TRACEWARDEN_API_KEY`
   entries are obsolete under the web credential boundary and are left in
   place (unused) rather than rewritten blindly.
+- **Promotion executed (v0.3.0)**: committed as `2d26ec4`, tagged `v0.3.0`,
+  pushed to GitHub. Because Actions cannot run (above), promoted manually:
+  `git archive v0.3.0` synced to the host with a clean extract (an overlay
+  sync first failed the web build on stale deleted files from the 0.2.4-era
+  tree - promotion syncs must delete removed files), host `.env` preserved
+  and merged, `docker compose up -d --build`. Verified on-host and from
+  outside: `/healthz` reports `0.3.0`, `/readyz` ok (database + Redis rate
+  limiter), Alembic at `b65a0e3c9f21`, webhook worker running, web 200,
+  unauthenticated `/api/v1/traces` correctly returns 401 problem+json.
