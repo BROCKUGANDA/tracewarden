@@ -55,7 +55,7 @@ def _miners_file(tmp_path, hotkeys=((HONEST, SECRET),)):
 
 
 def _fleet(monkeypatch) -> FakeFleet:
-    fleet = FakeFleet({HONEST: SECRET})
+    fleet = FakeFleet({HONEST: SECRET}, routes={"honest.local": HONEST})
     fleet.set(HONEST, honest_miner(("privilege_boundary_violation",)))
     monkeypatch.setattr(
         "tracewarden_validator.dispatch.ChallengeDispatcher._client",
@@ -74,6 +74,7 @@ def _fake_chain(monkeypatch, miners) -> BittensorChainClient:
         validator_hotkeys=("validator-a",),
     )
     monkeypatch.setattr(chain, "metagraph", lambda netuid: snapshot)
+    monkeypatch.setattr(chain, "own_hotkey_ss58", lambda: "validator-local")
     monkeypatch.setattr(chain, "challenge_rotation", LocalChainClient().challenge_rotation)
     monkeypatch.setattr(chain, "last_weight_submission", lambda netuid: None)
     submitted: dict[str, dict[str, int]] = {}

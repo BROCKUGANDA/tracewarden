@@ -177,7 +177,10 @@ def _devnet_wallet():
     wallet_dir = Path.home() / ".bittensor" / "wallets" / "tracewarden" / "hotkeys"
     if not wallet_dir.exists():
         pytest.skip(f"no tracewarden wallet at {wallet_dir}")
-    hotkey_name = next((p.name for p in wallet_dir.iterdir() if p.is_file()), None)
+    # Prefer the devnet-funded "default" hotkey: iterdir order is arbitrary and
+    # other hotkeys in the wallet (e.g. a testnet miner) are not on devnet.
+    names = {p.name for p in wallet_dir.iterdir() if p.is_file()}
+    hotkey_name = "default" if "default" in names else next(iter(names), None)
     if hotkey_name is None:
         pytest.skip(f"no hotkey file in {wallet_dir}")
     return BittensorChainClient(

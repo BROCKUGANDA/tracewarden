@@ -49,7 +49,7 @@ def test_auth_headers_signature_matches_miner_contract():
 
 
 def test_dispatch_success_and_ordering(secrets):
-    fleet = FakeFleet(secrets)
+    fleet = FakeFleet(secrets, routes={"a": "miner-honest", "b": "miner-noisy"})
     fleet.set("miner-honest", lambda ch, hk: httpx.Response(200, json={"miner_hotkey": hk}))
     fleet.set("miner-noisy", lambda ch, hk: httpx.Response(200, json={"miner_hotkey": hk}))
     targets = [
@@ -63,7 +63,7 @@ def test_dispatch_success_and_ordering(secrets):
 
 
 def test_dispatch_bad_signature_rejected_by_fleet(secrets):
-    fleet = FakeFleet(secrets)
+    fleet = FakeFleet(secrets, routes={"a": "miner-honest", "b": "miner-noisy"})
     fleet.set("miner-honest", lambda ch, hk: httpx.Response(200, json={}))
     target = DispatchTarget("miner-honest", "http://a", b"wrong-secret-wrong-secret-wrong!")
     dispatcher = ChallengeDispatcher(timeout_s=5, transport=fleet.transport())
@@ -72,7 +72,7 @@ def test_dispatch_bad_signature_rejected_by_fleet(secrets):
 
 
 def test_dispatch_timeout(secrets):
-    fleet = FakeFleet(secrets)
+    fleet = FakeFleet(secrets, routes={"a": "miner-slow"})
 
     def slow(ch, hk):
         raise httpx.ReadTimeout("slow")
@@ -85,7 +85,7 @@ def test_dispatch_timeout(secrets):
 
 
 def test_oversized_response_rejected(secrets):
-    fleet = FakeFleet(secrets)
+    fleet = FakeFleet(secrets, routes={"a": "miner-honest", "b": "miner-noisy"})
     fleet.set("miner-honest", lambda ch, hk: httpx.Response(200, content=b"x" * 2000))
     target = DispatchTarget("miner-honest", "http://a", secrets["miner-honest"])
     dispatcher = ChallengeDispatcher(timeout_s=5, transport=fleet.transport())
@@ -96,7 +96,7 @@ def test_oversized_response_rejected(secrets):
 
 
 def test_max_concurrency_limits_connections(secrets):
-    fleet = FakeFleet(secrets)
+    fleet = FakeFleet(secrets, routes={"a": "miner-honest", "b": "miner-noisy"})
     active = {"now": 0, "peak": 0}
 
     def tracking(ch, hk):

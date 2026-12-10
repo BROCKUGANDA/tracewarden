@@ -122,8 +122,10 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
     print(f"chain={args.network} netuid={args.netuid}")
+    own_hotkey = getattr(chain, "own_hotkey_ss58", None)
+    validator_identity = own_hotkey() if callable(own_hotkey) else "validator-local"
     runtime = ValidatorRuntime(
-        config=ValidatorConfig(netuid=args.netuid),
+        config=ValidatorConfig(netuid=args.netuid, validator_hotkey=validator_identity),
         chain=chain,
         dispatcher=ChallengeDispatcher(max_concurrency=8),
         secrets=secrets,

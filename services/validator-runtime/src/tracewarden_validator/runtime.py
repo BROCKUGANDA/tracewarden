@@ -52,6 +52,12 @@ class ValidatorRuntime:
     store: RecordStore | None = None
     seen: SeenResponses = field(default_factory=SeenResponses)
 
+    def __post_init__(self) -> None:
+        # Sign dispatches as this validator, not as the target miner: miners
+        # key their secret registry by validator hotkey.
+        if not self.dispatcher.signer_hotkey:
+            self.dispatcher.signer_hotkey = self.config.validator_hotkey
+
     async def run_round(self, case: BenchmarkCase) -> RoundResult:
         snapshot = self.chain.metagraph(self.config.netuid)
         rotation = self.chain.challenge_rotation(self.config.netuid)

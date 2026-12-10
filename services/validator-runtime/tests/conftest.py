@@ -166,8 +166,17 @@ class FakeFleet:
     so a signing bug fails the fleet rather than passing silently.
     """
 
-    def __init__(self, secrets: dict[str, bytes]) -> None:
+    def __init__(
+        self,
+        secrets: dict[str, bytes],
+        *,
+        signer_hotkey: str = "validator-local",
+        routes: dict[str, str] | None = None,
+    ) -> None:
         self.secrets = secrets
+        self.signer_hotkey = signer_hotkey
+        # URL host -> miner hotkey, mirroring metagraph axon routing.
+        self.routes: dict[str, str] = dict(routes or {})
         self.behaviors: dict[str, MinerBehavior] = {}
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
@@ -177,9 +186,15 @@ class FakeFleet:
 
     def transport(self) -> httpx.MockTransport:
         async def handler(request: httpx.Request) -> httpx.Response:
-            hotkey = request.headers["x-tracewarden-hotkey"]
+            # Wire identity is the validator (signer); routing is by URL host
+            # (http://{miner}.local), mirroring a real miner behind its axon URL.
+            signer = request.headers["x-tracewarden-hotkey"]
+            host = request.url.host
+            hotkey = self.routes.get(host) or host.removesuffix(".local")
             secret = self.secrets.get(hotkey)
-            if secret is None:
+            # Accept the validator identity (current wire contract) or the
+            # legacy fallback where a bare dispatcher signs as the target.
+            if secret is None or signer not in (self.signer_hotkey, hotkey):
                 return httpx.Response(401, json={"error": "unknown hotkey"})
             expected = hmac.new(
                 secret,

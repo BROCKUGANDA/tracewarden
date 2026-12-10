@@ -95,6 +95,7 @@ def test_dispatches_only_to_registered_miners(malicious_case, fleet, secrets):
     fleet.set("miner-honest", honest_miner(("privilege_boundary_violation",)))
     chain = LocalChainClient()
     chain.register("miner-honest", 1, "http://a")
+    fleet.routes["a"] = "miner-honest"
     # miner-noisy is in secrets but NOT registered on chain
     runtime = ValidatorRuntime(
         config=ValidatorConfig(netuid=1),

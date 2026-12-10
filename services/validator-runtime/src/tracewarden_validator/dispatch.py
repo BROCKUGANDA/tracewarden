@@ -65,6 +65,10 @@ class ChallengeDispatcher:
     timeout_s: float = 10.0
     max_concurrency: int = 8
     transport: httpx.AsyncBaseTransport | None = field(default=None)
+    #: Identity presented in X-Tracewarden-Hotkey. The wire contract is the
+    #: *validator's* hotkey (the miner keys its secret registry by it); empty
+    #: falls back to the target hotkey for legacy local/test wiring.
+    signer_hotkey: str = ""
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
@@ -77,7 +81,7 @@ class ChallengeDispatcher:
         self, client: httpx.AsyncClient, target: DispatchTarget, payload: dict[str, object], nonce: str
     ) -> DispatchOutcome:
         body = json.dumps(payload, separators=(",", ":")).encode()
-        headers = auth_headers(target.secret, target.hotkey, nonce, body)
+        headers = auth_headers(target.secret, self.signer_hotkey or target.hotkey, nonce, body)
         started = time.monotonic()
         try:
             response = await client.post(

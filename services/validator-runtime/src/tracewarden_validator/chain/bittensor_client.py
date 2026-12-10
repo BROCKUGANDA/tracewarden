@@ -129,6 +129,10 @@ class BittensorChainClient:
         policy = bittensor.Policy(max_spend_tao=self.max_spend_tao, allow_raw_calls=False)
         return bittensor.Subtensor(network=self.chain_url, policy=policy)
 
+    def own_hotkey_ss58(self) -> str:
+        """This validator's own hotkey address (auth identity for dispatch)."""
+        return str(self._wallet().hotkey.ss58_address)
+
     def _wallet(self):
         hotkey_file = (
             Path.home() / ".bittensor" / "wallets" / self.wallet_name / "hotkeys" / self.wallet_hotkey
@@ -348,12 +352,14 @@ class BittensorChainClient:
         )
 
     def challenge_rotation(self, netuid: int) -> ChallengeRotation:
-        raise BittensorChainError(
-            "challenge rotations live in TRACEWARDEN's own subnet storage, which "
-            f"does not exist on {self.chain_url} until the subnet is registered; "
-            "configure rotations with the benchmark foundry and LocalChainClient "
-            "for local evaluation rounds"
-        )
+        # Vanilla Bittensor subnets have no TRACEWARDEN storage pallet to hold
+        # an operator-managed rotation id, so derive it from chain height:
+        # each round issued at a new block is a fresh rotation, preserving
+        # the anti-duplication property (a miner cannot have analyzed a
+        # challenge from a rotation it never received). Deploying the
+        # TRACEWARDEN pallet would let the benchmark foundry pin rotations
+        # explicitly instead.
+        return ChallengeRotation(rotation_id=f"block-{self._current_block()}")
 
 
 def register_wallet(register_fn, wallet):

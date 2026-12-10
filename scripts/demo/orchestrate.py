@@ -141,7 +141,7 @@ class MinerFleet:
         service = MinerService(hotkey, analyzer)
         app = create_miner_app(
             service,
-            RequestAuthenticator({hotkey: VALIDATOR_SECRET}),
+            RequestAuthenticator({VALIDATOR_HOTKEY: VALIDATOR_SECRET}),
         )
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.bind(("127.0.0.1", 0))
