@@ -517,6 +517,13 @@ because code was merged.
 - Verification: API 173 passed (incl. 7 new feature tests); web 61 passed,
   typecheck clean, production build green; OpenAPI regenerated (55 paths,
   deterministic).
+- **Promotion executed (v0.4.0)**: committed `dfa4b67`, tagged and pushed;
+  promoted manually (Actions still account-blocked) via clean-extract sync.
+  Host `.env` cleanup done at promotion: obsolete `NEXT_PUBLIC_*` entries
+  removed (pre-change backup at `/tmp/tw-host.env.bak-0.4.0-pre` on the
+  host). Verified: `/healthz` reports `0.4.0`, `/readyz` ok, web 200,
+  `/api/v1/agents` correctly 401 unauthenticated, OIDC `/configured`
+  reports `false` (seam unconfigured, as designed).
 
 ## 2026-12 pass: agent registry, reports, analytics, OIDC SSO
 
