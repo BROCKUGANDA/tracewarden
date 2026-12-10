@@ -64,12 +64,12 @@ the metering layer for analysis. Customers hold gamma in per-hotkey deposits
 and spend it at services published on the subnet via the GammaPrecompile
 (`0x…0814`); card billing (PayStack, live) covers fiat onboarding until gamma
 is enabled network-wide and on the subnet (currently `GammaDisabled` on
-testnet netuid 311 — root + subnet-owner toggle).
+testnet netuid 693 — root + subnet-owner toggle).
 
 ## Status and next steps
 
 - Track 1 (Bittensor subnet) submission; live at the domain above.
-- Testnet: SAMURAI registered on netuid 311, UID 20 (extrinsic 8615438-0007);
+- Testnet: SAMURAI registered on netuid 693, UID 0 (block 8615555);
   SAMU ERC-20 on the Subtensor EVM (chain 945) at
   `0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7` (tx 0xb019e35b…fdd71).
 - Next: public GitHub repo, demo video, live adversarial miners on testnet,

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     "TAO staking",
     "agent trace analysis",
     "prompt injection detection",
-    "SAMURAI netuid 311",
+    "SAMURAI netuid 693",
   ],
   alternates: { canonical: "/" },
   openGraph: {

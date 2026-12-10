@@ -40,7 +40,7 @@ export default function TermsPage() {
       <Section title="2. No financial advice; testnet tokens">
         <p>
           Nothing in the Service is financial, investment or legal advice. The SAMURAI subnet currently
-          operates on the Bittensor <span className="text-[color:var(--wc-text-primary)]">test network</span> (netuid 311);
+          operates on the Bittensor <span className="text-[color:var(--wc-text-primary)]">test network</span> (netuid 693);
           testnet TAO and testnet alpha are faucet tokens with no monetary value. Any decision to stake,
           run miners or validators, or deploy capital in connection with Bittensor is solely your own, at
           your own risk.

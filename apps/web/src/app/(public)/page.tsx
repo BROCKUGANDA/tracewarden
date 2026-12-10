@@ -62,7 +62,7 @@ export default function LandingPage() {
           <div>
             <p className="mb-4 inline-flex items-center gap-2 rounded-sm border border-hairline bg-obsidian-900/70 px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-secondary">
               <Radar className="h-3.5 w-3.5 text-signal" aria-hidden />
-              Bittensor testnet · netuid 311 · agent security intelligence
+              Bittensor testnet · netuid 693 · agent security intelligence
             </p>
             <h1 className="max-w-xl font-display text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl">
               Independent verification for{" "}

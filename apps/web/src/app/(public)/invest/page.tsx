@@ -6,20 +6,20 @@ import { Button } from "@/components/ui/button";
 export const metadata: Metadata = {
   title: "Stake in SAMURAI",
   description:
-    "How to register as a miner or validator, and how to stake testnet TAO into the SAMURAI subnet (netuid 311) on the Bittensor test network.",
+    "How to register as a miner or validator, and how to stake testnet TAO into the SAMURAI subnet (netuid 693) on the Bittensor test network.",
   alternates: { canonical: "/invest" },
 };
 
 /**
  * Public "invest" page. Honest-mode: the SAMURAI subnet runs on Bittensor
  * **testnet**,
- * netuid 311. Testnet TAO and testnet alpha carry no monetary value; this page
+ * netuid 693. Testnet TAO and testnet alpha carry no monetary value; this page
  * explains the mechanics without presenting them as a financial opportunity.
  *
  * Chain-verified facts (2026, btcli v11 / bittensor SDK 11.3.8, network "test"):
- * - hotkey 5GuRswcC...HHHH is registered on netuid 311 as UID 20
- *   (extrinsic 8615438-0007, NeuronRegistered event)
- * - subnet 311 ("hello-world") is the public testnet sandbox subnet.
+ * - hotkey 5GuRswcC...HHHH owns subnet 693 and is registered on it as UID 0
+ *   (subnet registered at block 8615555 on the test network)
+ * - subnet 693 was created by TRACEWARDEN (owner coldkey = tracewarden wallet).
  */
 
 const STEPS = [
@@ -34,26 +34,26 @@ btcli wallet balance --wallet samurai -n test`,
   {
     step: "02",
     title: "Inspect the SAMURAI subnet",
-    body: "SAMURAI's validator/miner neuron is live on netuid 311, UID 20. Check subnet state before committing stake.",
-    code: `btcli subnets show 311 -n test
-btcli subnets burn-cost 311 -n test`,
+    body: "SAMURAI's validator/miner neuron is live on netuid 693, UID 0. Check subnet state before committing stake.",
+    code: `btcli subnets show 693 -n test
+btcli subnets burn-cost 693 -n test`,
   },
   {
     step: "03",
     title: "Stake TAO into the subnet",
-    body: "Staking swaps your TAO into subnet 311's alpha token at the pool price (fees and slippage apply). Quoting first shows what you get before you commit.",
+    body: "Staking swaps your TAO into subnet 693's alpha token at the pool price (fees and slippage apply). Quoting first shows what you get before you commit.",
     code: `# Preview the swap (recommended):
-btcli stake quote-add --netuid 311 --amount-tao 0.1 --wallet samurai -n test
+btcli stake quote-add --netuid 693 --amount-tao 0.1 --wallet tracewarden -n test
 
 # Commit:
-btcli stake add --netuid 311 --amount-tao 0.1 --wallet samurai -n test --yes`,
+btcli stake add --netuid 693 --amount-tao 0.1 --wallet tracewarden -n test --yes`,
   },
   {
     step: "04",
     title: "Track your position",
     body: "Your alpha earns a share of subnet emissions distributed by the SAMURAI incentive mechanism. Unstaking swaps alpha back to TAO through the same pool.",
-    code: `btcli wallet overview --wallet samurai -n test --netuid 311
-btcli stake remove --netuid 311 --amount-alpha 0.05 --wallet samurai -n test --yes`,
+    code: `btcli wallet overview --wallet tracewarden -n test --netuid 693
+btcli stake remove --netuid 693 --amount-alpha 0.05 --wallet tracewarden -n test --yes`,
   },
 ] as const;
 
@@ -62,15 +62,15 @@ export default function InvestPage() {
     <div className="mx-auto w-full max-w-5xl px-4 py-14 sm:px-6">
       <p className="mb-4 inline-flex items-center gap-2 rounded-sm border border-hairline bg-obsidian-900/70 px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-secondary">
         <Wallet className="h-3.5 w-3.5 text-signal" aria-hidden />
-        Bittensor testnet · netuid 311
+        Bittensor testnet · netuid 693
       </p>
       <h1 className="max-w-2xl font-display text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
         Stake in SAMURAI
       </h1>
       <p className="mt-5 max-w-2xl text-[15px] leading-relaxed text-secondary">
         The SAMURAI subnet is deployed on the Bittensor <span className="text-[color:var(--wc-text-primary)]">test network</span> as
-        subnet <span className="font-mono text-signal">311</span> (&ldquo;hello-world&rdquo;, the public testnet sandbox),
-        where its neuron is registered as <span className="font-mono text-signal">UID 20</span>. Participants stake testnet
+        subnet <span className="font-mono text-signal">693</span> (created and owned by TRACEWARDEN),
+        where its neuron is registered as <span className="font-mono text-signal">UID 0</span>. Participants stake testnet
         TAO into the subnet&rsquo;s alpha pool; emissions are distributed to registered neurons by the SAMURAI incentive
         mechanism - evidence-grounded threat analysis, scored by independent validators.
       </p>
@@ -136,7 +136,7 @@ export default function InvestPage() {
           </div>
           <div>
             <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Netuid</dt>
-            <dd className="mt-1 font-mono text-[13px] text-signal">311</dd>
+            <dd className="mt-1 font-mono text-[13px] text-signal">693</dd>
           </div>
           <div>
             <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">SAMURAI UID</dt>
@@ -163,12 +163,12 @@ export default function InvestPage() {
           <div className="sm:col-span-2">
             <dt className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Registration evidence</dt>
             <dd className="mt-1 font-mono text-[12px] text-[color:var(--wc-text-primary)]">
-              extrinsic 8615438-0007 · NeuronRegistered(311, 20) · ERC-20 deploy tx 0xb019e35b7baa5efeedad51ccd71aeb697901a88094f56628aaf89409a55fdd71
+              subnet registered at block 8615555 · NeuronRegistered(693, 0) · ERC-20 deploy tx 0xb019e35b7baa5efeedad51ccd71aeb697901a88094f56628aaf89409a55fdd71
             </dd>
           </div>
         </dl>
         <p className="mt-3 text-[11.5px] leading-relaxed text-muted">
-          Verify independently: <span className="font-mono">btcli subnets show 311 -n test</span> or query the
+          Verify independently: <span className="font-mono">btcli subnets show 693 -n test</span> or query the
           testnet endpoint directly. Bittensor is a Substrate chain whose subnet identity is the netuid and
           hotkey above; SAMURAI also publishes a standard ERC-20 (SAMU, fixed 1B supply) on the Subtensor
           EVM - testnet chain ID 945, RPC <span className="font-mono">https://test.chain.opentensor.ai</span> -
@@ -184,7 +184,7 @@ export default function InvestPage() {
         <ul className="mt-4 list-disc space-y-2 pl-5 text-[13.5px] leading-relaxed text-secondary">
           <li>
             <span className="text-[color:var(--wc-text-primary)]">Staking is the primary buy engine.</span>{" "}
-            Staking TAO into netuid 311 buys alpha from the subnet pool - that is the mechanism Bittensor
+            Staking TAO into netuid 693 buys alpha from the subnet pool - that is the mechanism Bittensor
             gives every subnet, and the more analysis value the subnet proves, the more stake it attracts.
           </li>
           <li>
@@ -209,7 +209,7 @@ export default function InvestPage() {
           commercial path for SAMURAI analysis: a customer burns subnet alpha to mint dollar-valued gamma
           (1&nbsp;γ per US$1 of burned alpha), holds it in a per-hotkey deposit, and spends it at services
           published on chain. The GammaPrecompile (<span className="font-mono">0x…0814</span>) exposes the full
-          mint/move/spend surface. Current status, verified live on the test chain: minting on netuid 311
+          mint/move/spend surface. Current status, verified live on the test chain: minting on netuid 693
           returns <span className="font-mono text-[color:var(--semantic-warning)]">GammaDisabled</span> - gamma is
           switched off network-wide and per-subnet. It unlocks when root enables gamma network-wide and the
           subnet owner (or root) enables it on the subnet; TRACEWARDEN will enable it on its own mainnet
