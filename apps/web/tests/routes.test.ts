@@ -20,9 +20,9 @@ function pageExists(href: string): boolean {
 }
 
 describe("route coverage", () => {
-  test("the nav tree has 42 unique routes", () => {
+  test("the nav tree has 43 unique routes", () => {
     const hrefs = allNavItems().map((i) => i.href);
-    expect(hrefs.length).toBe(42);
+    expect(hrefs.length).toBe(43);
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 

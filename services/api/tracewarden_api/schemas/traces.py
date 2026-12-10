@@ -20,6 +20,7 @@ class TraceIngestRequest(BaseModel):
     )
     project_id: str | None = None
     environment_id: str | None = None
+    agent_id: str | None = None
 
 
 class AdapterTraceIngestRequest(BaseModel):
@@ -33,6 +34,7 @@ class AdapterTraceIngestRequest(BaseModel):
     data_classification: str | None = Field(default=None, min_length=1, max_length=64)
     project_id: str | None = None
     environment_id: str | None = None
+    agent_id: str | None = None
 
 
 class TraceEventOut(BaseModel):
@@ -54,6 +56,8 @@ class TraceOut(TimestampedModel):
     source_system: str
     project_id: str | None
     environment_id: str | None
+    agent_id: str | None = None
+    agent_id: str | None = None
     submitted_at: datetime
     received_at: datetime
     event_count: int

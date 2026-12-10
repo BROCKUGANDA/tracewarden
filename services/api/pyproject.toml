@@ -17,6 +17,8 @@ dependencies = [
     "tracewarden-core",
     "pyyaml>=6.0,<7",
     "redis>=8.2,<9",
+    "reportlab>=4,<5",
+    "PyJWT[crypto]>=2.8,<3",
 ]
 
 [dependency-groups]

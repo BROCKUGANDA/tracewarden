@@ -86,6 +86,7 @@ export const NAV: NavSection[] = [
     title: "Organization",
     items: [
       { title: "Team", href: "/organization/team", roles: PRIVILEGED },
+      { title: "Agent Registry", href: "/organization/agents" },
       { title: "Projects", href: "/organization/projects" },
       { title: "Environments", href: "/organization/environments" },
       { title: "Roles & Permissions", href: "/organization/roles-permissions", roles: PRIVILEGED },

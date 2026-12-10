@@ -416,6 +416,53 @@ export interface Incident {
   summary: string;
 }
 
+/** Agent registry record (services/api `/api/v1/agents`). Declared fields are
+ * self-asserted; observed/undeclared tools are derived from linked traces. */
+export interface AgentRecord {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  framework: string;
+  modelProvider: string;
+  modelVersion: string;
+  environmentKind: string;
+  status: string;
+  declaredTools: string[];
+  observedTools: string[];
+  undeclaredTools: string[];
+  traceCount: number;
+  registeredAt: string;
+}
+
+export interface AgentCreateInput {
+  name: string;
+  slug: string;
+  framework?: string;
+  model_provider?: string;
+  model_version?: string;
+  declared_tools?: string[];
+}
+
+export const DEMO_AGENTS: AgentRecord[] = [
+  {
+    id: "demo-agent-1",
+    name: "Research Agent (demo)",
+    slug: "research-agent",
+    description: "Demonstration registry entry; live entries come from /api/v1/agents.",
+    framework: "langgraph",
+    modelProvider: "openai-compatible",
+    modelVersion: "2026-01",
+    environmentKind: "production",
+    status: "registered",
+    declaredTools: ["read_file", "web_search"],
+    observedTools: ["read_file", "web_search"],
+    undeclaredTools: [],
+    traceCount: 0,
+    registeredAt: "2026-12-01T00:00:00.000Z",
+  },
+];
+
 export const INCIDENTS: Incident[] = [
   {
     id: "INC-2041",
@@ -1423,6 +1470,8 @@ export interface TracewardenApi {
   getMiners(): Promise<MinerRecord[]>;
   getValidators(): Promise<ValidatorRecord[]>;
   getIncidents(): Promise<Incident[]>;
+  getAgents(): Promise<AgentRecord[]>;
+  createAgent(input: AgentCreateInput): Promise<AgentRecord>;
   getTrace(traceId: string): Promise<Trace>;
   getEvaluations(): Promise<MinerEvaluation[]>;
   getThreatStats(): Promise<ThreatCategoryStat[]>;
@@ -1441,6 +1490,42 @@ export interface Page<T> {
   offset: number;
 }
 
+interface ApiAgentRow {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  framework: string;
+  model_provider: string;
+  model_version: string;
+  environment_kind: string;
+  status: string;
+  declared_tools: string[];
+  observed_tools: string[];
+  undeclared_tools: string[];
+  trace_count: number;
+  registered_at: string;
+}
+
+export function toAgentRecord(row: ApiAgentRow): AgentRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    description: row.description ?? "",
+    framework: row.framework ?? "",
+    modelProvider: row.model_provider ?? "",
+    modelVersion: row.model_version ?? "",
+    environmentKind: row.environment_kind ?? "production",
+    status: row.status ?? "registered",
+    declaredTools: row.declared_tools ?? [],
+    observedTools: row.observed_tools ?? [],
+    undeclaredTools: row.undeclared_tools ?? [],
+    traceCount: row.trace_count ?? 0,
+    registeredAt: row.registered_at,
+  };
+}
+
 /** Deterministic in-process implementation. Default for the web app. */
 export const MOCK_API: TracewardenApi = {
   mode: "simulated",
@@ -1449,6 +1534,23 @@ export const MOCK_API: TracewardenApi = {
   getMiners: async () => MINERS,
   getValidators: async () => VALIDATORS,
   getIncidents: async () => INCIDENTS,
+  getAgents: async () => DEMO_AGENTS,
+  createAgent: async (input) => ({
+    id: `demo-${input.slug}`,
+    name: input.name,
+    slug: input.slug,
+    description: "",
+    framework: input.framework ?? "",
+    modelProvider: input.model_provider ?? "",
+    modelVersion: input.model_version ?? "",
+    environmentKind: "production",
+    status: "registered",
+    declaredTools: input.declared_tools ?? [],
+    observedTools: [],
+    undeclaredTools: [],
+    traceCount: 0,
+    registeredAt: new Date().toISOString(),
+  }),
   getTrace: async (traceId) => {
     if (traceId === demoTrace.trace_id) return demoTrace;
     if (traceId === demoBenignTrace.trace_id) return demoBenignTrace;
@@ -1515,6 +1617,16 @@ export function createHttpApi(baseUrl = "/api/backend"): TracewardenApi {
     getMiners: () => request<MinerRecord[]>("/v1/miners"),
     getValidators: () => request<ValidatorRecord[]>("/v1/validators"),
     getIncidents: () => request<Incident[]>("/v1/incidents"),
+    getAgents: async () =>
+      (await request<Page<ApiAgentRow>>("/v1/agents")).items.map(toAgentRecord),
+    createAgent: async (input) =>
+      toAgentRecord(
+        await request<ApiAgentRow>("/v1/agents", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        }),
+      ),
     getTrace: (traceId) => request<Trace>(`/v1/traces/${encodeURIComponent(traceId)}`),
     getEvaluations: () => request<MinerEvaluation[]>("/v1/evaluations"),
     getThreatStats: () => request<ThreatCategoryStat[]>("/v1/threat-intel/categories"),

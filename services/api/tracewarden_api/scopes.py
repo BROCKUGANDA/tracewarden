@@ -11,6 +11,8 @@ ApiScope = Literal[
     "api:write",
     "traces:read",
     "traces:write",
+    "agents:read",
+    "agents:write",
     "findings:read",
     "findings:write",
     "credentials:read",
@@ -36,6 +38,8 @@ DEFAULT_API_SCOPES: tuple[ApiScope, ...] = ("traces:read", "findings:read")
 
 _SCOPE_RESOURCE_BY_PATH = {
     "traces": "traces",
+    "agents": "agents",
+    "analytics": "usage",
     "findings": "findings",
     "api-credentials": "credentials",
     "organizations": "organizations",

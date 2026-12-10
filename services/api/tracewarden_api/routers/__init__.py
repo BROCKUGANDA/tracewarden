@@ -2,6 +2,8 @@
 
 from tracewarden_api.routers import (
     access_requests,
+    agents,
+    analytics,
     audit,
     billing,
     benchmarks,
@@ -10,8 +12,10 @@ from tracewarden_api.routers import (
     health,
     incidents,
     me,
+    oidc,
     organizations,
     policies,
+    reports,
     traces,
     usage,
     webhooks,
@@ -21,9 +25,13 @@ from tracewarden_api.routers import (
 # it must not be shadowed by any parameterized prefix above it.
 API_ROUTERS = (
     access_requests.router,
+    oidc.router,
     organizations.router,
     me.router,
     credentials.router,
+    agents.router,
+    analytics.router,
+    reports.router,
     traces.router,
     findings.router,
     benchmarks.router,

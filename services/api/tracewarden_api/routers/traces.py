@@ -46,6 +46,8 @@ from tracewarden_api.services.ingestion_gateway import (
     call_internal_ingestion,
     idempotency_locks,
 )
+from tracewarden_api.services.analytics import get_analytics
+from tracewarden_api.services.analytics import get_analytics
 from tracewarden_api.services.metering import record_usage
 from tracewarden_api.services.traces import (
     ingest_trace,
@@ -57,6 +59,19 @@ router = APIRouter(prefix="/traces", tags=["traces"])
 
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
+
+def _record_analytics(settings: Settings, tenant_id: str) -> None:
+    """Best-effort analytics counter.
+
+    The trace is already committed and the authoritative metering record
+    lives in PostgreSQL (``record_usage``); an analytics-store outage must
+    not turn a successful ingestion into a client-facing failure. Volume
+    queries surface store errors as 503 instead of fabricating zeros.
+    """
+    try:
+        get_analytics(settings).record_ingestion(tenant_id)
+    except ProblemError:
+        pass
 
 def _existing_adapter_result(
     session: Session,
@@ -118,6 +133,7 @@ def submit_trace(
         response=response,
         project_id=body.project_id,
         environment_id=body.environment_id,
+        agent_id=body.agent_id,
     )
     record_usage(
         session,
@@ -132,6 +148,7 @@ def submit_trace(
         resource_id=record.id, detail={"event_count": record.event_count},
     )
     session.commit()
+    _record_analytics(settings, principal.tenant_id)
     return TraceOut.model_validate(record)
 
 
@@ -169,8 +186,14 @@ def submit_adapter_trace(
         submission_digest = hashlib.sha256(
             f"{principal.tenant_id}\0{idempotency_key}".encode("utf-8")
         ).hexdigest()[:32]
+        # project/environment/agent linkage is API-side only; the ingestion
+        # service rejects unknown envelope fields, so keep them out.
         envelope = {
-            **request_data,
+            **{
+                k: v
+                for k, v in request_data.items()
+                if k not in {"project_id", "environment_id", "agent_id"}
+            },
             "idempotency_key": idempotency_key,
             "submission_id": f"sub_{submission_digest}",
         }
@@ -184,6 +207,7 @@ def submit_adapter_trace(
                 response=None,
                 project_id=body.project_id,
                 environment_id=body.environment_id,
+                agent_id=body.agent_id,
             )
             idempotency_record = TraceIngestionIdempotency(
                 tenant_id=principal.tenant_id,
@@ -212,6 +236,7 @@ def submit_adapter_trace(
                 detail={"adapter": body.adapter, "event_count": record.event_count},
             )
             session.commit()
+            _record_analytics(settings, principal.tenant_id)
         except IntegrityError as exc:
             session.rollback()
             replay = _existing_adapter_result(

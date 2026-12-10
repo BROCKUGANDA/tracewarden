@@ -35,7 +35,7 @@ test.beforeEach(async ({ page }) => {
 
 test.describe("workspace routes", () => {
   test("nav has the expected route count", () => {
-    expect(routes.length).toBe(42);
+    expect(routes.length).toBe(43);
     expect(new Set(routes).size).toBe(routes.length);
   });
 

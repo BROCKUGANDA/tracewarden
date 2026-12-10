@@ -11,6 +11,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _LOCAL_WEBHOOK_SECRET_KEY = "local-dev-webhook-encryption-key-change-before-deploy"
 
+# Investigation report format version, independent of the release version.
+REPORT_VERSION = "1.0"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -54,6 +57,17 @@ class Settings(BaseSettings):
 
     # API-key lifecycle
     api_key_prefix_length: int = 8
+
+    # Analytics store (ClickHouse HTTP interface). Empty selects the bounded
+    # in-process local adapter; the API holds no ClickHouse driver dependency.
+    clickhouse_url: str = ""
+    clickhouse_timeout_seconds: float = Field(default=5.0, ge=0.1, le=60.0)
+
+    # OIDC SSO. All three are empty when SSO is not deployed; the endpoints
+    # refuse clearly instead of fabricating an identity flow.
+    oidc_issuer_url: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = Field(default="", repr=False)
 
     # Commercial platform
     default_plan_slug: str = "research"
@@ -120,6 +134,43 @@ class Settings(BaseSettings):
             raise ValueError(
                 "TRACEWARDEN_RATE_LIMIT_BACKEND=redis is required in production."
             )
+        oidc_values = (
+            self.oidc_issuer_url,
+            self.oidc_client_id,
+            self.oidc_client_secret,
+        )
+        if any(oidc_values) and not all(oidc_values):
+            raise ValueError(
+                "TRACEWARDEN_OIDC_ISSUER_URL, TRACEWARDEN_OIDC_CLIENT_ID and "
+                "TRACEWARDEN_OIDC_CLIENT_SECRET must be set together."
+            )
+        if self.oidc_issuer_url:
+            issuer = urlsplit(self.oidc_issuer_url)
+            if (
+                issuer.scheme not in {"http", "https"}
+                or not issuer.hostname
+                or issuer.username
+                or issuer.password
+                or issuer.query
+                or issuer.fragment
+            ):
+                raise ValueError(
+                    "TRACEWARDEN_OIDC_ISSUER_URL must be an https origin optionally with a path."
+                )
+        if self.clickhouse_url:
+            ch_url = urlsplit(self.clickhouse_url)
+            if (
+                ch_url.scheme not in {"http", "https"}
+                or not ch_url.hostname
+                or ch_url.username
+                or ch_url.password
+                or ch_url.path not in {"", "/"}
+                or ch_url.query
+                or ch_url.fragment
+            ):
+                raise ValueError(
+                    "TRACEWARDEN_CLICKHOUSE_URL must be an origin without credentials or a path."
+                )
         if bool(self.trace_ingestion_url) != bool(self.trace_ingestion_internal_secret):
             raise ValueError(
                 "TRACEWARDEN_TRACE_INGESTION_URL and "

@@ -133,6 +133,15 @@ Testnet amounts are small but not free. Note the keys were created with
 `--no-password` (unencrypted on disk) - acceptable for a throwaway testnet
 wallet only.
 
+Re-checked 2026-12-10 at block 8,626,988: free balance τ0.494 (some τ1.0
+was spent on fees/transfers since), create-cost still τ1.000000000, so
+creation is **blocked on funding** (shortfall ≈ τ0.51 plus fees). The
+gated creation script refuses to submit until the balance covers cost +
+fee margin: `scripts/subnet/create_testnet_subnet.sh` (check) and
+`scripts/subnet/create_testnet_subnet.sh --create` (submit). After
+creation, activate emission with `btcli hparams start` per the v11 guide
+and record the netuid here.
+
 ## 5. Register on the subnet
 
 **requires live testnet.** You need the netuid TRACEWARDEN uses on testnet.

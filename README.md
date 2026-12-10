@@ -8,7 +8,7 @@ Decentralized AI-agent security intelligence: a Bittensor subnet where
 miners analyze agent execution traces and validators score them, wrapped by
 an enterprise product (API + web dashboard).
 
-> Status: pre-1.0 (`0.3.0`). Contracts, core scoring and the SDKs are in
+> Status: pre-1.0 (`0.4.0`). Contracts, core scoring and the SDKs are in
 > place; services are under active development. This README describes what
 > exists in the repository, not a roadmap.
 

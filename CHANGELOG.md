@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.4.0 (2026-12-10)
+
+Completes the remaining brief seams: agent registry, reports, analytics
+store, and OIDC SSO.
+
+- **Agent Registry** (`/api/v1/agents` + dashboard page under Organization):
+  tenant-scoped registration of declared identity (framework, model,
+  environment, declared tools/permissions), optional linkage from traces
+  via `agent_id` at ingestion, and derived observed-vs-declared comparison
+  (`observed_tools`, `undeclared_tools`, `trace_count`) computed from
+  linked trace events — never from self-declaration. Scopes
+  `agents:read`/`agents:write` added to the credential catalog.
+- **Investigation reports** (`GET /api/v1/traces/{id}/report`): JSON and
+  PDF renditions with timeline, findings, payload SHA-256 integrity
+  metadata, explicit limitations, and audit logging. PDF generation via
+  reportlab (new API dependency).
+- **Analytics seam**: bounded in-process local adapter by default;
+  ClickHouse HTTP adapter when `TRACEWARDEN_CLICKHOUSE_URL` is set (no
+  driver dependency; tenant bound as a query parameter; failures surface
+  as 503, never fabricated zeros). Ingestion records volume on both the
+  direct and adapter-gateway paths; `GET /api/v1/analytics/trace-volume`
+  reports the active backend.
+- **OIDC SSO seam**: discovery, PKCE authorize URL, authorization-code
+  exchange, and `id_token` verification via JWKS (PyJWT). Endpoints refuse
+  503 `oidc-not-configured` until issuer/client are set (validated as a
+  set in Settings). Exchange returns verified identity + memberships and
+  mints no credential or session.
+- Adapter-gateway envelope no longer forwards API-side linkage fields
+  (`project_id`/`environment_id`/`agent_id`) to the ingestion service,
+  which rejects unknown envelope fields.
+- Testnet subnet creation is gated by `scripts/subnet/create_testnet_subnet.sh`
+  (live cost/balance check; refuses below cost + fee margin). Re-checked
+  2026-12-10: create-cost τ1.0, wallet free τ0.494 — creation remains
+  blocked on faucet funding (~τ0.51 short).
+- `docs/api/openapi.json` regenerated (55 paths).
+
 ## v0.3.0 (2026-12-10)
 
 Hardening and completion pass over the v0.2.0 tree.

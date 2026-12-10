@@ -491,3 +491,71 @@ because code was merged.
   outside: `/healthz` reports `0.3.0`, `/readyz` ok (database + Redis rate
   limiter), Alembic at `b65a0e3c9f21`, webhook worker running, web 200,
   unauthenticated `/api/v1/traces` correctly returns 401 problem+json.
+
+## 2026-12 pass: agent registry, reports, analytics seam, OIDC seam (v0.4.0)
+
+- **Agent Registry**: `agents` table + migration `c71e9a4d5b32` (also adds
+  nullable `traces.agent_id`), CRUD at `/api/v1/agents` with
+  `agents:read`/`agents:write` scopes, tenant isolation, and derived
+  `trace_count`/`observed_tools`/`undeclared_tools` computed from linked
+  trace events. Dashboard page at `/organization/agents` (nav route 43)
+  with a live registration form; demo mode is labelled and non-persisting.
+- **Reports**: `GET /api/v1/traces/{id}/report` returns JSON or PDF
+  (reportlab) with timeline, findings, payload SHA-256, limitations, and
+  audit. Format version `1.0` pinned in config.
+- **Analytics seam**: `services/analytics.py` — bounded local adapter
+  (default) and ClickHouse HTTP adapter (no driver dep, bound tenant
+  parameter, fail-closed 503s). Ingestion recording wired into both trace
+  paths; `GET /api/v1/analytics/trace-volume` names the active backend.
+- **OIDC seam**: discovery/PKCE/exchange/JWKS verification (PyJWT);
+  503 `oidc-not-configured` until configured as a set; callback mints no
+  credential/session by design. Not yet web-wired (web owns sessions).
+- **Testnet NetUID**: re-checked live 2026-12-10 (block 8,626,988): free
+  τ0.494 vs create-cost τ1.000000000 + fees. Blocked on faucet funding;
+  `scripts/subnet/create_testnet_subnet.sh` gates submission on the live
+  balance and was verified to refuse at the current balance.
+- Verification: API 173 passed (incl. 7 new feature tests); web 61 passed,
+  typecheck clean, production build green; OpenAPI regenerated (55 paths,
+  deterministic).
+
+## 2026-12 pass: agent registry, reports, analytics, OIDC SSO
+
+Inventory against the master brief found a half-finished, unwired pass:
+agent-registry model/router/schemas/migration, a reports router, an
+analytics service, and an OIDC service existed as uncommitted files but
+were not registered in `API_ROUTERS`, had no endpoints for analytics/OIDC,
+no `agent_id` on trace ingestion, a migration that failed on SQLite
+(`ALTER ADD FOREIGN KEY` unsupported), and an `AgentOut` that could not
+validate (`registered_at` required before assignment). Completed:
+
+- **Agent registry** (`/api/v1/agents`, scopes `agents:read|write`):
+  register/list/get/update/delete with declared tools/permissions.
+  Traces link via `agent_id` on both ingestion paths (tenant-validated,
+  404 otherwise); observed/undeclared tools are derived from linked
+  trace events. Migration `c71e9a4d5b32` uses Alembic batch mode;
+  verified up -> down -> up on SQLite. Web: Agent Registry page
+  (`/organization/agents`, nav now 43 routes) over the live API with a
+  register-agent form; no session shows an explicit message, not demo rows.
+- **Investigation reports** (`GET /api/v1/traces/{id}/report?format=json|pdf`):
+  timeline, findings, payload SHA-256 integrity metadata, limitations;
+  tenant-scoped and audited. PDF via reportlab (new dependency).
+- **Analytics seam**: `GET /api/v1/analytics/trace-volume` over a bounded
+  local adapter or ClickHouse HTTP (`tracewarden.trace_ingestion_daily`,
+  init SQL in `infrastructure/clickhouse/init/`, mounted in compose).
+  Recording is best-effort after commit (Postgres metering stays
+  authoritative); queries surface store failures as 503, never fake zeros.
+- **OIDC SSO seam**: `/api/v1/auth/oidc/configured|authorize-url|exchange`
+  over discovery + code exchange (PKCE S256 supported) + JWKS id_token
+  verification (PyJWT). Unconfigured deployments refuse with
+  `503 oidc-not-configured`. A successful exchange returns the verified
+  identity and existing memberships only — it mints no credential and
+  sets no session (web tier owns sessions). Settings validate the three
+  OIDC variables as a set.
+- Verification: API suite 173 passed (7 new in
+  `tests/test_agents_reports.py`: CRUD/conflict, tenant isolation +
+  viewer read-only, undeclared-tool surfacing, JSON+PDF report,
+  analytics volume + isolation, OIDC refusal + mocked exchange);
+  web `tsc --noEmit` clean, 61 bun tests pass, `next build` green;
+  `docs/api/openapi.json` regenerated deterministically (55 paths);
+  `uv.lock` updated for reportlab/PyJWT. Still seams by necessity: a
+  real IdP and a reachable ClickHouse are deployment inputs, not code.

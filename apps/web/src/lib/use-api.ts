@@ -11,10 +11,12 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
+  DEMO_AGENTS,
   INCIDENTS,
   TRACE_SUMMARIES,
   USAGE_HISTORY,
   WEBHOOKS,
+  type AgentRecord,
   type Incident,
   type TraceSummary,
   type UsageRecord,
@@ -185,6 +187,18 @@ export function useIncidents(status: ApiStatus | undefined) {
       INCIDENTS,
       (rows) => rows.map(toIncident),
       "incidents from the TRACEWARDEN API",
+    ),
+  );
+}
+
+export function useAgents(status: ApiStatus | undefined) {
+  const adapter = sourceFor(status);
+  return useFallbackQuery(["agents", adapter.mode], status?.source === "live", () =>
+    withFallback(
+      () => adapter.getAgents(),
+      DEMO_AGENTS,
+      (rows) => rows as AgentRecord[],
+      "agents from the TRACEWARDEN API",
     ),
   );
 }

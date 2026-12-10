@@ -1,5 +1,6 @@
 """All ORM models, imported so the mapper registry is complete."""
 
+from tracewarden_api.models.agents import Agent as Agent
 from tracewarden_api.models.base import Base as Base
 from tracewarden_api.models.evaluation import (
     EvaluationResult,
@@ -59,6 +60,7 @@ from tracewarden_api.models.traces import (
 )
 
 __all__ = [
+    "Agent",
     "Invoice",
     "PaymentTransaction",
     "Subscription",

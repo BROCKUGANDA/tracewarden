@@ -12,6 +12,7 @@ from tracewarden_core import MinerResponse, Trace
 from tracewarden_core.integrity import event_integrity_hash, verify_event_integrity_hash
 
 from tracewarden_api.models import (
+    Agent,
     Challenge,
     Environment,
     MinerIdentity,
@@ -67,8 +68,18 @@ def validate_miner_response(raw: dict[str, Any]) -> MinerResponse:
 
 
 def _check_scope(
-    session: Session, tenant_id: str, project_id: str | None, environment_id: str | None
+    session: Session,
+    tenant_id: str,
+    project_id: str | None,
+    environment_id: str | None,
+    agent_id: str | None = None,
 ) -> None:
+    if agent_id is not None:
+        agent = session.scalar(
+            select(Agent).where(Agent.id == agent_id, Agent.tenant_id == tenant_id)
+        )
+        if agent is None:
+            raise ProblemError(404, "agent-not-found", "Not Found", detail="Unknown agent.")
     if project_id is not None:
         project = session.scalar(
             select(Project).where(Project.id == project_id, Project.tenant_id == tenant_id)
@@ -102,8 +113,9 @@ def ingest_trace(
     response: MinerResponse | None,
     project_id: str | None,
     environment_id: str | None,
+    agent_id: str | None = None,
 ) -> tuple[TraceRecord, MinerResponseRecord | None]:
-    _check_scope(session, tenant_id, project_id, environment_id)
+    _check_scope(session, tenant_id, project_id, environment_id, agent_id=agent_id)
 
     for event in trace.events:
         if event.integrity_hash is None:
@@ -137,6 +149,7 @@ def ingest_trace(
         source_system=trace.source_system,
         project_id=project_id,
         environment_id=environment_id,
+        agent_id=agent_id,
         submitted_at=trace.submitted_at,
         received_at=now,
         event_count=len(trace.events),
