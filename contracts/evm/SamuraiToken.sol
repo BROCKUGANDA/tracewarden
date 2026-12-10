@@ -5,7 +5,7 @@ pragma solidity ^0.8.24;
  * @title SamuraiToken
  * @notice EVM representation of SAMURAI participation for the SAMURAI
  *         decentralized AI-agent security intelligence network (Bittensor
- *         testnet, netuid 311, UID 20).
+ *         testnet, netuid 693, UID 0).
  * @dev Deployed on the Subtensor EVM (chain ID 945 on testnet). This token is
  *      a fixed-supply ERC-20 minted entirely to the deployer at creation. It
  *      is a representation/registry artifact for the hackathon deployment:
