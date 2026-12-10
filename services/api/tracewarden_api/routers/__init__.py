@@ -9,6 +9,7 @@ from tracewarden_api.routers import (
     benchmarks,
     credentials,
     findings,
+    gamma,
     health,
     incidents,
     me,
@@ -25,6 +26,7 @@ from tracewarden_api.routers import (
 # it must not be shadowed by any parameterized prefix above it.
 API_ROUTERS = (
     access_requests.router,
+    gamma.router,
     oidc.router,
     organizations.router,
     me.router,

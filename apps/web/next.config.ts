@@ -6,7 +6,12 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Same headers the edge applies; see src/lib/security-headers.ts for why.
   async headers() {
-    return SECURITY_HEADERS.map(({ key, value }) => ({ source: "/:path*", headers: [{ key, value }] }));
+    return [
+      ...SECURITY_HEADERS.map(({ key, value }) => ({ source: "/:path*", headers: [{ key, value }] })),
+      // Subnet service documents must be readable cross-origin (Bittensor clients fetch them directly).
+      { source: "/services.json", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
+      { source: "/services-spec.json", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
+    ];
   },
   // Workspace packages ship TypeScript sources; Next compiles them as part of the app.
   transpilePackages: [

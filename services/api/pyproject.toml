@@ -32,6 +32,8 @@ dev = [
 # runs need nothing extra. Set TRACEWARDEN_DATABASE_URL to a postgres://
 # URL and install with --extra postgres to run on managed Postgres.
 postgres = ["psycopg[binary]>=3.2,<4"]
+# Bittensor SDK for gamma balance reads (services/gamma.py, lazy import).
+gamma = ["bittensor>=11,<12"]
 
 [tool.uv.sources]
 tracewarden-core = { path = "../../packages/python/tracewarden-core", editable = true }

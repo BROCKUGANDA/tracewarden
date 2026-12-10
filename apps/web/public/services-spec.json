@@ -1,0 +1,81 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TRACEWARDEN — SAMURAI subnet services (netuid 693, testnet)",
+    "version": "1.0.0",
+    "description": "Gamma-paid agent-security intelligence services on Bittensor testnet subnet 693. Customers mint gamma by burning alpha-693 (btcli gamma mint), spend it at the owner hotkey 5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH, and call these operations. SAMU tokens are bought/sold for native TAO at the fixed-rate SamuSwap contract on the Subtensor EVM (chain 945)."
+  },
+  "servers": [{ "url": "https://tracewarden.aiazimara.com" }],
+  "paths": {
+    "/api/v1/traces/analysis": {
+      "post": {
+        "operationId": "analysis.run",
+        "summary": "Run evidence-grounded trace analysis (gamma-paid)",
+        "description": "Spend gamma at the service hotkey on subnet 693 (btcli gamma spend), then POST a trace + miner response for verified analysis. Gamma spend is credited on-chain (gamma-spent query).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["trace"],
+                "properties": {
+                  "trace": { "type": "object", "description": "Canonical TRACEWARDEN trace document" },
+                  "miner_response": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Analysis report with evidence-grounded findings" },
+          "402": { "description": "Insufficient gamma credit at this service" },
+          "429": { "description": "Rate limited" }
+        }
+      }
+    },
+    "/api/v1/gamma/balance": {
+      "get": {
+        "operationId": "gamma.balance",
+        "summary": "Check a hotkey's gamma deposit and spend at this service",
+        "parameters": [
+          {
+            "name": "hotkey",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Deposit hotkey SS58 address"
+          }
+        ],
+        "responses": {
+          "200": { "description": "Deposit balance, spendable amount, and total spent at the service hotkey" },
+          "503": { "description": "Gamma reads unavailable (SDK not installed)" }
+        }
+      }
+    },
+    "/swap": {
+      "post": {
+        "operationId": "samu.buy",
+        "summary": "Buy SAMU with native TAO at the fixed-rate swap contract",
+        "description": "On Subtensor EVM testnet (chain 945): call buy() on SamuSwap 0x81E6Bc425543e847BE133a8c3Aa8936909c9b077, paying native TAO to receive SAMU at 1,000,000 SAMU per TAO. Sell back with sell(amount). SAMU token: 0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tao_amount": { "type": "string", "description": "Native TAO to pay, decimal string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "SAMU delivered to buyer address" },
+          "503": { "description": "Swap inventory empty" }
+        }
+      }
+    }
+  }
+}

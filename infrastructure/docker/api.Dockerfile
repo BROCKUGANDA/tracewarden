@@ -13,7 +13,7 @@ COPY services/api/pyproject.toml services/api/
 COPY services/api/README.md services/api/
 COPY services/api/uv.lock services/api/uv.lock
 # The postgres extra installs psycopg 3, required by the prod DATABASE_URL.
-RUN uv sync --project services/api --no-dev --extra postgres --frozen || uv sync --project services/api --no-dev --extra postgres
+RUN uv sync --project services/api --no-dev --extra postgres --extra gamma --frozen || uv sync --project services/api --no-dev --extra postgres --extra gamma
 
 COPY services/api services/api
 RUN uv pip install --system -e packages/python/tracewarden-core -e services/api

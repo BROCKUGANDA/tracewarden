@@ -75,6 +75,12 @@ class Settings(BaseSettings):
     plan_catalog_path: str = ""
     # Secret used to sign/verify payment-provider webhooks (HMAC-SHA256).
     webhook_signing_secret: str = "local-dev-webhook-secret"
+
+    # Gamma (Bittensor service credits) reads for the public balance endpoint.
+    # The SDK is a lazy optional dependency (see services/gamma.py).
+    gamma_network: str = "test"
+    gamma_netuid: int = 693
+    gamma_service_hotkey: str = "5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH"
     webhook_secret_encryption_key: str = Field(
         default=_LOCAL_WEBHOOK_SECRET_KEY, min_length=32, max_length=512
     )
