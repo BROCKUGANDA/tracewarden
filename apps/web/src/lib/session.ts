@@ -46,8 +46,8 @@ export function roleFromApi(apiRole: string): Role {
 }
 
 /** "ada.okonkwo@example.com" -> "Ada Okonkwo". */
-export function nameFromEmail(email: string): string {
-  const local = email.trim().split("@")[0] ?? "";
+export function nameFromEmail(email: string | null | undefined): string {
+  const local = (email ?? "").trim().split("@")[0] ?? "";
   const words = local.split(/[._-]+/).filter(Boolean);
   if (words.length === 0) return "Analyst";
   return words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ");

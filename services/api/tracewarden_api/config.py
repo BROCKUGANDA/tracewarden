@@ -200,10 +200,10 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
+        # Credentials are allowed, so "*" is never honored in any environment:
+        # a wildcard origin would let any site call the API with a stolen key.
         origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
-        if self.environment == "production" and "*" in origins:
-            return [o for o in origins if o != "*"]
-        return origins
+        return [o for o in origins if o != "*"]
 
 
 @lru_cache

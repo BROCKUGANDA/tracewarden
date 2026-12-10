@@ -55,9 +55,12 @@ export function relativeTime(iso: string, now = Date.now()): string {
   return `${d}d ago`;
 }
 
-export function utcStamp(iso: string): string {
+export function utcStamp(iso: string | null | undefined): string {
+  if (!iso) return "—";
   const d = new Date(iso);
-  return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 19)}Z`;
+  return Number.isNaN(d.getTime())
+    ? "—"
+    : `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 19)}Z`;
 }
 
 export function clamp(value: number, min: number, max: number): number {

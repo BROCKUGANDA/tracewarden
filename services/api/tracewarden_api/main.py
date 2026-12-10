@@ -128,7 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Restrict to the methods the API actually implements (OWASP: least
         # privilege on the CORS surface; OPTIONS stays for preflights).
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
+        allow_headers=["Authorization", "X-API-Key", "Content-Type", "X-Request-ID"],
         expose_headers=["X-Request-ID", "X-RateLimit-Limit", "X-RateLimit-Remaining"],
     )
 
