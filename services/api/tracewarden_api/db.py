@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import MetaData, create_engine, event
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker, with_loader_criteria
 from sqlalchemy.pool import StaticPool
 
 from tracewarden_api.config import Settings, get_settings
@@ -44,7 +44,37 @@ def create_db_engine(settings: Settings | None = None) -> Engine:
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:
-    return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+    @event.listens_for(factory, "do_orm_execute")
+    def _tenant_filter(execute_state) -> None:
+        if not execute_state.is_select or execute_state.execution_options.get("skip_tenant_filter"):
+            return
+        tenant_id = execute_state.session.info.get("tenant_id")
+        if tenant_id is None:
+            return
+        from tracewarden_api.models.base import TenantScopedMixin
+
+        execute_state.statement = execute_state.statement.options(
+            with_loader_criteria(
+                TenantScopedMixin,
+                lambda model: model.tenant_id == tenant_id,
+                include_aliases=True,
+            )
+        )
+
+    @event.listens_for(factory, "before_flush")
+    def _tenant_write_guard(session: Session, _flush_context, _instances) -> None:
+        tenant_id = session.info.get("tenant_id")
+        if tenant_id is None:
+            return
+        from tracewarden_api.models.base import TenantScopedMixin
+
+        for instance in session.new.union(session.dirty):
+            if isinstance(instance, TenantScopedMixin) and instance.tenant_id != tenant_id:
+                raise ValueError("tenant-scoped ORM writes must match the authenticated session tenant")
+
+    return factory
 
 
 def init_db(engine: Engine) -> None:

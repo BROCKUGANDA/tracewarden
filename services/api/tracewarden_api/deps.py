@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from tracewarden_api.config import Settings
 from tracewarden_api.models import ApiCredential, Membership, Organization, Role, User
 from tracewarden_api.problems import ProblemError
+from tracewarden_api.scopes import SUPPORTED_API_SCOPES, required_scope_for_request
 from tracewarden_api.security import key_prefix, verify_api_key
 
 ROLE_RANK = {"viewer": 0, "analyst": 1, "admin": 2, "owner": 3}
@@ -34,6 +35,10 @@ class Principal:
 
     def has_role(self, minimum: str) -> bool:
         return self.role_rank >= ROLE_RANK[minimum]
+
+    def has_scope(self, required: str) -> bool:
+        """Fail closed unless the credential was explicitly granted the scope."""
+        return required in self.scopes
 
 
 def get_settings_dep(request: Request) -> Settings:
@@ -76,6 +81,7 @@ def get_principal(
     )
     if credential is None:
         raise ProblemError(401, "invalid-credential", "Unauthorized", detail="Invalid API key.")
+    session.info["tenant_id"] = credential.tenant_id
     now = datetime.now(UTC)
     expires = credential.expires_at
     if expires is not None:
@@ -89,7 +95,7 @@ def get_principal(
     credential.last_used_at = now
     session.commit()
 
-    return Principal(
+    principal = Principal(
         tenant_id=credential.tenant_id,
         org=org,
         user=user,
@@ -97,6 +103,38 @@ def get_principal(
         credential_id=credential.id,
         scopes=tuple(credential.scopes or ()),
     )
+    _enforce_scope(principal, required_scope_for_request(request))
+    _enforce_tenant_rate_limit(request, principal)
+    return principal
+
+
+def _enforce_tenant_rate_limit(request: Request, principal: Principal) -> None:
+    """Apply one shared quota across every credential belonging to a tenant."""
+    settings: Settings = request.app.state.settings
+    if settings.rate_limit_per_minute <= 0:
+        return
+    limiter = request.app.state.rate_limiter
+    try:
+        decision = limiter.consume(
+            f"tenant:{principal.tenant_id}", limit=settings.rate_limit_per_minute
+        )
+    except Exception as exc:
+        request.state.rate_limit_backend_unavailable = True
+        raise ProblemError(
+            503,
+            "rate-limit-unavailable",
+            "Service Unavailable",
+            detail="Request rate limiting is temporarily unavailable.",
+        ) from exc
+
+    request.state.tenant_rate_limit = decision
+    if not decision.allowed:
+        raise ProblemError(
+            429,
+            "rate-limited",
+            "Too Many Requests",
+            detail="Organization rate limit exceeded. Retry after the window resets.",
+        )
 
 
 def _resolve_identity(session: Session, credential: ApiCredential) -> tuple[Role, Organization, User]:
@@ -122,8 +160,33 @@ def _resolve_identity(session: Session, credential: ApiCredential) -> tuple[Role
     return role, org, user
 
 
+def require_scope(scope: str | None = None):
+    """Require an extra explicit scope; route scopes are checked by get_principal."""
+    if scope is not None and scope not in SUPPORTED_API_SCOPES:
+        raise ValueError(f"Unknown TRACEWARDEN API scope: {scope}")
+
+    def dependency(
+        principal: Principal = Depends(get_principal)
+    ) -> Principal:
+        _enforce_scope(principal, scope)
+        return principal
+
+    return dependency
+
+
+def _enforce_scope(principal: Principal, required: str | None) -> None:
+    if required is not None and not principal.has_scope(required):
+        raise ProblemError(
+            403,
+            "insufficient-scope",
+            "Forbidden",
+            detail=f"Credential lacks required scope '{required}'.",
+            extra={"required_scope": required},
+        )
+
+
 def require_role(minimum: str):
-    def dependency(principal: Principal = Depends(get_principal)) -> Principal:
+    def dependency(principal: Principal = Depends(require_scope())) -> Principal:
         if not principal.has_role(minimum):
             raise ProblemError(
                 403,

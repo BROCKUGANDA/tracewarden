@@ -7,8 +7,8 @@ completion, then the assembled payload is handed back and the staging
 artifacts are deleted - an aborted or expired session is garbage-collected,
 so no orphaned artifacts remain.
 
-State (offset, received sha256) is recomputed from stored chunks on demand,
-so the session is recoverable after a process restart.
+Session metadata is held in process memory; only the chunk bytes are stored in
+the StorageBackend. Sessions therefore do not survive a process restart.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ class UploadManager:
         self.chunk_limit = chunk_limit
         self._clock = clock
         self._sessions: dict[str, UploadSession] = {}
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     # --- lifecycle --------------------------------------------------------
     def create(
@@ -95,26 +95,35 @@ class UploadManager:
             self._sessions[session.upload_id] = session
         return session
 
-    def get(self, upload_id: str) -> UploadSession:
-        session = self._sessions.get(upload_id)
-        if session is None:
-            raise IngestionFailure(
-                IngestionErrorCode.UPLOAD_NOT_FOUND, f"upload {upload_id!r} not found"
-            )
-        if not session.completed and self._clock() > session.expires_at:
-            self.abort(upload_id)
-            raise IngestionFailure(
-                IngestionErrorCode.UPLOAD_EXPIRED, f"upload {upload_id!r} expired"
-            )
-        return session
-
-    def append(self, upload_id: str, data: bytes, *, offset: int | None = None) -> UploadSession:
-        session = self.get(upload_id)
-        if session.completed:
-            raise IngestionFailure(
-                IngestionErrorCode.UPLOAD_INCOMPLETE, f"upload {upload_id!r} is already completed"
-            )
+    def get(self, upload_id: str, *, tenant_id: str) -> UploadSession:
         with self._lock:
+            session = self._sessions.get(upload_id)
+            if session is None or session.tenant_id != tenant_id:
+                raise IngestionFailure(
+                    IngestionErrorCode.UPLOAD_NOT_FOUND, f"upload {upload_id!r} not found"
+                )
+            if not session.completed and self._clock() > session.expires_at:
+                self._abort_locked(session)
+                raise IngestionFailure(
+                    IngestionErrorCode.UPLOAD_EXPIRED, f"upload {upload_id!r} expired"
+                )
+            return session
+
+    def append(
+        self,
+        upload_id: str,
+        data: bytes,
+        *,
+        tenant_id: str,
+        offset: int | None = None,
+    ) -> UploadSession:
+        with self._lock:
+            session = self.get(upload_id, tenant_id=tenant_id)
+            if session.completed:
+                raise IngestionFailure(
+                    IngestionErrorCode.UPLOAD_INCOMPLETE,
+                    f"upload {upload_id!r} is already completed",
+                )
             current = session.offset
             if offset is not None and offset != current:
                 raise IngestionFailure(
@@ -145,48 +154,60 @@ class UploadManager:
             session.chunks.append({"index": index, "key": key, "size": len(data), "sha256": stored.sha256})
             return session
 
-    def complete(self, upload_id: str) -> tuple[bytes, UploadSession]:
-        session = self.get(upload_id)
-        if session.completed:
-            raise IngestionFailure(
-                IngestionErrorCode.UPLOAD_INCOMPLETE, f"upload {upload_id!r} is already completed"
-            )
-        if session.total_bytes is not None and session.offset != session.total_bytes:
-            raise IngestionFailure(
-                IngestionErrorCode.UPLOAD_INCOMPLETE,
-                f"received {session.offset} of {session.total_bytes} bytes",
-            )
-        payload = b"".join(self.storage.get(c["key"]) for c in session.chunks)
-        digest = hashlib.sha256(payload).hexdigest()
-        if session.expected_sha256 and digest != session.expected_sha256:
-            raise IngestionFailure(
-                IngestionErrorCode.UPLOAD_CHECKSUM_MISMATCH,
-                f"sha256 {digest} != declared {session.expected_sha256}",
-            )
-        session.completed = True
-        session.artifact_sha256 = digest
-        return payload, session
-
-    def abort(self, upload_id: str) -> bool:
+    def complete(self, upload_id: str, *, tenant_id: str) -> tuple[bytes, UploadSession]:
         with self._lock:
-            session = self._sessions.pop(upload_id, None)
-        if session is None:
-            return False
+            session = self.get(upload_id, tenant_id=tenant_id)
+            if session.completed:
+                raise IngestionFailure(
+                    IngestionErrorCode.UPLOAD_INCOMPLETE,
+                    f"upload {upload_id!r} is already completed",
+                )
+            if session.total_bytes is not None and session.offset != session.total_bytes:
+                raise IngestionFailure(
+                    IngestionErrorCode.UPLOAD_INCOMPLETE,
+                    f"received {session.offset} of {session.total_bytes} bytes",
+                )
+            payload = b"".join(self.storage.get(c["key"]) for c in session.chunks)
+            digest = hashlib.sha256(payload).hexdigest()
+            if session.expected_sha256 and digest != session.expected_sha256:
+                raise IngestionFailure(
+                    IngestionErrorCode.UPLOAD_CHECKSUM_MISMATCH,
+                    f"sha256 {digest} != declared {session.expected_sha256}",
+                )
+            session.completed = True
+            session.artifact_sha256 = digest
+            return payload, session
+
+    def abort(self, upload_id: str, *, tenant_id: str) -> bool:
+        with self._lock:
+            session = self._sessions.get(upload_id)
+            if session is None:
+                return False
+            if session.tenant_id != tenant_id:
+                raise IngestionFailure(
+                    IngestionErrorCode.UPLOAD_NOT_FOUND, f"upload {upload_id!r} not found"
+                )
+            self._abort_locked(session)
+            return True
+
+    def _abort_locked(self, session: UploadSession) -> None:
+        if self._sessions.get(session.upload_id) is not session:
+            return
+        del self._sessions[session.upload_id]
         for chunk in session.chunks:
             self.storage.delete(chunk["key"])
-        return True
 
     def sweep_expired(self) -> int:
         """Delete staging artifacts of expired sessions (no orphans)."""
         now = self._clock()
         with self._lock:
             expired = [
-                s.upload_id for s in self._sessions.values()
-                if not s.completed and now > s.expires_at
+                session for session in self._sessions.values()
+                if not session.completed and now > session.expires_at
             ]
-        for upload_id in expired:
-            self.abort(upload_id)
-        return len(expired)
+            for session in expired:
+                self._abort_locked(session)
+            return len(expired)
 
     # --- helpers ----------------------------------------------------------
     @staticmethod
@@ -197,12 +218,19 @@ class UploadManager:
         )
 
     def describe(self, session: UploadSession) -> dict[str, Any]:
-        return {
-            "upload_id": session.upload_id,
-            "offset": session.offset,
-            "total_bytes": session.total_bytes,
-            "expires_at": session.expires_at,
-            "completed": session.completed,
-            "sha256": session.artifact_sha256,
-            "adapter": session.adapter,
-        }
+        with self._lock:
+            current = self._sessions.get(session.upload_id)
+            if current is not session:
+                raise IngestionFailure(
+                    IngestionErrorCode.UPLOAD_NOT_FOUND,
+                    f"upload {session.upload_id!r} not found",
+                )
+            return {
+                "upload_id": session.upload_id,
+                "offset": session.offset,
+                "total_bytes": session.total_bytes,
+                "expires_at": session.expires_at,
+                "completed": session.completed,
+                "sha256": session.artifact_sha256,
+                "adapter": session.adapter,
+            }

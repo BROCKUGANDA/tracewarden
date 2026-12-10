@@ -20,5 +20,7 @@ artifacts/
 .tracewarden/
 .hypothesis/
 .deploy/
+.idea/
+scripts/tmp/
 test-results/
 playwright-report/

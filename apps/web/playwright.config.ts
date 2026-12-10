@@ -1,4 +1,25 @@
 import { defineConfig, devices } from "@playwright/test";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const bunCandidates = [
+  process.env.BUN_INSTALL
+    ? join(process.env.BUN_INSTALL, "bin", process.platform === "win32" ? "bun.exe" : "bun")
+    : null,
+  join(homedir(), ".bun", "bin", process.platform === "win32" ? "bun.exe" : "bun"),
+  process.execPath.toLowerCase().includes("bun") ? process.execPath : null,
+];
+const bunExecutable =
+  bunCandidates.find((candidate): candidate is string =>
+    Boolean(candidate && candidate.includes("/") && existsSync(candidate))
+  ) ??
+  bunCandidates.find((candidate): candidate is string =>
+    Boolean(candidate && candidate.includes("\\") && existsSync(candidate))
+  ) ??
+  "bun";
+const webServerCommand =
+  `"${bunExecutable}" run build && "${bunExecutable}" x next start -p 3100`;
 
 /**
  * Level-1 browser E2E for the TRACEWARDEN web app.
@@ -25,7 +46,7 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
   },
   webServer: {
-    command: "bun run build && bun x next start -p 3100",
+    command: webServerCommand,
     url: "http://127.0.0.1:3100",
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,

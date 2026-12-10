@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from conftest import make_finding, make_response, make_trace
 from tracewarden_core.models import Finding
+from tracewarden_core.integrity import event_integrity_hash
 
 from tracewarden_evidence.checks.base import CheckContext, IssueCode
 from tracewarden_evidence.checks.claims import (
@@ -19,6 +20,7 @@ from tracewarden_evidence.checks.references import (
     TimestampConsistencyCheck,
 )
 from tracewarden_evidence.checks.response import DuplicateFindingCheck, ProvenanceCheck
+from tracewarden_evidence.checks.integrity import EventIntegrityCheck
 
 
 def _ctx(trace, finding, seen=None):
@@ -156,6 +158,21 @@ def test_contradictory_evidence_same_event_both_ways(attack_trace):
     ])
     result = ContradictoryEvidenceCheck().run(_ctx(attack_trace, finding))
     assert IssueCode.CONTRADICTORY_EVIDENCE in _codes(result)
+
+
+def test_event_integrity_requires_and_checks_hash(attack_trace):
+    finding = make_finding(evidence=[{"event_id": "e2", "relationship": "child"}])
+    ctx = _ctx(attack_trace, finding)
+    event = ctx.trace.events[1]
+    missing = EventIntegrityCheck().run(ctx)
+    assert IssueCode.INTEGRITY_HASH_MISSING in _codes(missing)
+
+    event.integrity_hash = event_integrity_hash(event)
+    assert EventIntegrityCheck().run(ctx).passed
+
+    event.action = "modified_after_hashing"
+    invalid = EventIntegrityCheck().run(ctx)
+    assert IssueCode.INTEGRITY_HASH_INVALID in _codes(invalid)
 
 
 # ---- confidence_consistency ----------------------------------------------

@@ -6,7 +6,8 @@ services:
       - "3000"
     environment:
       - NODE_ENV=production
-      - NEXT_PUBLIC_TRACEWARDEN_API_URL=${NEXT_PUBLIC_TRACEWARDEN_API_URL:-}
+      - TRACEWARDEN_API_URL=${TRACEWARDEN_API_URL:?Set TRACEWARDEN_API_URL to the API service origin}
+      - TRACEWARDEN_WEB_SESSION_SECRET=${TRACEWARDEN_WEB_SESSION_SECRET:?Set TRACEWARDEN_WEB_SESSION_SECRET}
     networks:
       - ai-azimara_default
     logging:

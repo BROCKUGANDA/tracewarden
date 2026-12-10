@@ -26,7 +26,7 @@ Every number is labeled with its **source**, **mode** (`simulated` | `live`) and
 
 - `src/lib/api.ts` holds typed mock modules (deterministic, seeded) for every screen.
 - `MOCK_API` is the default adapter (`simulated`).
-- `createHttpApi(baseUrl)` is the real adapter, ready to point at `http://localhost:8000` (override with `NEXT_PUBLIC_TRACEWARDEN_API_URL`). Swap `api` in `api.ts` to go live; the UI does not change.
+- `createHttpApi()` sends requests to the same-origin server proxy. Set `TRACEWARDEN_API_URL` on the Next.js server at runtime; credentials and the upstream URL stay out of the browser bundle.
 
 No chain data, emissions or miner results are invented: values that would come from the Bittensor chain are explicitly marked simulated.
 

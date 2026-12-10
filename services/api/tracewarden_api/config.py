@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
+from urllib.parse import urlsplit
 
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LOCAL_WEBHOOK_SECRET_KEY = "local-dev-webhook-encryption-key-change-before-deploy"
 
 
 class Settings(BaseSettings):
@@ -30,9 +35,22 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     # Per-identity request limit (fixed one-minute window) on /api/* routes.
-    # The in-process limiter is the local adapter; production uses a
-    # Redis-backed limiter with the same constructor. 0 disables.
+    # A tenant-wide bucket also applies after successful authentication. 0 disables.
     rate_limit_per_minute: int = 600
+    rate_limit_backend: Literal["memory", "redis"] = "memory"
+    redis_url: str = ""
+    redis_connect_timeout_seconds: float = Field(default=1.0, ge=0.1, le=5.0)
+    redis_socket_timeout_seconds: float = Field(default=1.0, ge=0.1, le=5.0)
+    max_request_body_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024)
+
+    # Private trace-normalization service. Both values are empty when the
+    # adapter-ingestion capability is not deployed.
+    trace_ingestion_url: str = ""
+    trace_ingestion_internal_secret: str = Field(default="", repr=False)
+    trace_ingestion_timeout_seconds: float = Field(default=10.0, ge=0.1, le=60.0)
+    trace_ingestion_max_response_bytes: int = Field(
+        default=16 * 1024 * 1024, ge=1024, le=64 * 1024 * 1024
+    )
 
     # API-key lifecycle
     api_key_prefix_length: int = 8
@@ -43,6 +61,13 @@ class Settings(BaseSettings):
     plan_catalog_path: str = ""
     # Secret used to sign/verify payment-provider webhooks (HMAC-SHA256).
     webhook_signing_secret: str = "local-dev-webhook-secret"
+    webhook_secret_encryption_key: str = Field(
+        default=_LOCAL_WEBHOOK_SECRET_KEY, min_length=32, max_length=512
+    )
+    webhook_delivery_mode: Literal["disabled", "local", "http"] = "disabled"
+    webhook_delivery_poll_seconds: float = Field(default=1.0, ge=0.1, le=60.0)
+    webhook_delivery_lease_seconds: int = Field(default=60, ge=60, le=300)
+    webhook_delivery_batch_size: int = Field(default=100, ge=1, le=500)
     dunning_max_attempts: int = 4
 
     # Payment provider: "local" (default, no credentials), "dodo" or "paystack".
@@ -68,6 +93,59 @@ class Settings(BaseSettings):
     # Shared secret for the access-request provisioning API. When unset the
     # provisioning endpoints answer 503 (provisioning disabled).
     provision_token: str = ""
+
+    @model_validator(mode="after")
+    def validate_security_runtime_settings(self) -> Settings:
+        if (
+            self.environment.casefold() == "production"
+            and self.webhook_secret_encryption_key == _LOCAL_WEBHOOK_SECRET_KEY
+        ):
+            raise ValueError(
+                "TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY must be set in production."
+            )
+        if self.rate_limit_backend == "redis":
+            parsed_redis_url = urlsplit(self.redis_url)
+            if (
+                parsed_redis_url.scheme not in {"redis", "rediss"}
+                or not parsed_redis_url.hostname
+            ):
+                raise ValueError(
+                    "TRACEWARDEN_REDIS_URL must include a redis:// or rediss:// host."
+                )
+            if self.environment.casefold() == "production" and not parsed_redis_url.password:
+                raise ValueError(
+                    "TRACEWARDEN_REDIS_URL must include Redis authentication in production."
+                )
+        elif self.environment.casefold() == "production" and self.rate_limit_per_minute > 0:
+            raise ValueError(
+                "TRACEWARDEN_RATE_LIMIT_BACKEND=redis is required in production."
+            )
+        if bool(self.trace_ingestion_url) != bool(self.trace_ingestion_internal_secret):
+            raise ValueError(
+                "TRACEWARDEN_TRACE_INGESTION_URL and "
+                "TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET must be set together."
+            )
+        if self.trace_ingestion_internal_secret and len(
+            self.trace_ingestion_internal_secret.encode("utf-8")
+        ) < 32:
+            raise ValueError(
+                "TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET must be at least 32 bytes."
+            )
+        if self.trace_ingestion_url:
+            ingestion_url = urlsplit(self.trace_ingestion_url)
+            if (
+                ingestion_url.scheme not in {"http", "https"}
+                or not ingestion_url.hostname
+                or ingestion_url.username
+                or ingestion_url.password
+                or ingestion_url.path not in {"", "/"}
+                or ingestion_url.query
+                or ingestion_url.fragment
+            ):
+                raise ValueError(
+                    "TRACEWARDEN_TRACE_INGESTION_URL must be an origin without credentials or a path."
+                )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

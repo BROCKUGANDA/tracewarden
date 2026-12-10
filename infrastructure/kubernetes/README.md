@@ -11,6 +11,9 @@
 # overlays/staging/         single replica, slimmer resources, :staging tags
 # overlays/production/      more replicas, HPA, release tags
 #
-# Secrets (tracewarden-api-secrets) and ConfigMaps
+# Secrets (tracewarden-api-secrets, tracewarden-web-secrets) and ConfigMaps
 # (tracewarden-api-config, tracewarden-web-config) are created out of band
-# from your secret manager; this repo only ships sample manifests.
+# from your secret manager; this repo only ships sample manifests. Set
+# tracewarden-web-config/TRACEWARDEN_API_URL to the internal API service
+# origin and tracewarden-web-secrets/TRACEWARDEN_WEB_SESSION_SECRET to a
+# unique 32-byte key generated with `openssl rand -hex 32`.

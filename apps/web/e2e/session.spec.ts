@@ -1,13 +1,43 @@
 import { expect, test } from "@playwright/test";
 
+const SEEDED_SESSION = {
+  state: {
+    session: {
+      tenantId: "tenant-e2e",
+      organizationSlug: "example-security-org",
+      organizationName: "Example Security Org",
+      userId: "user-e2e",
+      userEmail: "ada@example.com",
+      role: "owner",
+      signedInAt: Date.now(),
+      expiresAt: Date.now() + 60 * 60 * 1000,
+      scopes: ["traces:read", "traces:write"],
+      user: {
+        name: "Ada Okonkwo",
+        email: "ada@example.com",
+        organization: "Example Security Org",
+        joinedAt: "2026-03-01T00:00:00.000Z",
+      },
+    },
+  },
+  version: 0,
+};
+
+async function seedSession(page: import("@playwright/test").Page) {
+  await page.goto("/login");
+  await page.evaluate((session) => {
+    sessionStorage.setItem("tracewarden-session", JSON.stringify(session));
+  }, SEEDED_SESSION);
+}
+
 /**
  * The local session lifecycle: demo sign-in, account menu, sign-out, and the
  * guard that refuses workspace pages without a session.
  */
 test.describe("local session", () => {
-  test("sign in, open the account menu, sign out", async ({ page }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Enter the workspace as/ }).click();
+  test("open the account menu, sign out", async ({ page }) => {
+    await seedSession(page);
+    await page.goto("/overview/command-center");
     await expect(page).toHaveURL(/\/overview\/command-center/);
     await expect(page.locator("main#main")).toBeVisible();
 
@@ -23,8 +53,7 @@ test.describe("local session", () => {
   });
 
   test("the profile page saves edits into the session", async ({ page }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Enter the workspace as/ }).click();
+    await seedSession(page);
     await page.goto("/settings/profile");
     const name = page.getByLabel("Full name");
     await name.fill("Ada Q. Okonkwo");

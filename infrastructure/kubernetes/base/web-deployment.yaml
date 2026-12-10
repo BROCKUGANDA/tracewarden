@@ -24,11 +24,16 @@ spec:
             - name: http
               containerPort: 3000
           env:
-            - name: NEXT_PUBLIC_API_URL
+            - name: TRACEWARDEN_API_URL
               valueFrom:
                 configMapKeyRef:
                   name: tracewarden-web-config
-                  key: NEXT_PUBLIC_API_URL
+                  key: TRACEWARDEN_API_URL
+            - name: TRACEWARDEN_WEB_SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: tracewarden-web-secrets
+                  key: TRACEWARDEN_WEB_SESSION_SECRET
           readinessProbe:
             httpGet:
               path: /

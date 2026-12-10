@@ -10,9 +10,10 @@ from __future__ import annotations
 import hashlib
 import threading
 from collections import OrderedDict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Iterator
 
 from .canonical import AdapterRegistry, default_registry
 from .codes import IngestionErrorCode, IngestionFailure
@@ -25,6 +26,7 @@ from .storage import StorageBackend, build_storage, canonical_json_bytes
 @dataclass
 class SubmissionRecord:
     submission_id: str
+    tenant_id: str
     idempotency_key: str | None
     request_fingerprint: str
     trace_id: str
@@ -67,11 +69,11 @@ class IngestionService:
         self.registry = registry or default_registry()
         self.normalizer = normalizer or Normalizer(settings, self.storage)
         self._records: OrderedDict[str, SubmissionRecord] = OrderedDict()
-        self._by_trace: dict[str, str] = {}
+        self._by_trace: dict[tuple[str, str], str] = {}
         self._by_idempotency: dict[str, str] = {}
         self._max_records = max_records
         self._lock = threading.RLock()
-        self._key_locks: dict[str, threading.Lock] = {}
+        self._key_locks: dict[str, tuple[threading.Lock, int]] = {}
 
     # --- public -----------------------------------------------------------
     def submit(
@@ -110,6 +112,7 @@ class IngestionService:
 
         fp = fingerprint(adapter, payload, {
             "trace_id": trace_id,
+            "source_system": source_system,
             "schema_version": schema_version,
             "data_classification": data_classification,
         })
@@ -123,8 +126,7 @@ class IngestionService:
             )
             return record, False
 
-        key_lock = self._key_lock(tenant_id, idempotency_key)
-        with key_lock:
+        with self._serialize_key(tenant_id, idempotency_key):
             existing = self._lookup_idempotent(tenant_id, idempotency_key)
             if existing is not None:
                 if existing.request_fingerprint != fp:
@@ -141,14 +143,21 @@ class IngestionService:
             )
             return record, False
 
-    def get_submission(self, submission_id: str) -> SubmissionRecord | None:
+    def get_submission(self, tenant_id: str, submission_id: str) -> SubmissionRecord | None:
         with self._lock:
-            return self._records.get(submission_id)
+            record = self._records.get(submission_id)
+            if record is None or record.tenant_id != tenant_id:
+                return None
+            self._records.move_to_end(submission_id)
+            return record
 
-    def get_by_trace(self, trace_id: str) -> SubmissionRecord | None:
+    def get_by_trace(self, tenant_id: str, trace_id: str) -> SubmissionRecord | None:
         with self._lock:
-            submission_id = self._by_trace.get(trace_id)
-            return self._records.get(submission_id) if submission_id else None
+            submission_id = self._by_trace.get((tenant_id, trace_id))
+            record = self._records.get(submission_id) if submission_id else None
+            if record is not None:
+                self._records.move_to_end(submission_id)
+            return record
 
     def stats(self) -> dict[str, int]:
         with self._lock:
@@ -194,6 +203,7 @@ class IngestionService:
         )
         record = SubmissionRecord(
             submission_id=sub_id,
+            tenant_id=tenant_id,
             idempotency_key=idempotency_key,
             request_fingerprint=fingerprint_value,
             trace_id=normalized.trace_id,
@@ -211,30 +221,49 @@ class IngestionService:
 
         with self._lock:
             self._records[sub_id] = record
-            self._by_trace[record.trace_id] = sub_id
+            self._by_trace[(tenant_id, record.trace_id)] = sub_id
             if idempotency_key:
                 self._by_idempotency[self._idem_index_key(tenant_id, idempotency_key)] = sub_id
             while len(self._records) > self._max_records:
                 _, evicted = self._records.popitem(last=False)
-                self._by_trace.pop(evicted.trace_id, None)
+                trace_key = (evicted.tenant_id, evicted.trace_id)
+                if self._by_trace.get(trace_key) == evicted.submission_id:
+                    self._by_trace.pop(trace_key, None)
                 if evicted.idempotency_key:
-                    self._by_idempotency.pop(
-                        self._idem_index_key(tenant_id, evicted.idempotency_key), None
-                    )
+                    idem_key = self._idem_index_key(evicted.tenant_id, evicted.idempotency_key)
+                    if self._by_idempotency.get(idem_key) == evicted.submission_id:
+                        self._by_idempotency.pop(idem_key, None)
         return record
 
     def _lookup_idempotent(self, tenant_id: str, key: str) -> SubmissionRecord | None:
         with self._lock:
             submission_id = self._by_idempotency.get(self._idem_index_key(tenant_id, key))
-            return self._records.get(submission_id) if submission_id else None
+            record = self._records.get(submission_id) if submission_id else None
+            if record is not None:
+                self._records.move_to_end(submission_id)
+            return record
 
-    def _key_lock(self, tenant_id: str, key: str) -> threading.Lock:
+    @contextmanager
+    def _serialize_key(self, tenant_id: str, key: str) -> Iterator[None]:
         index = self._idem_index_key(tenant_id, key)
         with self._lock:
-            lock = self._key_locks.get(index)
-            if lock is None:
-                lock = self._key_locks[index] = threading.Lock()
-            return lock
+            entry = self._key_locks.get(index)
+            lock, references = entry if entry is not None else (threading.Lock(), 0)
+            self._key_locks[index] = (lock, references + 1)
+        acquired = False
+        try:
+            lock.acquire()
+            acquired = True
+            yield
+        finally:
+            if acquired:
+                lock.release()
+            with self._lock:
+                current_lock, references = self._key_locks[index]
+                if references == 1:
+                    del self._key_locks[index]
+                else:
+                    self._key_locks[index] = (current_lock, references - 1)
 
     @staticmethod
     def _idem_index_key(tenant_id: str, key: str) -> str:

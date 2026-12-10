@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tracewarden-webhook-worker
+  labels:
+    app.kubernetes.io/name: webhook-worker
+    app.kubernetes.io/component: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: webhook-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: webhook-worker
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: webhook-worker
+          image: tracewarden/api:0.1.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -m
+            - tracewarden_api.webhook_worker
+          envFrom:
+            - secretRef:
+                name: tracewarden-webhook-worker-secrets
+            - configMapRef:
+                name: tracewarden-webhook-worker-config
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

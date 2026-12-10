@@ -83,3 +83,12 @@ def test_event_count_limit_enforced():
     events = [make_event(f"e{i}", offset_s=i) for i in range(5)]
     with pytest.raises(LimitExceeded):
         validate_challenge(make_challenge(events), ResourceLimits(max_events_per_trace=4))
+
+
+def test_string_field_limit_enforced_for_nested_event_values(benign_events):
+    benign_events[1]["resource"] = "x" * 65
+    with pytest.raises(LimitExceeded, match="string field length"):
+        validate_challenge(
+            make_challenge(benign_events),
+            ResourceLimits(max_string_field_chars=64),
+        )

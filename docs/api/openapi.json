@@ -50,7 +50,7 @@
         "tags": [
           "health"
         ],
-        "summary": "Readiness probe (checks the database)",
+        "summary": "Readiness probe (checks required backing services)",
         "operationId": "readyz_readyz_get",
         "responses": {
           "200": {
@@ -63,6 +63,172 @@
                   },
                   "type": "object",
                   "title": "Response Readyz Readyz Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/access-requests": {
+      "post": {
+        "tags": [
+          "access-requests"
+        ],
+        "summary": "Submit Access Request",
+        "operationId": "submit_access_request_api_v1_access_requests_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "access-requests"
+        ],
+        "summary": "List Access Requests",
+        "operationId": "list_access_requests_api_v1_access_requests_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "x-provision-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Provision-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessRequestOut"
+                  },
+                  "title": "Response List Access Requests Api V1 Access Requests Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/access-requests/{request_id}/provision": {
+      "post": {
+        "tags": [
+          "access-requests"
+        ],
+        "summary": "Provision Access Request",
+        "operationId": "provision_access_request_api_v1_access_requests__request_id__provision_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "x-provision-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Provision-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -500,6 +666,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Page_TraceOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/traces/adapters": {
+      "post": {
+        "tags": [
+          "traces"
+        ],
+        "summary": "Submit Adapter Trace",
+        "operationId": "submit_adapter_trace_api_v1_traces_adapters_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdapterTraceIngestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdapterTraceIngestOut"
                 }
               }
             }
@@ -1711,6 +1931,7 @@
           "webhooks"
         ],
         "summary": "Create Webhook",
+        "description": "Deprecated, stored-only subscriptions. This route does not deliver outbound requests, and signed delivery management is not currently exposed as an API.",
         "operationId": "create_webhook_api_v1_webhooks_post",
         "requestBody": {
           "content": {
@@ -1743,7 +1964,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/api/v1/webhooks/{webhook_id}": {
@@ -2526,6 +2748,22 @@
               ],
               "title": "Webhook-Signature"
             }
+          },
+          {
+            "name": "x-paystack-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Paystack-Signature"
+            }
           }
         ],
         "responses": {
@@ -2555,6 +2793,304 @@
   },
   "components": {
     "schemas": {
+      "AccessRequestCreated": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "organization_name": {
+            "type": "string",
+            "title": "Organization Name"
+          },
+          "contact_email": {
+            "type": "string",
+            "title": "Contact Email"
+          },
+          "intended_use": {
+            "type": "string",
+            "title": "Intended Use"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "provisioned_tenant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provisioned Tenant Id"
+          },
+          "decision_note": {
+            "type": "string",
+            "title": "Decision Note"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "organization_name",
+          "contact_email",
+          "intended_use",
+          "status",
+          "provisioned_tenant_id",
+          "decision_note",
+          "decided_at",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AccessRequestCreated"
+      },
+      "AccessRequestIn": {
+        "properties": {
+          "organization_name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Organization Name"
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email",
+            "title": "Contact Email"
+          },
+          "intended_use": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 8,
+            "title": "Intended Use"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_name",
+          "contact_email",
+          "intended_use"
+        ],
+        "title": "AccessRequestIn"
+      },
+      "AccessRequestOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "organization_name": {
+            "type": "string",
+            "title": "Organization Name"
+          },
+          "contact_email": {
+            "type": "string",
+            "title": "Contact Email"
+          },
+          "intended_use": {
+            "type": "string",
+            "title": "Intended Use"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "provisioned_tenant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provisioned Tenant Id"
+          },
+          "decision_note": {
+            "type": "string",
+            "title": "Decision Note"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "organization_name",
+          "contact_email",
+          "intended_use",
+          "status",
+          "provisioned_tenant_id",
+          "decision_note",
+          "decided_at",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AccessRequestOut"
+      },
+      "AdapterTraceIngestOut": {
+        "properties": {
+          "trace": {
+            "$ref": "#/components/schemas/TraceOut"
+          },
+          "normalization": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Normalization"
+          },
+          "replayed": {
+            "type": "boolean",
+            "title": "Replayed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trace",
+          "normalization",
+          "replayed"
+        ],
+        "title": "AdapterTraceIngestOut"
+      },
+      "AdapterTraceIngestRequest": {
+        "properties": {
+          "adapter": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9._-]*$",
+            "title": "Adapter"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          },
+          "source_system": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source System"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "data_classification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Classification"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "environment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "adapter",
+          "payload"
+        ],
+        "title": "AdapterTraceIngestRequest"
+      },
       "AnalysisCreateRequest": {
         "properties": {
           "trace_record_id": {
@@ -2721,10 +3257,37 @@
           },
           "scopes": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "api:read",
+                "api:write",
+                "traces:read",
+                "traces:write",
+                "findings:read",
+                "findings:write",
+                "credentials:read",
+                "credentials:write",
+                "organizations:read",
+                "organizations:write",
+                "benchmarks:read",
+                "benchmarks:write",
+                "policies:read",
+                "policies:write",
+                "incidents:read",
+                "incidents:write",
+                "audit:read",
+                "usage:read",
+                "webhooks:read",
+                "webhooks:write",
+                "billing:read",
+                "billing:write"
+              ]
             },
             "type": "array",
-            "title": "Scopes"
+            "maxItems": 22,
+            "minItems": 1,
+            "title": "Scopes",
+            "description": "Supported least-privilege scopes. Defaults to trace and finding read access."
           },
           "expires_at": {
             "anyOf": [
@@ -4635,6 +5198,33 @@
         ],
         "title": "ProviderEventOut"
       },
+      "ProvisionOut": {
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/AccessRequestOut"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "credential_prefix": {
+            "type": "string",
+            "title": "Credential Prefix"
+          },
+          "welcome_email_sent": {
+            "type": "boolean",
+            "title": "Welcome Email Sent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request",
+          "tenant_id",
+          "credential_prefix",
+          "welcome_email_sent"
+        ],
+        "title": "ProvisionOut"
+      },
       "ReconciliationMetricOut": {
         "properties": {
           "metric": {
@@ -5539,7 +6129,6 @@
             "type": "string",
             "maxLength": 2048,
             "minLength": 8,
-            "pattern": "^https?://",
             "title": "Url"
           },
           "events": {
@@ -5569,7 +6158,6 @@
             "type": "string",
             "maxLength": 2048,
             "minLength": 8,
-            "pattern": "^https?://",
             "title": "Url"
           },
           "events": {
@@ -5634,6 +6222,10 @@
             ],
             "title": "Secret Rotated At"
           },
+          "delivery_secret_configured": {
+            "type": "boolean",
+            "title": "Delivery Secret Configured"
+          },
           "secret": {
             "type": "string",
             "title": "Secret",
@@ -5649,6 +6241,7 @@
           "is_active",
           "secret_prefix",
           "secret_rotated_at",
+          "delivery_secret_configured",
           "secret"
         ],
         "title": "WebhookEndpointCreated"
@@ -5693,6 +6286,10 @@
               }
             ],
             "title": "Secret Rotated At"
+          },
+          "delivery_secret_configured": {
+            "type": "boolean",
+            "title": "Delivery Secret Configured"
           }
         },
         "type": "object",
@@ -5703,7 +6300,8 @@
           "events",
           "is_active",
           "secret_prefix",
-          "secret_rotated_at"
+          "secret_rotated_at",
+          "delivery_secret_configured"
         ],
         "title": "WebhookEndpointOut"
       },
@@ -5714,8 +6312,7 @@
               {
                 "type": "string",
                 "maxLength": 2048,
-                "minLength": 8,
-                "pattern": "^https?://"
+                "minLength": 8
               },
               {
                 "type": "null"

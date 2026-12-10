@@ -29,7 +29,7 @@ const SEEDED_SESSION = {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript((session) => {
-    localStorage.setItem("tracewarden-session", JSON.stringify(session));
+    sessionStorage.setItem("tracewarden-session", JSON.stringify(session));
   }, SEEDED_SESSION);
 });
 

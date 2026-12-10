@@ -19,11 +19,14 @@ Exposed ports (chosen to avoid the workloads already bound on the host):
 | Service | Host port | Notes |
 | ------- | --------- | ----- |
 | API     | 8000      | `/healthz` reports the deployed version |
-| Web     | 3102      | Next.js dashboard; API URL is inlined at build time |
+| Web     | 3102      | Next.js dashboard; API proxy and encrypted session run server-side |
 
 Postgres and Redis are internal to the compose network (the host's 5432/6379
 belong to other stacks). ClickHouse, MinIO, the observability stack and the
 chain-facing miner/validator runtimes are intentionally absent here.
+Redis requires the host-only `REDIS_PASSWORD` value; generate it as hex so it
+can be embedded safely in the internal connection URL. API liveness uses
+`/healthz`; readiness at `/readyz` also checks Redis.
 
 ## First deployment (manual, no git remote yet)
 
@@ -32,8 +35,10 @@ ssh -i ~/.ssh/work ubuntu@57.130.80.158
 cd /mnt/data/tracewarden
 cat > .env <<'ENV'
 POSTGRES_PASSWORD=<generate: openssl rand -hex 24>
+REDIS_PASSWORD=<generate: openssl rand -hex 24>
 TRACEWARDEN_API_KEY=<generate: openssl rand -hex 24>
-NEXT_PUBLIC_TRACEWARDEN_API_URL=http://57.130.80.158:8000
+TRACEWARDEN_API_URL=http://api:8000
+TRACEWARDEN_WEB_SESSION_SECRET=<generate: openssl rand -hex 32>
 TRACEWARDEN_VERSION=<version>
 ENV
 chmod 600 .env
@@ -66,6 +71,9 @@ curl -sI http://57.130.80.158:3102          # 200
   venv carries the `postgres` extra (psycopg 3); the prod URL uses the
   `postgresql+psycopg://` scheme because a bare `postgresql://` makes
   SQLAlchemy import psycopg2, which is not installed.
+- The API requires authenticated Redis for shared credential and tenant quotas.
+  The webhook worker sets the API-only rate limit to zero and does not receive
+  the Redis credential.
 
 ## Promotion path
 

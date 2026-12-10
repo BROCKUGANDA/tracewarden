@@ -2,11 +2,15 @@
 
 ## Runtime data source
 
-`src/lib/api-source.ts` probes the API (`/healthz`) at runtime. With
-`NEXT_PUBLIC_TRACEWARDEN_API_KEY` set and the API reachable, pages use
-`createHttpApi()`; otherwise they render the clearly-labeled `MOCK_API` demo
-data and an offline banner (`components/data/offline-banner.tsx`). TanStack
-Query hooks live in `src/lib/use-api.ts`.
+`src/lib/api-source.ts` probes the same-origin `/api/auth/session` route at
+runtime. A verified encrypted HttpOnly session uses `createHttpApi()` through
+the server-side `/api/backend` proxy; without one, pages use the clearly-labeled
+`MOCK_API` demo data and the offline banner (`components/data/offline-banner.tsx`).
+TanStack Query hooks live in `src/lib/use-api.ts`.
+
+Set `TRACEWARDEN_API_URL` and a unique 32-byte `TRACEWARDEN_WEB_SESSION_SECRET`
+in the Next.js server environment. Generate the secret with `openssl rand -hex 32`.
+Neither value uses a `NEXT_PUBLIC_` prefix or is embedded in the browser bundle.
 
 Wired to the live path (`/api/v1`): Trace Explorer, Incidents, Usage & Billing,
 Webhooks, Benchmark Foundry datasets.

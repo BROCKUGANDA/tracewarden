@@ -12,8 +12,8 @@ from tracewarden_api.config import Settings
 from tracewarden_api.deps import (
     Principal,
     get_db,
-    get_principal,
     get_settings_dep,
+    require_scope,
     require_role,
 )
 from tracewarden_api.models import ApiCredential
@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api-credentials", tags=["api-credentials"])
 
 @router.get("", response_model=list[ApiCredentialOut])
 def list_credentials(
-    principal: Principal = Depends(get_principal), session: Session = Depends(get_db)
+    principal: Principal = Depends(require_scope()), session: Session = Depends(get_db)
 ) -> list[ApiCredentialOut]:
     rows = session.scalars(
         select(ApiCredential)
@@ -49,6 +49,17 @@ def create_credential(
     session: Session = Depends(get_db),
     settings: Settings = Depends(get_settings_dep),
 ) -> ApiCredentialCreated:
+    if principal.scopes and "*" not in principal.scopes:
+        excess_scopes = sorted(set(body.scopes) - set(principal.scopes))
+        if excess_scopes:
+            raise ProblemError(
+                403,
+                "scope-escalation-forbidden",
+                "Forbidden",
+                detail="A credential cannot grant scopes its creator does not hold.",
+                extra={"excess_scopes": excess_scopes},
+            )
+
     raw_key = generate_api_key()
     credential = ApiCredential(
         tenant_id=principal.tenant_id,
@@ -56,13 +67,14 @@ def create_credential(
         name=body.name,
         prefix=key_prefix(raw_key, settings.api_key_prefix_length),
         hashed_key=hash_api_key(raw_key),
-        scopes=body.scopes,
+        scopes=list(body.scopes),
         expires_at=body.expires_at,
     )
     session.add(credential)
     audit(
         session, request, principal, action="api_credential.create", resource_type="api_credential",
-        resource_id=credential.id, detail={"name": body.name},
+        resource_id=credential.id,
+        detail={"name": body.name, "scopes": list(body.scopes)},
     )
     session.commit()
     # Security notice to the tenant's owners/admins (never contains the secret).
@@ -76,7 +88,7 @@ def create_credential(
             {
                 "name": body.name,
                 "prefix": credential.prefix,
-                "scopes": list(body.scopes or []),
+                "scopes": list(body.scopes),
                 "expires_at": body.expires_at.isoformat() if body.expires_at else "never",
                 "organization_name": principal.org.name,
                 "actor_email": principal.user.email,
@@ -89,7 +101,7 @@ def create_credential(
         {
             "name": body.name,
             "prefix": credential.prefix,
-            "scopes": list(body.scopes or []),
+            "scopes": list(body.scopes),
             "expires_at": body.expires_at.isoformat() if body.expires_at else "never",
             "organization_name": principal.org.name,
             "actor_email": principal.user.email,

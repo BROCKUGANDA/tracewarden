@@ -32,6 +32,11 @@ class ProblemError(Exception):
         self.detail = detail
         self.extra = extra or {}
 
+    @property
+    def status_code(self) -> int:
+        """HTTP status alias matching Starlette/FastAPI naming."""
+        return self.status
+
 
 def _request_id(request: Request | None) -> str | None:
     if request is None:

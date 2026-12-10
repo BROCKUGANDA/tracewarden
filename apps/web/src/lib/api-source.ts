@@ -1,12 +1,6 @@
 /**
- * Runtime data source: the FastAPI service when it is reachable, otherwise
- * the clearly-labeled in-process demo data.
- *
- * The API needs an API key for every tenant-scoped route. The credential used
- * is, in order: the signed-in session's verified credential (from /login), or
- * `NEXT_PUBLIC_TRACEWARDEN_API_KEY` as the shared fallback. When neither
- * works, `source()` returns the MOCK_API adapter and every page labels its
- * numbers as simulated.
+ * Browser data source. Authenticated API traffic stays same-origin and is
+ * forwarded by the Next.js server with the encrypted HttpOnly API session.
  */
 import {
   MOCK_API,
@@ -16,16 +10,9 @@ import {
   type MetricSource,
   type TracewardenApi,
 } from "./api";
-import { readSessionApiKey } from "@/stores/session";
 
 export type ApiSource = "live" | "denied" | "mock" | "checking" | "error";
 
-/** The active credential: the signed-in session's key, else the shared key. */
-function activeApiKey(): string {
-  return readSessionApiKey() ?? API_KEY;
-}
-
-/** What /api/v1/me reports about the configured key. */
 export interface ApiIdentity {
   role: string;
   organizationSlug: string;
@@ -35,100 +22,122 @@ export interface ApiIdentity {
 export interface ApiStatus {
   source: ApiSource;
   mode: DataMode;
+  /** Same-origin API proxy path. The upstream URL is server-only. */
   baseUrl: string;
-  /** Human-readable reason when not live. */
   detail: string;
   checkedAt: string;
   identity?: ApiIdentity;
 }
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_TRACEWARDEN_API_URL ?? "http://localhost:8000";
-export const API_KEY = process.env.NEXT_PUBLIC_TRACEWARDEN_API_KEY ?? "";
+export const API_BASE_URL = "/api/backend";
 
-/** The HTTP adapter when a key is configured, else the mock adapter. */
 export function configuredApi(): TracewardenApi {
-  const key = activeApiKey();
-  return key ? createHttpApi(API_BASE_URL, key) : MOCK_API;
+  return createHttpApi(API_BASE_URL);
 }
 
-/**
- * Probe the API once. Resolves to a status; never throws.
- * `fetchImpl` is injectable so it can be tested without a server.
- */
-export async function probeApi(
-  fetchImpl: typeof fetch = fetch,
-  baseUrl = API_BASE_URL,
-  key = activeApiKey(),
-): Promise<ApiStatus> {
+/** Check the encrypted server session without reading or sending a browser key. */
+export async function probeApi(fetchImpl: typeof fetch = fetch): Promise<ApiStatus> {
   const checkedAt = new Date().toISOString();
-  if (!key) {
-    return {
-      source: "mock",
-      mode: "simulated",
-      baseUrl,
-      detail: `No credential signed in (and NEXT_PUBLIC_TRACEWARDEN_API_KEY unset); showing clearly-labeled demo data. The API at ${baseUrl} requires authentication.`,
-      checkedAt,
-    };
-  }
   try {
-    // /me proves the key works and tells us the role. 403 means the key is
-    // valid but the tenant's role is too low: privileged data stays locked.
-    const res = await fetchImpl(`${baseUrl}/api/v1/me`, {
-      headers: { Accept: "application/json", Authorization: `Bearer ${key}` },
+    const res = await fetchImpl("/api/auth/session", {
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
       signal: AbortSignal.timeout(3000),
     });
+    if (res.status === 401) {
+      return {
+        source: "mock",
+        mode: "simulated",
+        baseUrl: API_BASE_URL,
+        detail: "No verified API session; showing clearly-labeled demo data.",
+        checkedAt,
+      };
+    }
     if (res.status === 403) {
       return {
         source: "denied",
         mode: "simulated",
-        baseUrl,
-        detail: "API key authenticated but its role cannot access this tenant's data.",
+        baseUrl: API_BASE_URL,
+        detail: "The API credential is valid but cannot access this workspace.",
         checkedAt,
       };
     }
     if (!res.ok) {
-      return { source: "error", mode: "simulated", baseUrl, detail: `API identity check returned ${res.status}; showing demo data.`, checkedAt };
+      return {
+        source: "error",
+        mode: "simulated",
+        baseUrl: API_BASE_URL,
+        detail: "The TRACEWARDEN API session check returned " + res.status + ".",
+        checkedAt,
+      };
     }
-    const me = (await res.json()) as { role: string; organization_slug: string; user_email: string };
+
+    const payload = (await res.json()) as {
+      identity?: {
+        role: string;
+        organization_slug: string;
+        user_email: string;
+      };
+    };
+    if (
+      !payload.identity ||
+      typeof payload.identity.role !== "string" ||
+      typeof payload.identity.organization_slug !== "string" ||
+      typeof payload.identity.user_email !== "string"
+    ) {
+      return {
+        source: "error",
+        mode: "simulated",
+        baseUrl: API_BASE_URL,
+        detail: "The TRACEWARDEN API returned an invalid session identity.",
+        checkedAt,
+      };
+    }
     return {
       source: "live",
       mode: "live",
-      baseUrl,
-      detail: `Connected to the TRACEWARDEN API as ${me.role} of ${me.organization_slug}.`,
+      baseUrl: API_BASE_URL,
+      detail:
+        "Connected to the TRACEWARDEN API as " +
+        payload.identity.role +
+        " of " +
+        payload.identity.organization_slug +
+        ".",
       checkedAt,
-      identity: { role: me.role, organizationSlug: me.organization_slug, userEmail: me.user_email },
+      identity: {
+        role: payload.identity.role,
+        organizationSlug: payload.identity.organization_slug,
+        userEmail: payload.identity.user_email,
+      },
     };
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+  } catch {
     return {
       source: "error",
       mode: "simulated",
-      baseUrl,
-      detail: `API unreachable at ${baseUrl} (${reason}); showing clearly-labeled demo data.`,
+      baseUrl: API_BASE_URL,
+      detail: "The same-origin TRACEWARDEN API proxy is unreachable; showing clearly-labeled demo data.",
       checkedAt,
     };
   }
 }
 
-/** Adapter for a status: live only when the probe succeeded. */
 export function sourceFor(status: ApiStatus | undefined): TracewardenApi {
-  if (status?.source === "live") return createHttpApi(status.baseUrl, activeApiKey());
+  if (status?.source === "live") return createHttpApi(status.baseUrl);
   return MOCK_API;
 }
 
-/** Provenance for a labeled number, derived from the current status. */
 export function metricSource(status: ApiStatus | undefined, label: string): MetricSource {
   if (status?.source === "live") {
     return {
-      label: `tracewarden-api ${label}`,
+      label: "tracewarden-api " + label,
       mode: "live",
       observedFrom: OBSERVATION_WINDOW.from,
       observedTo: status.checkedAt,
     };
   }
   return {
-    label: `${label} (simulated${status?.source === "error" ? ", API offline" : ""})`,
+    label: label + " (simulated" + (status?.source === "error" ? ", API offline" : "") + ")",
     mode: "simulated",
     observedFrom: OBSERVATION_WINDOW.from,
     observedTo: OBSERVATION_WINDOW.to,

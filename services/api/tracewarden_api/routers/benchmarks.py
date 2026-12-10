@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tracewarden_api.deps import Principal, get_db, get_principal, require_role
+from tracewarden_api.deps import Principal, get_db, require_role, require_scope
 from tracewarden_api.models import BenchmarkDataset, BenchmarkVersion
 from tracewarden_api.models.base import utcnow
 from tracewarden_api.problems import ProblemError
@@ -32,7 +32,7 @@ class VersionCreate(BaseModel):
 
 @router.get("/datasets", response_model=Page[BenchmarkDatasetOut])
 def list_datasets(
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_scope()),
     session: Session = Depends(get_db),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -79,7 +79,7 @@ def create_dataset(
 @router.get("/datasets/{dataset_id}/versions", response_model=list[BenchmarkVersionOut])
 def list_versions(
     dataset_id: str,
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_scope()),
     session: Session = Depends(get_db),
 ) -> list[BenchmarkVersionOut]:
     dataset = session.scalar(

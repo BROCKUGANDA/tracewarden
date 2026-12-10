@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +23,12 @@ class Settings(BaseSettings):
     service_version: str = "0.1.0"
     host: str = "127.0.0.1"
     port: int = 8095
+
+    # Private API-to-service authentication and multi-replica replay protection.
+    internal_auth_secret: str = Field(default="", repr=False)
+    redis_url: str = ""
+    internal_auth_max_clock_skew_seconds: int = Field(default=60, ge=1, le=300)
+    max_response_bytes: int = Field(default=16 * 1024 * 1024, ge=1024, le=64 * 1024 * 1024)
 
     # Storage
     storage_root: Path = Field(default=Path(".tracewarden/ingestion"))
@@ -65,6 +73,33 @@ class Settings(BaseSettings):
 
     # Data classification ceiling for the deployment
     max_data_classification: str = "restricted"
+
+    @model_validator(mode="after")
+    def validate_private_service_settings(self) -> Settings:
+        secret_length = len(self.internal_auth_secret.encode("utf-8"))
+        if self.internal_auth_secret and secret_length < 32:
+            raise ValueError("TW_INGESTION_INTERNAL_AUTH_SECRET must be at least 32 bytes")
+
+        try:
+            is_loopback = ipaddress.ip_address(self.host).is_loopback
+        except ValueError:
+            is_loopback = self.host.casefold() == "localhost"
+
+        if not is_loopback:
+            if not self.internal_auth_secret:
+                raise ValueError(
+                    "TW_INGESTION_INTERNAL_AUTH_SECRET is required when binding beyond loopback"
+                )
+            parsed_redis_url = urlsplit(self.redis_url)
+            if parsed_redis_url.scheme not in {"redis", "rediss"} or not parsed_redis_url.hostname:
+                raise ValueError(
+                    "TW_INGESTION_REDIS_URL must configure shared replay protection when binding beyond loopback"
+                )
+        elif self.redis_url:
+            parsed_redis_url = urlsplit(self.redis_url)
+            if parsed_redis_url.scheme not in {"redis", "rediss"} or not parsed_redis_url.hostname:
+                raise ValueError("TW_INGESTION_REDIS_URL must include a redis:// or rediss:// host")
+        return self
 
     @property
     def supported_majors(self) -> frozenset[str]:

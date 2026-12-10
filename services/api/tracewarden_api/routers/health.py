@@ -15,7 +15,7 @@ def healthz() -> dict[str, str]:
     return {"status": "ok", "version": get_settings().version}
 
 
-@router.get("/readyz", summary="Readiness probe (checks the database)")
+@router.get("/readyz", summary="Readiness probe (checks required backing services)")
 def readyz(request: Request, response: Response) -> dict[str, str]:
     factory = request.app.state.session_factory
     try:
@@ -23,5 +23,10 @@ def readyz(request: Request, response: Response) -> dict[str, str]:
             session.execute(text("SELECT 1"))
     except Exception:
         response.status_code = 503
-        return {"status": "unavailable", "database": "error"}
-    return {"status": "ok", "database": "ok"}
+        return {"status": "unavailable", "database": "error", "rate_limiter": "unknown"}
+    try:
+        request.app.state.rate_limiter.ping()
+    except Exception:
+        response.status_code = 503
+        return {"status": "unavailable", "database": "ok", "rate_limiter": "error"}
+    return {"status": "ok", "database": "ok", "rate_limiter": "ok"}

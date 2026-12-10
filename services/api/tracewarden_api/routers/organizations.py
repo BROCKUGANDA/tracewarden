@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tracewarden_api.deps import Principal, get_db, get_principal, require_role
+from tracewarden_api.deps import Principal, get_db, require_role, require_scope
 from tracewarden_api.models import Membership, Role, User
 from tracewarden_api.problems import ProblemError
 from tracewarden_api.routers._helpers import audit
@@ -34,7 +34,7 @@ def _member_out(membership: Membership, user: User, role: Role) -> MemberOut:
 
 
 @router.get("/current", response_model=OrganizationOut)
-def get_current_org(principal: Principal = Depends(get_principal)) -> OrganizationOut:
+def get_current_org(principal: Principal = Depends(require_scope())) -> OrganizationOut:
     return OrganizationOut.model_validate(principal.org)
 
 
@@ -58,7 +58,7 @@ def update_current_org(
 
 @router.get("/current/members", response_model=list[MemberOut])
 def list_members(
-    principal: Principal = Depends(get_principal), session: Session = Depends(get_db)
+    principal: Principal = Depends(require_scope()), session: Session = Depends(get_db)
 ) -> list[MemberOut]:
     rows = session.execute(
         select(Membership, User, Role)

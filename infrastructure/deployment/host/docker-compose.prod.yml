@@ -19,10 +19,12 @@
 name: tracewarden
 
 x-api-env: &api-env
-  TRACEWARDEN_ENV: production
+  TRACEWARDEN_ENVIRONMENT: production
   TRACEWARDEN_DATABASE_URL: postgresql+psycopg://tracewarden:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/tracewarden
-  TRACEWARDEN_REDIS_URL: redis://redis:6379/0
+  TRACEWARDEN_RATE_LIMIT_BACKEND: redis
+  TRACEWARDEN_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
   TRACEWARDEN_API_KEY: ${TRACEWARDEN_API_KEY:?set TRACEWARDEN_API_KEY}
+  TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY: ${TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY:?set TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY}
   TRACEWARDEN_CORS_ORIGINS: ${TRACEWARDEN_CORS_ORIGINS:-http://57.130.80.158:3102}
   TRACEWARDEN_VERSION: ${TRACEWARDEN_VERSION:-dev}
   TRACEWARDEN_PAYMENT_PROVIDER: ${TRACEWARDEN_PAYMENT_PROVIDER:-paystack}
@@ -35,6 +37,17 @@ x-api-env: &api-env
   TRACEWARDEN_EMAIL_OVERRIDE_RECIPIENT: ${TRACEWARDEN_EMAIL_OVERRIDE_RECIPIENT:-}
   TRACEWARDEN_OWNER_NOTIFY_EMAIL: ${TRACEWARDEN_OWNER_NOTIFY_EMAIL:-}
   TRACEWARDEN_PROVISION_TOKEN: ${TRACEWARDEN_PROVISION_TOKEN:-}
+
+x-webhook-worker-env: &webhook-worker-env
+  TRACEWARDEN_ENVIRONMENT: production
+  # The worker is not exposed to API traffic and does not consume API quotas.
+  TRACEWARDEN_RATE_LIMIT_PER_MINUTE: "0"
+  TRACEWARDEN_DATABASE_URL: postgresql+psycopg://tracewarden:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/tracewarden
+  TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY: ${TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY:?set TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY}
+  TRACEWARDEN_WEBHOOK_DELIVERY_MODE: http
+  TRACEWARDEN_WEBHOOK_DELIVERY_POLL_SECONDS: ${TRACEWARDEN_WEBHOOK_DELIVERY_POLL_SECONDS:-1}
+  TRACEWARDEN_WEBHOOK_DELIVERY_LEASE_SECONDS: ${TRACEWARDEN_WEBHOOK_DELIVERY_LEASE_SECONDS:-60}
+  TRACEWARDEN_WEBHOOK_DELIVERY_BATCH_SIZE: ${TRACEWARDEN_WEBHOOK_DELIVERY_BATCH_SIZE:-100}
 
 services:
   postgres:
@@ -54,10 +67,12 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    command: ["sh", "-c", "umask 077; printf 'appendonly yes\\nrequirepass %s\\n' \"$$REDIS_PASSWORD\" > /run/redis.conf; exec redis-server /run/redis.conf"]
     volumes: ["redis-data:/data"]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -86,15 +101,27 @@ services:
     labels:
       org.opencontainers.image.version: ${TRACEWARDEN_VERSION:-dev}
 
+  webhook-worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    image: ghcr.io/${GHCR_OWNER:-local}/tracewarden-api:${TRACEWARDEN_VERSION:-dev}
+    command: ["sh", "-c", "cd services/api && uv run python -m tracewarden_api.webhook_worker"]
+    restart: unless-stopped
+    environment: *webhook-worker-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+
   web:
     build:
       context: .
       dockerfile: infrastructure/docker/web.Dockerfile
-      args:
-        NEXT_PUBLIC_TRACEWARDEN_API_URL: ${NEXT_PUBLIC_TRACEWARDEN_API_URL:-http://57.130.80.158:8000}
-        NEXT_PUBLIC_TRACEWARDEN_API_KEY: ${NEXT_PUBLIC_TRACEWARDEN_API_KEY:-}
     image: ghcr.io/${GHCR_OWNER:-local}/tracewarden-web:${TRACEWARDEN_VERSION:-dev}
     restart: unless-stopped
+    environment:
+      TRACEWARDEN_API_URL: ${TRACEWARDEN_API_URL:-http://api:8000}
+      TRACEWARDEN_WEB_SESSION_SECRET: ${TRACEWARDEN_WEB_SESSION_SECRET:?Set TRACEWARDEN_WEB_SESSION_SECRET}
     ports: ["3102:3000"]
     depends_on: ["api"]
     labels:

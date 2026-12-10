@@ -95,3 +95,28 @@ def test_members_only_listed_for_own_tenant(client, tenants):
         "/api/v1/organizations/current/members", headers=auth(alpha)
     ).json()
     assert all(m["email"].endswith("@alpha.test") for m in members)
+
+
+def test_authenticated_session_filter_hides_other_tenant_rows(client, app, tenants):
+    from sqlalchemy import select
+
+    from tracewarden_api.models.traces import TraceRecord
+
+    alpha, beta = tenants["alpha"], tenants["beta"]
+    record = _ingest(client, alpha)
+    with app.state.session_factory() as session:
+        session.info["tenant_id"] = beta.org.id
+        assert session.scalar(select(TraceRecord).where(TraceRecord.id == record["id"])) is None
+
+
+def test_authenticated_session_rejects_cross_tenant_orm_writes(app, tenants):
+    import pytest
+
+    from tracewarden_api.models.traces import TraceRecord
+
+    alpha, beta = tenants["alpha"], tenants["beta"]
+    with app.state.session_factory() as session:
+        session.info["tenant_id"] = beta.org.id
+        session.add(TraceRecord(tenant_id=alpha.org.id))
+        with pytest.raises(ValueError, match="must match the authenticated session tenant"):
+            session.flush()

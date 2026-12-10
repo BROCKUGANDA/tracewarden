@@ -83,6 +83,7 @@ def _structural_issues(challenge: Challenge) -> list[ValidationIssue]:
 
 def validate_challenge(payload: dict[str, object], limits: ResourceLimits) -> ValidatedChallenge:
     """Parse and fully validate a challenge payload, or raise ChallengeValidationError."""
+    limits.check_string_fields(payload)
     try:
         challenge = Challenge.model_validate(payload)
     except ValidationError as exc:

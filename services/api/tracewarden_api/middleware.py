@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-import time
+import asyncio
+import hashlib
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
 
@@ -10,8 +12,12 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from tracewarden_api.problems import ProblemError, problem_response
+from tracewarden_api.rate_limiting import InMemoryRateLimiter, RateLimiter
+
 REQUEST_ID_HEADER = "X-Request-ID"
 _MAX_LEN = 128
+logger = logging.getLogger("tracewarden.api.middleware")
 
 
 def _sanitize(candidate: str | None) -> str:
@@ -78,79 +84,230 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class RequestBodyLimitMiddleware:
+    """Bound API request bodies using both declared and streamed byte counts.
+
+    The content-length check rejects oversized requests before route work. The
+    receive wrapper also handles chunked requests where no length is declared.
+    This is an in-process guard; the reverse proxy should enforce a matching or
+    smaller limit before accepting large uploads from the network.
+    """
+
+    def __init__(self, app, max_body_bytes: int = 10 * 1024 * 1024, scope: str = "/api/v1") -> None:
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+        self.scope = scope.rstrip("/")
+
+    class _BodyTooLarge(BaseException):
+        """Abort request parsing without being converted into a body-validation 400."""
+
+    async def _reject(
+        self,
+        scope: dict,
+        receive: Callable[[], Awaitable[dict]],
+        send: Callable[[dict], Awaitable[None]],
+        *,
+        status: int,
+        code: str,
+        title: str,
+        detail: str,
+    ) -> None:
+        request_id = scope.get("state", {}).get("request_id")
+        response = problem_response(
+            status=status,
+            code=code,
+            title=title,
+            detail=detail,
+            instance=scope.get("path"),
+            request_id=request_id,
+        )
+        await response(scope, receive, send)
+
+    async def __call__(
+        self,
+        scope: dict,
+        receive: Callable[[], Awaitable[dict]],
+        send: Callable[[dict], Awaitable[None]],
+    ) -> None:
+        path = str(scope.get("path", ""))
+        in_api_scope = path == self.scope or path.startswith(f"{self.scope}/")
+        if scope.get("type") != "http" or self.max_body_bytes <= 0 or not in_api_scope:
+            await self.app(scope, receive, send)
+            return
+
+        content_lengths = [
+            value for name, value in scope.get("headers", ()) if name.lower() == b"content-length"
+        ]
+        if len(content_lengths) > 1:
+            await self._reject(
+                scope,
+                receive,
+                send,
+                status=400,
+                code="invalid-content-length",
+                title="Bad Request",
+                detail="Request must contain at most one Content-Length header.",
+            )
+            return
+        if content_lengths:
+            try:
+                raw_length = content_lengths[0].decode("ascii")
+                if not raw_length.isdigit():
+                    raise ValueError("Content-Length must be a non-negative integer")
+                declared_length = int(raw_length)
+            except (UnicodeDecodeError, ValueError):
+                await self._reject(
+                    scope,
+                    receive,
+                    send,
+                    status=400,
+                    code="invalid-content-length",
+                    title="Bad Request",
+                    detail="Content-Length must be a non-negative integer.",
+                )
+                return
+            if declared_length > self.max_body_bytes:
+                await self._reject(
+                    scope,
+                    receive,
+                    send,
+                    status=413,
+                    code="payload-too-large",
+                    title="Payload Too Large",
+                    detail=f"Request body exceeds the {self.max_body_bytes}-byte limit.",
+                )
+                return
+
+        received = 0
+
+        async def bounded_receive() -> dict:
+            nonlocal received
+            message = await receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_body_bytes:
+                    raise self._BodyTooLarge()
+            return message
+
+        try:
+            await self.app(scope, bounded_receive, send)
+        except self._BodyTooLarge:
+            await self._reject(
+                scope,
+                receive,
+                send,
+                status=413,
+                code="payload-too-large",
+                title="Payload Too Large",
+                detail=f"Request body exceeds the {self.max_body_bytes}-byte limit.",
+            )
+
+
 # --------------------------------------------------------------------------- #
-# Rate limiting (local adapter)
+# Rate limiting (local and shared adapters)
 # --------------------------------------------------------------------------- #
 
 # Paths that must stay reachable even under throttle: health probes and
 # contract/discovery documents.
 _RATE_LIMIT_EXEMPT = ("/healthz", "/readyz", "/openapi.json", "/docs", "/redoc")
 
-_MINUTE_SECONDS = 60.0
-
-
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Fixed-window per-identity request limiter.
+    """Apply shared credential/IP and tenant-wide fixed-window limits."""
 
-    This is the deterministic local adapter: one process, in-memory windows,
-    keyed by API credential (or client IP when unauthenticated). Production
-    swaps in a Redis-backed limiter behind the same constructor signature so
-    limits hold across replicas - see docs/planning/task-register.md.
-    """
-
-    def __init__(self, app, limit_per_minute: int = 600, scope: str = "/api/") -> None:
+    def __init__(
+        self,
+        app,
+        limit_per_minute: int = 600,
+        scope: str = "/api/v1",
+        limiter: RateLimiter | None = None,
+    ) -> None:
         super().__init__(app)
         self.limit = limit_per_minute
-        self.scope = scope
-        self._windows: dict[str, tuple[float, int]] = {}
+        self.scope = scope.rstrip("/")
+        self.limiter = limiter or InMemoryRateLimiter()
+
+    @staticmethod
+    def _credential_bucket(value: str) -> str:
+        # Do not put credentials or their public lookup prefixes into Redis.
+        digest = hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()
+        return f"credential:{digest}"
 
     def _identity(self, request: Request) -> str:
         auth = request.headers.get("authorization", "")
-        if auth.startswith("Bearer "):
-            # Use the key prefix, never the full secret, as the bucket key.
-            return f"key:{auth[7:][:12]}"
+        if auth:
+            scheme, _, value = auth.partition(" ")
+            if scheme.casefold() == "bearer" and value.strip():
+                return self._credential_bucket(value.strip())
+            return self._credential_bucket(f"invalid-auth:{auth[:512]}")
         api_key = request.headers.get("x-api-key", "")
         if api_key:
-            return f"key:{api_key[:12]}"
+            return self._credential_bucket(api_key)
         client = request.client.host if request.client else "unknown"
-        return f"ip:{client}"
+        return f"client:{client}"
+
+    @staticmethod
+    def _limited_response(request: Request, *, status: int, code: str, detail: str) -> JSONResponse:
+        headers = {"Retry-After": "1"} if status == 503 else {}
+        return JSONResponse(
+            status_code=status,
+            content={
+                "type": f"https://tracewarden.dev/problems/{code}",
+                "title": "Too Many Requests" if status == 429 else "Service Unavailable",
+                "status": status,
+                "code": code,
+                "detail": detail,
+                "instance": str(request.url.path),
+            },
+            headers=headers,
+        )
+
+    @staticmethod
+    def _apply_limit_headers(response: Response, decision) -> None:
+        response.headers["X-RateLimit-Limit"] = str(decision.limit)
+        response.headers["X-RateLimit-Remaining"] = str(decision.remaining)
+        if not decision.allowed:
+            response.headers["Retry-After"] = str(decision.retry_after)
 
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if self.limit <= 0 or not request.url.path.startswith(self.scope):
+        path = request.url.path
+        in_scope = path == self.scope or path.startswith(f"{self.scope}/")
+        if self.limit <= 0 or not in_scope:
             return await call_next(request)
         if any(request.url.path.startswith(p) for p in _RATE_LIMIT_EXEMPT):
             return await call_next(request)
 
-        now = time.monotonic()
         identity = self._identity(request)
-        window_start, count = self._windows.get(identity, (now, 0))
-        if now - window_start >= _MINUTE_SECONDS:
-            window_start, count = now, 0
-        count += 1
-        self._windows[identity] = (window_start, count)
-
-        remaining = max(self.limit - count, 0)
-        if count > self.limit:
-            retry_after = int(max(_MINUTE_SECONDS - (now - window_start), 1))
-            return JSONResponse(
-                status_code=429,
-                content={
-                    "type": "https://tracewarden.dev/problems/rate-limited",
-                    "title": "Too Many Requests",
-                    "status": 429,
-                    "detail": "Rate limit exceeded. Retry after the window resets.",
-                    "instance": str(request.url.path),
-                },
-                headers={
-                    "Retry-After": str(retry_after),
-                    "X-RateLimit-Limit": str(self.limit),
-                    "X-RateLimit-Remaining": "0",
-                },
+        try:
+            identity_decision = await asyncio.to_thread(
+                self.limiter.consume, identity, limit=self.limit
             )
+        except Exception:
+            logger.warning("Shared rate-limit backend failed; rejecting request", exc_info=True)
+            return self._limited_response(
+                request,
+                status=503,
+                code="rate-limit-unavailable",
+                detail="Request rate limiting is temporarily unavailable.",
+            )
+        if not identity_decision.allowed:
+            response = self._limited_response(
+                request,
+                status=429,
+                code="rate-limited",
+                detail="Rate limit exceeded. Retry after the window resets.",
+            )
+            self._apply_limit_headers(response, identity_decision)
+            return response
 
+        request.state.identity_rate_limit = identity_decision
         response = await call_next(request)
-        response.headers.setdefault("X-RateLimit-Limit", str(self.limit))
-        response.headers.setdefault("X-RateLimit-Remaining", str(remaining))
+        if getattr(request.state, "rate_limit_backend_unavailable", False):
+            response.headers.setdefault("Retry-After", "1")
+            response.headers["X-RateLimit-Limit"] = str(self.limit)
+            response.headers["X-RateLimit-Remaining"] = "0"
+        else:
+            tenant_decision = getattr(request.state, "tenant_rate_limit", None)
+            self._apply_limit_headers(response, tenant_decision or identity_decision)
         return response

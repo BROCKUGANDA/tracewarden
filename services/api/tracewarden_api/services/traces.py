@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tracewarden_core import MinerResponse, Trace
+from tracewarden_core.integrity import event_integrity_hash, verify_event_integrity_hash
 
 from tracewarden_api.models import (
     Challenge,
@@ -103,6 +104,17 @@ def ingest_trace(
     environment_id: str | None,
 ) -> tuple[TraceRecord, MinerResponseRecord | None]:
     _check_scope(session, tenant_id, project_id, environment_id)
+
+    for event in trace.events:
+        if event.integrity_hash is None:
+            event.integrity_hash = event_integrity_hash(event)
+        elif not verify_event_integrity_hash(event):
+            raise ProblemError(
+                422,
+                "invalid-event-integrity-hash",
+                "Unprocessable Entity",
+                detail=f"Event {event.event_id!r} has an integrity hash that does not match its contents.",
+            )
 
     existing = session.scalar(
         select(TraceRecord).where(

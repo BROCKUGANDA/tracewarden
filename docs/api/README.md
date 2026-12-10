@@ -3,6 +3,9 @@
 The API is a FastAPI service in `services/api` exposing the TRACEWARDEN
 platform to the web dashboard, the SDKs and customer integrations.
 
+Signed endpoint management, worker setup, request verification, and retry
+behavior are documented in [webhook delivery](webhook-delivery.md).
+
 ## OpenAPI
 
 FastAPI generates the OpenAPI schema from the code. When the API runs:
@@ -31,6 +34,39 @@ The SDKs read `TRACEWARDEN_API_KEY` from the environment when no key is passed
 explicitly. Unauthenticated local instances may allow anonymous access; never
 assume that in production. 401/403 responses map to `TracewardenAuthError` in
 both SDKs.
+
+## Credential scopes
+
+The API checks both the caller's role and the credential's scope. A role
+cannot grant access omitted by the key, and a scope cannot exceed the caller's
+role. `GET /api/v1/me` remains available to every valid credential so clients
+can inspect the key's identity and assigned scopes.
+
+Read methods require `resource:read`; writes require `resource:write` for the
+matched API v1 route. Supported resources are `traces`, `findings`,
+`credentials`, `organizations`, `benchmarks`, `policies`, `incidents`,
+`webhooks`, and `billing`. `audit:read` and `usage:read` are read-only scopes.
+Unmapped authenticated routes require the generic `api:read` or `api:write`
+scope. The provisioning flow's internal owner credential can carry `*`; API
+credential creation rejects that wildcard.
+
+New credentials default to `traces:read` and `findings:read`; an explicit
+empty scope list is invalid. A caller may delegate only scopes it already
+holds. The migration `f6a4d3b2c1e0` backfills legacy empty-scope credentials to
+those read-only defaults; credentials requiring writes must be reissued with
+explicit scopes. See [the security review](../security/security-review.md#12-api-credential-scopes).
+
+## Trace event integrity
+
+On API ingestion, events without an `integrity_hash` receive a canonical
+`sha256:<lowercase-hex>` digest over the JSON representation of the event with
+the `integrity_hash` field omitted, using sorted keys and compact separators.
+Supplied hashes must match this contract or the trace is rejected. Evidence
+verification recomputes hashes for cited events: missing hashes prevent a
+`verified` verdict and mismatches contradict it. A digest detects changes
+after TRACEWARDEN receives the event; it does not attest to the truth of the
+source event or protect against an attacker who can replace both event and
+digest in storage.
 
 ## Versioning
 
@@ -97,3 +133,12 @@ with TracewardenClient("http://localhost:8000") as client:
 ```
 
 An async Python client (`AsyncTracewardenClient`) mirrors the same methods.
+
+## Web dashboard session and proxy
+
+The browser dashboard does not receive or store an API bearer key. It submits
+the key once to the same-origin Next.js session endpoint; the server validates
+it against `GET /api/v1/me` and stores it in an encrypted, HttpOnly cookie.
+Dashboard API calls use the same-origin BFF proxy, which adds the bearer token
+server-side. See [the web credential contract](web-session.md) for route
+schemas, limits, cookie attributes, and failure behavior.

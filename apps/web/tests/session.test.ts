@@ -24,12 +24,12 @@ describe("API-credential session model", () => {
   const now = Date.UTC(2026, 11, 8, 12, 0, 0);
 
   test("sign-in adopts the API-verified identity and a 12-hour expiry", () => {
-    const s = createSession("twk_test", identity(), now);
+    const s = createSession(identity(), now);
     expect(s.user.email).toBe("ada.okonkwo@example.com");
     expect(s.user.name).toBe("Ada Okonkwo");
     expect(s.user.organization).toBe("Acme Security Operations");
     expect(s.role).toBe("analyst");
-    expect(s.apiKey).toBe("twk_test");
+    expect("apiKey" in s).toBe(false);
     expect(s.identity.tenantId).toBe("t-1");
     expect(s.signedInAt).toBe(now);
     expect(s.expiresAt).toBe(now + SESSION_TTL_MS);
@@ -46,14 +46,14 @@ describe("API-credential session model", () => {
   });
 
   test("sessions expire exactly at the TTL boundary", () => {
-    const s = createSession("twk_test", identity({ role: "viewer" }), now);
+    const s = createSession(identity({ role: "viewer" }), now);
     expect(isSessionExpired(s, now + SESSION_TTL_MS - 1)).toBe(false);
     expect(isSessionExpired(s, now + SESSION_TTL_MS)).toBe(true);
     expect(isSessionExpired(null)).toBe(false);
   });
 
   test("organization falls back to the slug when the name is empty", () => {
-    const s = createSession("twk_test", identity({ organizationName: "" }), now);
+    const s = createSession(identity({ organizationName: "" }), now);
     expect(s.user.organization).toBe("acme");
   });
 

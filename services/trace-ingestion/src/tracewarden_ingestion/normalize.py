@@ -72,6 +72,7 @@ class NormalizationResult:
     trace_id: str
     source_system: str
     schema_version: str
+    submitted_at: datetime
     events: list[CanonicalEvent]
     artifact: dict[str, Any]
     artifact_key: str
@@ -85,6 +86,16 @@ class NormalizationResult:
     @property
     def quarantined(self) -> bool:
         return bool(self.quarantine)
+
+    def core_trace(self) -> dict[str, Any]:
+        trace = Trace(
+            trace_id=self.trace_id,
+            schema_version=self.schema_version,
+            source_system=self.source_system,
+            submitted_at=self.submitted_at,
+            events=Normalizer._to_core_events(self.trace_id, self.events),
+        )
+        return trace.model_dump(mode="json")
 
     @property
     def data_classification(self) -> str:
@@ -285,6 +296,7 @@ class Normalizer:
             trace_id=trace_id,
             source_system=source_system,
             schema_version=declared_version or "1.0.0",
+            submitted_at=submitted,
             events=events,
             artifact=artifact,
             artifact_key=stored.key,

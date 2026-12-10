@@ -78,8 +78,8 @@ describe("api adapters", () => {
   });
 
   test("http adapter targets the configured base url", () => {
-    const http = createHttpApi("http://localhost:8000");
-    expect(http.baseUrl).toBe("http://localhost:8000");
+    const http = createHttpApi();
+    expect(http.baseUrl).toBe("/api/backend");
     expect(http.mode).toBe("live");
   });
 });

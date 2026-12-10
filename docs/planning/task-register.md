@@ -161,9 +161,10 @@ Delivered (verified):
   signed webhooks): services/api.
 - OWASP hardening: `SecurityHeadersMiddleware` (nosniff, frame-deny,
   referrer/permissions/COOP, no-store on `/api/*`) and
-  `RateLimitMiddleware` (per-credential fixed window, 429 problem+json,
-  Retry-After; in-process local adapter, Redis-backed limiter is the
-  production swap) in services/api/tracewarden_api/middleware.py; CORS
+  `RateLimitMiddleware` (per-credential/IP and authenticated per-tenant fixed
+  windows, 429 problem+json, Retry-After; bounded memory adapter for standalone
+  development and shared Redis adapter for Compose/production) in
+  services/api/tracewarden_api/middleware.py; CORS
   restricted to implemented methods. Web: RBAC-aware sign-in (session role
   drives nav), topbar shows the live session role, aria-invalid styling,
   mobile auth lockup.
@@ -265,5 +266,219 @@ because code was merged.
   and `TRACEWARDEN_NETWORK` (`local` | `testnet` | `devnet` | `mainnet`), and
   the docker templates pass both through. A non-local network selects
   `BittensorChainClient` (miners from the real metagraph, dispatch secrets
-  from miners.json). Local registration now honors the requested netuid
-  (it was hardcoded to 1). Tests: `tests/test_cli_config.py`.
+ from miners.json). Local registration now honors the requested netuid
+ (it was hardcoded to 1). Tests: `tests/test_cli_config.py`.
+
+## 2026-12 pass: web credential boundary
+
+- Removed the public build-time API-key path and moved credential validation
+  to same-origin Next.js route handlers.
+- The API key is encrypted with AES-256-GCM into a 12-hour HttpOnly cookie;
+  the browser session stores identity and role only. Authenticated API calls
+  go through a bounded, origin-checked server proxy.
+- Runtime deployment configuration now carries `TRACEWARDEN_API_URL` and a
+  unique `TRACEWARDEN_WEB_SESSION_SECRET`; Docker, host, edge and Kubernetes
+  examples use the server-only settings.
+- Verification: web TypeScript check passed, 60 web tests passed, and the
+  production Next.js build passed. See security review SR-13 and remediation
+  R-13.
+
+## 2026-12 pass: API credential scopes
+
+- Added a catalog of resource read/write scopes and route-derived enforcement
+  at the shared principal dependency. Role checks remain in force, and `/me`
+  remains available for identity and scope inspection.
+- New keys default to `traces:read` and `findings:read`; empty, unknown,
+  duplicate, and wildcard scopes are rejected. Scoped issuers cannot grant
+  scopes they do not hold. The system provisioning flow retains its internal
+  full-access wildcard key.
+- Existing database rows with empty scopes remain unrestricted for compatibility.
+  R-1 stays in progress until those rows are explicitly migrated or revoked.
+- Tests added for read/write enforcement, restricted-key delegation, defaults,
+  invalid scopes, and revocation. The API suite passed: 131 tests. The committed
+  OpenAPI artifact was regenerated from the running app schema.
+
+## 2026-12 pass: API request body limits
+
+- Added `TRACEWARDEN_MAX_REQUEST_BODY_BYTES` with a 10 MiB default and a bounded
+  1 KiB–100 MiB configuration range. The API rejects malformed or oversized
+  `Content-Length` values before route processing and counts streamed body bytes
+  when no usable length is supplied.
+- The stream overflow path aborts parsing and returns a structured 413 response;
+  middleware tests cover declared and streamed over-limit requests.
+- The API suite passed: 134 tests. SR-2 / R-2 remain in progress because the
+  existing fixed-window limiter is process-local and keyed by credential or IP,
+  not a shared per-tenant limit. Production ingress must also enforce a matching
+  or smaller body limit.
+
+## 2026-12 pass: shared tenant rate limits
+
+- Added an atomic Redis fixed-window adapter with SHA-256 bucket keys, bounded
+  client timeouts, and fail-closed API behavior. Authenticated requests now
+  consume a tenant bucket after access-scope checks; the credential/IP bucket
+  remains in place for unauthenticated and per-credential abuse control.
+- Production settings require the Redis backend and Redis authentication. Local
+  and host Compose stacks enable authenticated Redis; `/readyz` reports Redis
+  health, and application startup rejects an unavailable limiter.
+- Added coverage for counter sharing and tenant isolation, multi-credential
+  tenant quotas, production config validation, readiness, and Redis failures.
+  Tests could not be run in this environment because command execution is
+  unavailable; R-2 stays in progress until they run and ingress size limits are
+  aligned.
+
+## 2026-12 pass: align bundled edge request body limit
+
+- Added a 10,485,760-byte request cap to the bundled Caddy `/api/*` handler,
+  matching the API's default 10 MiB middleware cap. Deployments with another
+  reverse proxy must enforce an equal or smaller limit themselves.
+- Re-ran API middleware security and rate-limit tests: 18 passed. Production
+  Redis quota and active ingress still require deployment validation; R-2
+  remains in progress.
+
+## 2026-12 pass: migrate legacy API credential scopes
+
+- Removed the authorization bypass for credentials with an empty scope list.
+  The Alembic migration assigns the existing limited read defaults to legacy
+  empty-scope rows; integrations requiring writes must receive explicitly
+  scoped replacement credentials.
+- Added a regression check for empty-scope principals and a SQLite migration
+  test covering empty, null, and explicitly scoped credentials. Governance and
+  migration tests pass: 17 passed. The migration still must be applied to
+  deployed databases; migrated keys receive only the default read scopes until
+  an owner reissues keys with explicit write permissions.
+
+## 2026-12 pass: repair local miner container configuration
+
+- Local miner Compose services now use the runtime's `TW_MINER_*` and
+  `TW_VALIDATOR_SECRETS` variables, listen on the container network interface,
+  and map distinct host ports to the shared container port. Removed wallet
+  mounts from both miners; the validator retains its wallet mount.
+- `.env.example` documents the local validator secret and correct validator
+  wallet name. Compose YAML parses and structural checks confirm the miner
+  contract and wallet isolation. The Docker CLI is unavailable, so the native
+  `docker compose config` check could not run. R-5 and R-6 are closed in the
+  security register.
+- Miner runtime tests pass: 43 passed. A broad pytest invocation from the
+  workspace root initially collected unrelated packages and failed; rerunning
+  against `services/miner-runtime/tests` passed.
+
+## 2026-12 pass: close security-header and CSRF documentation gap
+
+- The API middleware sets nosniff, frame, referrer, permissions, and opener
+  headers on success and error responses; API tests cover the health and 401
+  paths. The web app configures CSP and HSTS and tests their presence. Mutating
+  web proxy and session routes enforce same-origin Origin checks.
+- The security review and remediation register were stale; updated R-8 to
+  Closed with the implementation and test evidence paths. Runtime edge
+  deployment verification remains environment-specific. API middleware tests
+  pass (15 passed); web header tests are present but could not be run because
+  Bun is not installed in this environment.
+
+## 2026-12 pass: add authenticated-session tenant guard
+
+- Authenticated requests bind the principal tenant to the SQLAlchemy session.
+  ORM selects against `TenantScopedMixin` receive an automatic tenant filter;
+  flushes reject new or dirty tenant-scoped rows owned by another tenant.
+- Direct-session tests cover hidden cross-tenant rows and rejected writes; the
+  endpoint isolation suite passes (8 passed). The full API suite passes:
+  158 tests. Updated the production-settings test fixture to include the
+  required authenticated Redis configuration. This does not protect raw SQL or
+  tenantless trusted workers, so R-10 remains in progress and is not treated as
+  a replacement for PostgreSQL RLS.
+
+## 2026-12 pass: bind evidence verification to event integrity
+
+- Added a versioned canonical SHA-256 event digest contract in `tracewarden-core`.
+  API ingestion seals events without a digest and rejects supplied mismatches.
+  Evidence verification checks cited events; missing hashes limit the outcome
+  to partial verification, and mismatches contradict the finding.
+- Bumped the evidence-check version to 1.1.0. API trace-ingestion tests pass
+  (11 passed); evidence-verification tests pass (33 passed). Digests detect
+  post-receipt mutation but do not prove source truth or resist replacement of
+  both event and digest by an attacker with storage write access.
+
+## 2026-12 pass: close stale billing wiring and miner string-limit findings
+
+- The security review had SR-10/R-11 open even though `billing.router` was
+  already imported into `API_ROUTERS`; the generated OpenAPI includes billing
+  endpoints, and the existing billing tests cover Paystack signature success
+  and tampered-body rejection. Closed the stale wiring item with those evidence
+  paths. The tests were not re-run in this pass.
+- R-12 was still a real gap: `max_string_field_chars` existed in
+  `ResourceLimits` but challenge validation never enforced it. Added an
+  iterative recursive check over string values before Pydantic parsing and a
+  nested event-value regression test. Miner pipeline tests pass: 12 passed.
+
+## 2026-12 pass: legacy webhook destination hardening
+
+- Deprecated the legacy stored-only webhook creation route and documented that
+  it does not send outbound requests. New destinations must use HTTPS and reject
+  URL credentials, fragments, local hostnames, and non-public IP literals.
+- This does not complete SSRF controls for a future sender. DNS pinning,
+  redirect policy, and network egress restrictions remain required before an
+  outbound delivery transport can use these records.
+- Governance tests cover HTTPS acceptance and reject HTTP, local/non-public
+  destinations, URL credentials, and fragments. The full API suite passed:
+  135 tests.
+
+## 2026-12 pass: signed webhook delivery pipeline
+
+- Reused one HTTPS destination validator across the legacy API, signed endpoint
+  API, service layer, and outbound transport. The transport validates every DNS
+  answer, pins the socket to a public numeric IP, preserves TLS hostname checks,
+  ignores proxy environment variables, and does not follow redirects.
+- Added encrypted-at-rest endpoint signing secrets, tenant/endpoint-bound AES-GCM
+  ciphertext, persisted delivery leases, a separate worker CLI, and production
+  Compose/Kubernetes worker manifests. The worker records preflight failures,
+  retries network/timeout/throttling/server errors, and dead-letters permanent
+  4xx responses. New existing endpoints require a one-time secret rotation.
+- Analysis success/failure and high-severity findings now enqueue tenant-scoped
+  webhook events in the same database transaction as their records.
+- The API suite passes: 148 tests, with one Starlette/httpx deprecation warning.
+  The generated OpenAPI file round-trips against `app.openapi()`, deployment
+  YAML parses, and `git diff --check` passes.
+- Production egress rules, managed-key provisioning, migration execution, and a
+  controlled external-recipient test remain operational release steps. Local
+  transport tests are synthetic and do not claim an external endpoint worked.
+
+## 2026-12 pass: adapter gateway completion and v0.3.0 release
+
+- Inventory against the master brief found the adapter-ingestion gateway
+  half-built: schemas (`AdapterTraceIngestRequest/Out`), the
+  `trace_ingestion_idempotency` model, gateway settings, and tests existed,
+  but the `POST /api/v1/traces/adapters` route and its signed internal client
+  did not (2 tests failing with 405). Implemented
+  `services/api/tracewarden_api/services/ingestion_gateway.py` (HMAC-signed
+  requests via `tracewarden-core` internal-auth, nonce replay window on the
+  ingestion side, response-signature verification, streamed response cap,
+  timeout/unavailable mapping) and the route (tenant-scoped idempotency with
+  fingerprint conflict detection, quota, usage, audit). Added
+  `ProblemError.status_code` as a Starlette-parity alias.
+- Regenerated `docs/api/openapi.json` (48 paths, now including
+  `/api/v1/traces/adapters`); export verified deterministic (two runs
+  byte-identical) for the CI diff job.
+- Full re-verification this pass: API 166 passed; trace-ingestion 136;
+  miner 43; validator 63 passed + 6 skipped; benchmark-foundry 88;
+  evidence-verification 33; remediation-sandbox 64; core 28; python-sdk 16;
+  demo-personas 6; web 61 bun tests + `tsc --noEmit` clean + `next build`
+  green; TS packages pass. Secret scan over tracked files finds only test
+  fixtures and docs mentions. `.idea/` and `scripts/tmp/` added to
+  `.gitignore` (IDE state and scratch logs are not release inputs).
+- **GitHub Actions blocker (account-level, not workflow code)**: every run
+  in repo history is `startup_failure` with zero jobs, including GitHub's
+  own Dependabot/Dependency Graph dynamic workflows; the workflow files
+  themselves pass `actionlint` clean and YAML parsing. Until the account's
+  Actions spending limit/budget is fixed in GitHub billing settings, the
+  tag-driven release train cannot execute, so v0.3.0 is promoted by the
+  documented manual host path (sync, env merge, compose up, `/healthz`
+  check). The release workflow's host `.env` template was updated to include
+  `REDIS_PASSWORD` and `TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY`, which
+  the current prod compose requires (repo secrets must be created before
+  the automated path is used).
+- Host promotion for v0.3.0 additionally requires merging three new
+  variables into the host `.env` (they are absent from the 0.2.4-era file):
+  `REDIS_PASSWORD`, `TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY`, and
+  `TRACEWARDEN_WEB_SESSION_SECRET` (all generated on-host, never committed).
+  The legacy `NEXT_PUBLIC_TRACEWARDEN_API_URL` / `NEXT_PUBLIC_TRACEWARDEN_API_KEY`
+  entries are obsolete under the web credential boundary and are left in
+  place (unused) rather than rewritten blindly.

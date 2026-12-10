@@ -13,27 +13,24 @@ import {
 
 interface SessionState {
   session: Session | null;
-  /** Establish a session from a credential already verified against /api/v1/me. */
-  signIn(input: { apiKey: string; identity: ApiIdentity }): void;
+  /** Establish a browser identity from a credential verified by the server. */
+  signIn(input: { identity: ApiIdentity }): void;
   signOut(): void;
   setRole(role: Role): void;
   updateProfile(patch: Partial<Session["user"]>): void;
 }
 
 /**
- * The signed-in identity for this tab. Persisted to SESSION storage (not
- * localStorage): a reload in the same tab keeps the session, a new tab or a
- * closed tab requires signing in again — the credential never outlives the
- * tab it was typed into. The workspace shell refuses to render without one
- * (or past its expiry) and redirects to /login. UI preferences stay in
- * stores/ui.
+ * The verified identity for this tab. The API credential is held only in
+ * the encrypted, HttpOnly server cookie; browser storage contains no secret.
+ * UI preferences stay in stores/ui.
  */
 export const useSessionStore = create<SessionState>()(
   persist(
     (set) => ({
       session: null,
-      signIn: ({ apiKey, identity }) =>
-        set({ session: createSession(apiKey, identity) }),
+      signIn: ({ identity }) =>
+        set({ session: createSession(identity) }),
       signOut: () => set({ session: null }),
       setRole: (role) =>
         set((s) => (s.session ? { session: { ...s.session, role } } : s)),
@@ -71,11 +68,6 @@ export function readPersistedSession(): Session | null {
   } catch {
     return null;
   }
-}
-
-/** The credential for authenticated API calls from this tab, if signed in. */
-export function readSessionApiKey(): string | null {
-  return readPersistedSession()?.apiKey ?? null;
 }
 
 /**

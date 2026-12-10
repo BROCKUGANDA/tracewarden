@@ -16,6 +16,7 @@ from tracewarden_api.config import Settings
 from tracewarden_api.db import init_db
 from tracewarden_api.main import create_app
 from tracewarden_api.models import ApiCredential, Membership, Organization, Role, User
+from tracewarden_api.scopes import SUPPORTED_API_SCOPES
 from tracewarden_api.security import generate_api_key, hash_api_key, key_prefix
 
 
@@ -43,6 +44,7 @@ def _make_tenant(session: Session, slug: str, role_slug: str = "owner") -> Tenan
             name="test key",
             prefix=key_prefix(raw, 8),
             hashed_key=hash_api_key(raw),
+            scopes=sorted(SUPPORTED_API_SCOPES),
         )
     )
     session.commit()

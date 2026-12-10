@@ -21,6 +21,7 @@ from tracewarden_evidence.checks.references import (
     TimestampConsistencyCheck,
 )
 from tracewarden_evidence.checks.response import DuplicateFindingCheck, ProvenanceCheck
+from tracewarden_evidence.checks.integrity import EventIntegrityCheck
 from tracewarden_evidence.verdicts import (
     CHECKS_VERSION,
     VERIFICATION_SCHEMA_VERSION,
@@ -38,6 +39,7 @@ PARTIAL_THRESHOLD = 0.4
 def default_checks() -> list[Check]:
     return [
         EvidenceExistenceCheck(),
+        EventIntegrityCheck(),
         EventReferenceCheck(),
         TimestampConsistencyCheck(),
         CausalChainCheck(),
@@ -125,12 +127,15 @@ class VerificationEngine:
 
 def _status_for(finding, outcomes: list[CheckOutcome], score: float) -> VerificationStatus:
     codes = {str(issue["code"]) for o in outcomes for issue in o.issues}
-    hard_fail = {"contradictory_evidence", "duplicate_finding"} & codes
+    hard_fail = {"contradictory_evidence", "duplicate_finding", "integrity_hash_invalid"} & codes
     unsupported = {"unsupported_claim", "evidence_unresolved", "event_not_found"} & codes
+    missing_integrity = "integrity_hash_missing" in codes
     if hard_fail:
         return VerificationStatus.CONTRADICTED
     if unsupported and score < PARTIAL_THRESHOLD:
         return VerificationStatus.UNSUPPORTED
+    if missing_integrity and score >= PARTIAL_THRESHOLD:
+        return VerificationStatus.PARTIALLY_VERIFIED
     if score >= VERIFIED_THRESHOLD:
         return VerificationStatus.VERIFIED
     if score >= PARTIAL_THRESHOLD:

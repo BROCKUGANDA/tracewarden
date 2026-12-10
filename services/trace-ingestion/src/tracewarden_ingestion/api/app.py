@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -12,6 +14,12 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from ..codes import CATALOG, IngestionErrorCode, IngestionFailure
 from ..config import Settings
+from ..internal_auth import (
+    InternalAuthMiddleware,
+    MemoryReplayGuard,
+    RedisReplayGuard,
+    ReplayGuard,
+)
 from ..jsonio import HardenedJSONError, loads_hardened, to_failure
 from ..ratelimit import RateLimiter, TokenBucketLimiter
 from ..service import IngestionService
@@ -83,20 +91,66 @@ async def _stream_body(request: Request, max_bytes: int) -> bytes:
     return b"".join(chunks)
 
 
-def _decompress(body: bytes, encoding: str) -> bytes:
+def _decompress(body: bytes, encoding: str, *, max_output_bytes: int) -> bytes:
     import zlib
 
     encoding = (encoding or "").lower().strip()
     if encoding in ("", "identity"):
+        if len(body) > max_output_bytes:
+            raise IngestionFailure(
+                IngestionErrorCode.PAYLOAD_TOO_LARGE,
+                f"body exceeds limit {max_output_bytes} bytes",
+            )
         return body
     if encoding == "gzip":
-        return zlib.decompress(body, 16 + zlib.MAX_WBITS)
-    if encoding == "deflate":
-        return zlib.decompress(body)
-    raise IngestionFailure(
-        IngestionErrorCode.UNSUPPORTED_CONTENT_ENCODING,
-        f"Content-Encoding {encoding!r} is not supported (use gzip or deflate)",
-    )
+        decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    elif encoding == "deflate":
+        decoder = zlib.decompressobj()
+    else:
+        raise IngestionFailure(
+            IngestionErrorCode.UNSUPPORTED_CONTENT_ENCODING,
+            f"Content-Encoding {encoding!r} is not supported (use gzip or deflate)",
+        )
+
+    output: list[bytes] = []
+    total = 0
+    try:
+        for offset in range(0, len(body), 64 * 1024):
+            pending = body[offset:offset + 64 * 1024]
+            while pending:
+                part = decoder.decompress(pending, max_output_bytes - total + 1)
+                total += len(part)
+                if total > max_output_bytes:
+                    raise IngestionFailure(
+                        IngestionErrorCode.PAYLOAD_TOO_LARGE,
+                        f"decompressed body exceeds limit {max_output_bytes} bytes",
+                    )
+                if part:
+                    output.append(part)
+                remaining = decoder.unconsumed_tail
+                if remaining == pending and not part:
+                    raise IngestionFailure(
+                        IngestionErrorCode.INVALID_JSON, "compressed body could not be decoded"
+                    )
+                pending = remaining
+        tail = decoder.flush(max_output_bytes - total + 1)
+    except zlib.error as exc:
+        raise IngestionFailure(
+            IngestionErrorCode.INVALID_JSON, "compressed body is invalid"
+        ) from exc
+    total += len(tail)
+    if total > max_output_bytes:
+        raise IngestionFailure(
+            IngestionErrorCode.PAYLOAD_TOO_LARGE,
+            f"decompressed body exceeds limit {max_output_bytes} bytes",
+        )
+    if tail:
+        output.append(tail)
+    if not decoder.eof or decoder.unused_data:
+        raise IngestionFailure(
+            IngestionErrorCode.INVALID_JSON, "compressed body is incomplete or has trailing data"
+        )
+    return b"".join(output)
 
 
 def _problem(failure: IngestionFailure) -> JSONResponse:
@@ -107,8 +161,9 @@ def _problem(failure: IngestionFailure) -> JSONResponse:
     )
 
 
-def _tenant(header_value: str | None, settings: Settings) -> str:
-    return header_value or settings.default_tenant
+def _tenant(header_value: str | None, settings: Settings, request: Request | None = None) -> str:
+    trusted_tenant = getattr(request.state, "trusted_tenant_id", None) if request else None
+    return trusted_tenant or header_value or settings.default_tenant
 
 
 def create_app(
@@ -117,14 +172,35 @@ def create_app(
     service: IngestionService | None = None,
     limiter: RateLimiter | None = None,
     uploads: UploadManager | None = None,
+    replay_guard: ReplayGuard | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
+    replay_guard = replay_guard or (
+        RedisReplayGuard(settings.redis_url) if settings.redis_url else MemoryReplayGuard()
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if getattr(app.state, "uploads", None) is not None:
+        sweeper: asyncio.Task[None] | None = None
+        try:
+            if isinstance(app.state.replay_guard, RedisReplayGuard):
+                await app.state.replay_guard.ping()
             app.state.uploads.sweep_expired()
-        yield
+
+            async def sweep_uploads() -> None:
+                while True:
+                    await asyncio.sleep(min(settings.upload_session_ttl_seconds, 60))
+                    app.state.uploads.sweep_expired()
+
+            sweeper = asyncio.create_task(sweep_uploads())
+            yield
+        finally:
+            if sweeper is not None:
+                sweeper.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await sweeper
+            if isinstance(app.state.replay_guard, RedisReplayGuard):
+                await app.state.replay_guard.close()
 
     app = FastAPI(
         title="TRACEWARDEN Trace Ingestion",
@@ -149,9 +225,15 @@ def create_app(
     )
     app.state.metrics = Metrics()
     app.state.storage = app.state.service.storage
+    app.state.replay_guard = replay_guard
 
     _install_exception_handlers(app)
     _install_routes(app)
+    app.add_middleware(
+        InternalAuthMiddleware,
+        settings=settings,
+        replay_guard=replay_guard,
+    )
     return app
 
 
@@ -175,14 +257,14 @@ def _install_routes(app: FastAPI) -> None:
     settings: Settings = app.state.settings
 
     def check_rate(request: Request, response: Response | None = None, cost: int = 1) -> None:
-        tenant = _tenant(request.headers.get(settings.tenant_header), settings)
+        tenant = _tenant(request.headers.get(settings.tenant_header), settings, request)
         decision = app.state.limiter.check(tenant, cost)
         headers = decision.headers()
         if response is not None:
             for key, value in headers.items():
                 response.headers[key] = value
         if not decision.allowed:
-            app.state.metrics.inc("tracewarden_ingestion_rate_limited_total", tenant=tenant)
+            app.state.metrics.inc("tracewarden_ingestion_rate_limited_total")
             raise RateLimited(
                 IngestionFailure(
                     IngestionErrorCode.RATE_LIMITED,
@@ -224,7 +306,7 @@ def _install_routes(app: FastAPI) -> None:
         data_classification: str | None = Query(default=None),
     ) -> dict[str, Any]:
         check_rate(request, response)
-        tenant = _tenant(x_tenant_id, settings)
+        tenant = _tenant(x_tenant_id, settings, request)
         content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if content_type not in _JSON_TYPES:
             raise IngestionFailure(
@@ -235,7 +317,11 @@ def _install_routes(app: FastAPI) -> None:
         if not body:
             raise IngestionFailure(IngestionErrorCode.EMPTY_BODY, "request body is empty")
         try:
-            body = _decompress(body, request.headers.get("content-encoding", ""))
+            body = _decompress(
+                body,
+                request.headers.get("content-encoding", ""),
+                max_output_bytes=settings.max_payload_bytes,
+            )
         except IngestionFailure:
             raise
         except Exception as exc:  # zlib.error
@@ -266,8 +352,10 @@ def _install_routes(app: FastAPI) -> None:
             adapter_name = raw_adapter if isinstance(raw_adapter, str) else adapter_name
             payload = payload["payload"]
             for key, value in envelope.items():
-                if key in {"adapter", "payload", "idempotency_key", "trace_id", "source_system",
-                           "schema_version", "data_classification"}:
+                if key in {
+                    "adapter", "payload", "idempotency_key", "submission_id", "trace_id",
+                    "source_system", "schema_version", "data_classification",
+                }:
                     continue
                 raise IngestionFailure(
                     IngestionErrorCode.INVALID_ENVELOPE,
@@ -278,8 +366,10 @@ def _install_routes(app: FastAPI) -> None:
             schema_version = envelope.get("schema_version", schema_version)
             data_classification = envelope.get("data_classification", data_classification)
             idempotency_key = envelope.get("idempotency_key", idempotency_key)
+            submission_id = envelope.get("submission_id")
             source_system = envelope.get("source_system")
         else:
+            submission_id = None
             source_system = None
 
         record, replayed = app.state.service.submit(
@@ -293,15 +383,27 @@ def _install_routes(app: FastAPI) -> None:
                 data_classification if isinstance(data_classification, str) else None
             ),
             idempotency_key=idempotency_key,
+            submission_id=submission_id if isinstance(submission_id, str) else None,
         )
         app.state.metrics.inc(
-            "tracewarden_ingestion_submissions_total", tenant=tenant,
+            "tracewarden_ingestion_submissions_total",
             status="replayed" if replayed else record.status,
         )
         response.headers["Idempotent-Replayed"] = "true" if replayed else "false"
         body_out = record.result.status_payload()
         body_out["submission_id"] = record.submission_id
         body_out["replayed"] = replayed
+        body_out["normalized_trace"] = record.result.core_trace()
+        body_out["normalization"] = {
+            "status": record.status,
+            "redaction": record.result.artifact["redaction"],
+            "quarantine": record.result.quarantine,
+            "artifact": {
+                "key": record.result.artifact_key,
+                "sha256": record.result.artifact_sha256,
+                "size": record.result.artifact_size,
+            },
+        }
         return body_out
 
     # --- status ----------------------------------------------------------
@@ -311,20 +413,27 @@ def _install_routes(app: FastAPI) -> None:
         x_tenant_id: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_rate(request, response)
-        tenant = _tenant(x_tenant_id, settings)
-        record = app.state.service.get_by_trace(trace_id)
+        tenant = _tenant(x_tenant_id, settings, request)
+        record = app.state.service.get_by_trace(tenant, trace_id)
         if record is None:
             raise IngestionFailure(
                 IngestionErrorCode.UPLOAD_NOT_FOUND, f"trace {trace_id!r} not found"
             )
         out = record.result.status_payload()
         out["submission_id"] = record.submission_id
-        out["tenant_id"] = tenant if tenant else settings.default_tenant
+        out["tenant_id"] = record.tenant_id
         return out
 
     @app.get("/api/v1/submissions/{submission_id}", tags=["traces"])
-    def get_submission(submission_id: str) -> dict[str, Any]:
-        record = app.state.service.get_submission(submission_id)
+    def get_submission(
+        submission_id: str,
+        request: Request,
+        response: Response,
+        x_tenant_id: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        check_rate(request, response)
+        tenant = _tenant(x_tenant_id, settings, request)
+        record = app.state.service.get_submission(tenant, submission_id)
         if record is None:
             raise IngestionFailure(
                 IngestionErrorCode.UPLOAD_NOT_FOUND, f"submission {submission_id!r} not found"
@@ -341,7 +450,7 @@ def _install_routes(app: FastAPI) -> None:
         x_tenant_id: str | None = Header(default=None),
     ) -> dict[str, Any]:
         check_rate(request, response)
-        tenant = _tenant(x_tenant_id, settings)
+        tenant = _tenant(x_tenant_id, settings, request)
         session = app.state.uploads.create(
             tenant, total_bytes=total_bytes, sha256=sha256, adapter=adapter
         )
@@ -354,25 +463,43 @@ def _install_routes(app: FastAPI) -> None:
         }
 
     @app.get("/api/v1/uploads/{upload_id}", tags=["uploads"])
-    def get_upload(upload_id: str) -> dict[str, Any]:
-        return app.state.uploads.describe(app.state.uploads.get(upload_id))
+    def get_upload(
+        upload_id: str,
+        request: Request,
+        response: Response,
+        x_tenant_id: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        check_rate(request, response)
+        tenant = _tenant(x_tenant_id, settings, request)
+        return app.state.uploads.describe(
+            app.state.uploads.get(upload_id, tenant_id=tenant)
+        )
 
     @app.put("/api/v1/uploads/{upload_id}", tags=["uploads"])
     async def append_upload(
-        upload_id: str, request: Request,
+        upload_id: str, request: Request, response: Response,
         content_range: str | None = Header(default=None, alias="Content-Range"),
         x_tenant_id: str | None = Header(default=None),
     ) -> dict[str, Any]:
-        if x_tenant_id is not None:
-            app.state.limiter.check(x_tenant_id)
+        check_rate(request, response)
+        tenant = _tenant(x_tenant_id, settings, request)
+        app.state.uploads.get(upload_id, tenant_id=tenant)
         offset: int | None = None
+        range_end: int | None = None
+        range_total: int | None = None
         if content_range:
             # Content-Range: bytes <start>-<end>/<total|*>
             try:
                 unit, rest = content_range.split(" ", 1)
-                span, _total = rest.split("/", 1)
-                start, _end = span.split("-", 1)
+                span, total = rest.split("/", 1)
+                start, end = span.split("-", 1)
+                if unit != "bytes":
+                    raise ValueError("unsupported range unit")
                 offset = int(start)
+                range_end = int(end)
+                range_total = None if total == "*" else int(total)
+                if offset < 0 or range_end < offset or (range_total is not None and range_total <= range_end):
+                    raise ValueError("invalid byte range")
             except ValueError as exc:
                 raise IngestionFailure(
                     IngestionErrorCode.INVALID_ENVELOPE,
@@ -380,21 +507,39 @@ def _install_routes(app: FastAPI) -> None:
                 ) from exc
         data = await _stream_body(request, settings.upload_chunk_bytes)
         try:
-            data = _decompress(data, request.headers.get("content-encoding", ""))
+            data = _decompress(
+                data,
+                request.headers.get("content-encoding", ""),
+                max_output_bytes=settings.upload_chunk_bytes,
+            )
         except IngestionFailure:
             raise
-        session = app.state.uploads.append(upload_id, data, offset=offset)
+        if range_end is not None and offset is not None and range_end - offset + 1 != len(data):
+            raise IngestionFailure(
+                IngestionErrorCode.INVALID_ENVELOPE,
+                "Content-Range length does not match the decoded chunk size",
+            )
+        session = app.state.uploads.get(upload_id, tenant_id=tenant)
+        if range_total is not None and session.total_bytes not in (None, range_total):
+            raise IngestionFailure(
+                IngestionErrorCode.INVALID_ENVELOPE,
+                "Content-Range total does not match the upload declaration",
+            )
+        session = app.state.uploads.append(upload_id, data, tenant_id=tenant, offset=offset)
         return {"upload_id": session.upload_id, "offset": session.offset}
 
     @app.post("/api/v1/uploads/{upload_id}/complete", status_code=201, tags=["uploads"])
     def complete_upload(
         upload_id: str,
+        request: Request,
+        response: Response,
         adapter: str | None = Query(default=None),
         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
         x_tenant_id: str | None = Header(default=None),
     ) -> dict[str, Any]:
-        tenant = _tenant(x_tenant_id, settings)
-        payload_bytes, session = app.state.uploads.complete(upload_id)
+        check_rate(request, response)
+        tenant = _tenant(x_tenant_id, settings, request)
+        payload_bytes, session = app.state.uploads.complete(upload_id, tenant_id=tenant)
         try:
             payload = loads_hardened(
                 payload_bytes,
@@ -402,7 +547,7 @@ def _install_routes(app: FastAPI) -> None:
                 max_string_length=settings.max_string_length,
             )
         except HardenedJSONError as exc:
-            app.state.uploads.abort(upload_id)
+            app.state.uploads.abort(upload_id, tenant_id=tenant)
             raise to_failure(exc) from exc
         try:
             record, replayed = app.state.service.submit(
@@ -412,15 +557,27 @@ def _install_routes(app: FastAPI) -> None:
                 idempotency_key=idempotency_key,
             )
         finally:
-            app.state.uploads.abort(upload_id)  # staging chunks are always cleaned up
+            app.state.uploads.abort(upload_id, tenant_id=tenant)  # staging chunks are always cleaned up
         out = record.result.status_payload()
         out["submission_id"] = record.submission_id
         out["replayed"] = replayed
         return out
 
     @app.delete("/api/v1/uploads/{upload_id}", tags=["uploads"])
-    def abort_upload(upload_id: str) -> dict[str, bool]:
-        return {"aborted": app.state.uploads.abort(upload_id)}
+    def abort_upload(
+        upload_id: str,
+        request: Request,
+        response: Response,
+        x_tenant_id: str | None = Header(default=None),
+    ) -> dict[str, bool]:
+        check_rate(request, response)
+        tenant = _tenant(x_tenant_id, settings, request)
+        aborted = app.state.uploads.abort(upload_id, tenant_id=tenant)
+        if not aborted:
+            raise IngestionFailure(
+                IngestionErrorCode.UPLOAD_NOT_FOUND, f"upload {upload_id!r} not found"
+            )
+        return {"aborted": True}
 
     # --- OpenAPI convenience -------------------------------------------
     @app.get("/api/v1/openapi.json", include_in_schema=False)

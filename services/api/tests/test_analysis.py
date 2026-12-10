@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from sqlalchemy import select
+
+from tracewarden_api.models import WebhookDelivery, WebhookEvent
+
 from .conftest import auth, sample_response, sample_trace
 
 
@@ -30,6 +34,16 @@ def _response_id(app, tenant, response_id):
 
 def test_analysis_succeeds_with_valid_evidence(client, app, tenants):
     tenant = tenants["alpha"]
+    endpoint_response = client.post(
+        "/api/v1/billing/webhook-endpoints",
+        json={
+            "url": "https://hooks.example.test/security-events",
+            "events": ["analysis.completed", "finding.high_severity"],
+        },
+        headers=auth(tenant),
+    )
+    assert endpoint_response.status_code == 201, endpoint_response.text
+    assert endpoint_response.json()["delivery_secret_configured"] is True
     trace = _ingest(client, tenant)
     response_id = _response_id(app, tenant, "r-t-1")
 
@@ -44,6 +58,19 @@ def test_analysis_succeeds_with_valid_evidence(client, app, tenants):
     assert task["started_at"] and task["completed_at"]
     assert task["result_summary"]["score"] == 1.0
     assert task["result_summary"]["all_verified"] is True
+
+    with app.state.session_factory() as session:
+        emitted = session.scalars(
+            select(WebhookEvent).where(WebhookEvent.tenant_id == tenant.org.id)
+        ).all()
+        deliveries = session.scalars(
+            select(WebhookDelivery).where(WebhookDelivery.tenant_id == tenant.org.id)
+        ).all()
+        assert {event.event_type for event in emitted} == {
+            "analysis.completed",
+            "finding.high_severity",
+        }
+        assert len(deliveries) == 2
 
     findings = client.get("/api/v1/findings", headers=auth(tenant)).json()
     assert findings["total"] == 1

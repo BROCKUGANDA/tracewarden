@@ -4,10 +4,8 @@
  * Signing in validates a TRACEWARDEN API credential (`twk_…`) against the
  * live API identity provider (`GET /api/v1/me`). The session therefore
  * carries the credential's verified tenant, organization, user email and
- * role — not a client-side preference. The credential itself lives in
- * sessionStorage for the tab's lifetime (never localStorage, never a
- * cookie), and the workspace sends you back to sign-in after 12 hours or
- * when the tab closes.
+ * role — not a client-side preference. The API credential stays in the
+ * encrypted, HttpOnly server cookie; this session stores identity only.
  */
 
 import type { Role } from "./api";
@@ -38,8 +36,6 @@ export interface Session {
   role: Role;
   signedInAt: number;
   expiresAt: number;
-  /** The verified credential; used for authenticated API calls from this tab. */
-  apiKey: string;
   identity: ApiIdentity;
 }
 
@@ -58,7 +54,6 @@ export function nameFromEmail(email: string): string {
 }
 
 export function createSession(
-  apiKey: string,
   identity: ApiIdentity,
   now: number = Date.now(),
 ): Session {
@@ -72,7 +67,6 @@ export function createSession(
     role: roleFromApi(identity.role),
     signedInAt: now,
     expiresAt: now + SESSION_TTL_MS,
-    apiKey,
     identity,
   };
 }

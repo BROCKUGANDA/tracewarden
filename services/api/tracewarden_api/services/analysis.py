@@ -15,6 +15,7 @@ from tracewarden_core import (
 )
 
 from tracewarden_api.analysis import AnalysisBackend, get_backend
+from tracewarden_api.commercial import webhooks as webhook_events
 from tracewarden_api.models import (
     AnalysisTask,
     EvaluationResult,
@@ -118,6 +119,20 @@ def run_task(session: Session, task: AnalysisTask, backend: AnalysisBackend | No
         task.error_detail = str(exc)[:1000]
         task.completed_at = datetime.now(UTC)
         session.flush()
+        webhook_events.emit_event(
+            session,
+            tenant_id=task.tenant_id,
+            event_type="analysis.completed",
+            event_key=f"analysis.completed:{task.id}",
+            payload={
+                "analysis_task_id": task.id,
+                "trace_record_id": trace_record.id,
+                "status": "failed",
+                "error_code": task.error_code,
+            },
+            resource_type="analysis_task",
+            resource_id=task.id,
+        )
         return
 
     for finding_outcome in outcome.findings:
@@ -138,6 +153,21 @@ def run_task(session: Session, task: AnalysisTask, backend: AnalysisBackend | No
         )
         session.add(finding)
         session.flush()
+        if source.severity.value in {"high", "critical"}:
+            webhook_events.emit_event(
+                session,
+                tenant_id=task.tenant_id,
+                event_type="finding.high_severity",
+                event_key=f"finding.high_severity:{finding.id}",
+                payload={
+                    "finding_id": finding.id,
+                    "trace_record_id": trace_record.id,
+                    "category": finding.category,
+                    "severity": finding.severity,
+                },
+                resource_type="finding",
+                resource_id=finding.id,
+            )
         event_ids = trace.event_ids()
         for ref in source.evidence:
             session.add(
@@ -176,3 +206,17 @@ def run_task(session: Session, task: AnalysisTask, backend: AnalysisBackend | No
     task.completed_at = datetime.now(UTC)
     task.result_summary = outcome.summary()
     session.flush()
+    webhook_events.emit_event(
+        session,
+        tenant_id=task.tenant_id,
+        event_type="analysis.completed",
+        event_key=f"analysis.completed:{task.id}",
+        payload={
+            "analysis_task_id": task.id,
+            "trace_record_id": trace_record.id,
+            "status": "succeeded",
+            "finding_count": len(outcome.findings),
+        },
+        resource_type="analysis_task",
+        resource_id=task.id,
+    )

@@ -26,6 +26,8 @@ class IssueCode(StrEnum):
     UNDERCONFIDENT = "underconfident"
     DUPLICATE_FINDING = "duplicate_finding"
     PROVENANCE_MISSING = "provenance_missing"
+    INTEGRITY_HASH_MISSING = "integrity_hash_missing"
+    INTEGRITY_HASH_INVALID = "integrity_hash_invalid"
 
 
 @dataclass(frozen=True)

@@ -154,6 +154,9 @@ class WebhookEndpoint(IdMixin, TimestampMixin, TenantScopedMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     secret_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     secret_prefix: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Authenticated ciphertext for asynchronous delivery workers; the API only
+    # returns the plaintext at creation/rotation time and stores a separate hash.
+    secret_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
     secret_rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -177,6 +180,7 @@ class WebhookDelivery(IdMixin, TimestampMixin, TenantScopedMixin, Base):
     event_type: Mapped[str] = mapped_column(String(80), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

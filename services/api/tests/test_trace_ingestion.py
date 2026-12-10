@@ -4,6 +4,11 @@ from __future__ import annotations
 
 import copy
 
+from sqlalchemy import select
+from tracewarden_core import TraceEvent
+from tracewarden_core.integrity import verify_event_integrity_hash
+from tracewarden_api.models import TraceEventRecord
+
 from .conftest import auth, sample_response, sample_trace
 
 
@@ -19,6 +24,29 @@ def test_valid_trace_is_persisted(client, tenants):
     assert body["trace_id"] == "trace-001"
     assert body["event_count"] == 2
     assert body["submitted_at"].startswith("2026-01-01")
+
+
+def test_ingestion_seals_and_persists_event_integrity_hashes(client, app, tenants):
+    tenant = tenants["alpha"]
+    resp = _post(client, tenant, {"trace": sample_trace()})
+    assert resp.status_code == 201, resp.text
+    with app.state.session_factory() as session:
+        events = session.scalars(
+            select(TraceEventRecord).where(TraceEventRecord.tenant_id == tenant.org.id)
+        ).all()
+    assert len(events) == 2
+    for record in events:
+        event = TraceEvent.model_validate(record.payload)
+        assert verify_event_integrity_hash(event)
+
+
+def test_ingestion_rejects_event_with_mismatched_integrity_hash(client, tenants):
+    tenant = tenants["alpha"]
+    trace = sample_trace()
+    trace["events"][0]["integrity_hash"] = "sha256:" + "0" * 64
+    resp = _post(client, tenant, {"trace": trace})
+    assert resp.status_code == 422
+    assert resp.json()["code"] == "invalid-event-integrity-hash"
 
 
 def test_bad_schema_is_rejected(client, tenants):
@@ -97,3 +125,79 @@ def test_ingestion_does_not_mutate_input(client, tenants):
     snapshot = copy.deepcopy(trace)
     _post(client, tenant, {"trace": trace})
     assert trace == snapshot
+
+
+def test_adapter_gateway_persists_normalized_trace_and_replays_idempotently(
+    client, tenants, monkeypatch
+):
+    from tracewarden_api.routers import traces as trace_router
+
+    calls = []
+    normalized = sample_trace("adapter-trace")
+
+    def normalize(_settings, tenant_id, envelope):
+        calls.append((tenant_id, envelope))
+        return {
+            "trace": normalized,
+            "normalization": {
+                "status": "accepted",
+                "redaction": {"count": 0, "fields": []},
+                "quarantine": [],
+                "artifact": {"sha256": "a" * 64},
+            },
+        }
+
+    monkeypatch.setattr(trace_router, "call_internal_ingestion", normalize, raising=False)
+    tenant = tenants["alpha"]
+    body = {
+        "adapter": "structured-json",
+        "payload": {"events": [{"event_id": "raw-event"}]},
+        "source_system": "collector",
+    }
+    headers = {**auth(tenant), "Idempotency-Key": "adapter-ingest-1"}
+
+    first = client.post("/api/v1/traces/adapters", json=body, headers=headers)
+    replay = client.post("/api/v1/traces/adapters", json=body, headers=headers)
+
+    assert first.status_code == 201, first.text
+    assert replay.status_code == 201, replay.text
+    assert first.json()["trace"]["trace_id"] == "adapter-trace"
+    assert first.json()["normalization"]["artifact"]["sha256"] == "a" * 64
+    assert first.json()["replayed"] is False
+    assert replay.json()["replayed"] is True
+    assert len(calls) == 1
+    assert calls[0][0] == tenant.org.id
+
+
+def test_adapter_gateway_rejects_idempotency_key_payload_conflict(
+    client, tenants, monkeypatch
+):
+    from tracewarden_api.routers import traces as trace_router
+
+    calls = []
+
+    def normalize(_settings, _tenant_id, envelope):
+        calls.append(envelope)
+        return {
+            "trace": sample_trace("conflict-trace"),
+            "normalization": {"status": "accepted"},
+        }
+
+    monkeypatch.setattr(trace_router, "call_internal_ingestion", normalize, raising=False)
+    tenant = tenants["alpha"]
+    headers = {**auth(tenant), "Idempotency-Key": "adapter-ingest-conflict"}
+    first = client.post(
+        "/api/v1/traces/adapters",
+        json={"adapter": "structured-json", "payload": {"events": [1]}},
+        headers=headers,
+    )
+    conflict = client.post(
+        "/api/v1/traces/adapters",
+        json={"adapter": "structured-json", "payload": {"events": [2]}},
+        headers=headers,
+    )
+
+    assert first.status_code == 201, first.text
+    assert conflict.status_code == 409
+    assert conflict.json()["code"] == "idempotency-conflict"
+    assert len(calls) == 1

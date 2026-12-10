@@ -1,14 +1,15 @@
 {
   "name": "tracewarden",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "scripts": {
     "typecheck": "bun run --filter './packages/*' --filter './apps/*' typecheck",
-    "test": "bun run --filter './packages/*' test",
+    "test": "bun run --filter './packages/*' test && bun run --filter @tracewarden/web test",
+    "test:e2e": "bun run --filter @tracewarden/web e2e",
     "dev:web": "bun run --filter @tracewarden/web dev",
     "dev:api": "uv run --project services/api uvicorn tracewarden_api.main:app --reload --port 8000"
   },

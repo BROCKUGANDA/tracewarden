@@ -3,6 +3,7 @@ verifiable hash; status endpoint; resumable/interrupted uploads; OpenAPI."""
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 
@@ -66,8 +67,6 @@ def test_envelope_submission(client):
 
 
 def test_gzip_body(client):
-    import gzip
-
     body = gzip.compress(json.dumps(structured_payload(event())).encode())
     resp = client.post(
         "/api/v1/traces", content=body,
@@ -190,3 +189,102 @@ def test_oversized_chunk_rejected(client, settings):
     resp = client.put(f"/api/v1/uploads/{upload_id}",
                       content=b"x" * (settings.upload_chunk_bytes + 1))
     assert resp.status_code == 413
+
+
+def test_trace_status_is_scoped_to_the_request_tenant(client):
+    trace_id = "shared-trace-id"
+    tenant_a = {"X-Tenant-Id": "tenant-a"}
+    tenant_b = {"X-Tenant-Id": "tenant-b"}
+    first = client.post(
+        "/api/v1/traces",
+        json=structured_payload(event("a-event"), trace_id=trace_id),
+        headers=tenant_a,
+    )
+    second = client.post(
+        "/api/v1/traces",
+        json=structured_payload(event("b-event"), trace_id=trace_id),
+        headers=tenant_b,
+    )
+    assert first.status_code == second.status_code == 201
+
+    own = client.get(f"/api/v1/traces/{trace_id}", headers=tenant_a)
+    foreign = client.get(f"/api/v1/traces/{trace_id}", headers={"X-Tenant-Id": "tenant-c"})
+
+    assert own.status_code == 200
+    assert own.json()["artifact"]["key"].startswith("tenant-a/")
+    assert foreign.status_code == 404
+
+
+def test_submission_status_is_scoped_to_the_request_tenant(client):
+    response = client.post(
+        "/api/v1/traces",
+        json=structured_payload(event("private-event")),
+        headers={"X-Tenant-Id": "tenant-a"},
+    )
+    submission_id = response.json()["submission_id"]
+
+    own = client.get(
+        f"/api/v1/submissions/{submission_id}",
+        headers={"X-Tenant-Id": "tenant-a"},
+    )
+    foreign = client.get(
+        f"/api/v1/submissions/{submission_id}",
+        headers={"X-Tenant-Id": "tenant-b"},
+    )
+
+    assert own.status_code == 200
+    assert foreign.status_code == 404
+
+
+def test_upload_session_access_is_scoped_to_the_request_tenant(client):
+    tenant_a = {"X-Tenant-Id": "tenant-a"}
+    tenant_b = {"X-Tenant-Id": "tenant-b"}
+    payload = structured_payload(event("upload-owner"), trace_id="tenant-upload")
+    data = json.dumps(payload).encode("utf-8")
+    created = client.post(
+        f"/api/v1/uploads?total_bytes={len(data)}", headers=tenant_a
+    )
+    upload_id = created.json()["upload_id"]
+    appended = client.put(f"/api/v1/uploads/{upload_id}", content=data, headers=tenant_a)
+    assert appended.status_code == 200
+
+    foreign_status = client.get(f"/api/v1/uploads/{upload_id}", headers=tenant_b)
+    foreign_append = client.put(
+        f"/api/v1/uploads/{upload_id}", content=b"foreign", headers=tenant_b
+    )
+    foreign_complete = client.post(
+        f"/api/v1/uploads/{upload_id}/complete", headers=tenant_b
+    )
+    foreign_abort = client.delete(f"/api/v1/uploads/{upload_id}", headers=tenant_b)
+
+    assert foreign_status.status_code == 404
+    assert foreign_append.status_code == 404
+    assert foreign_complete.status_code == 404
+    assert foreign_abort.status_code == 404
+    assert client.get(f"/api/v1/uploads/{upload_id}", headers=tenant_a).json()["offset"] == len(data)
+    assert client.post(f"/api/v1/uploads/{upload_id}/complete", headers=tenant_a).status_code == 201
+
+
+def test_gzip_expansion_is_rejected_at_the_decoded_limit(client, settings):
+    settings.max_payload_bytes = 64
+    compressed = gzip.compress(b"x" * 4096)
+
+    response = client.post(
+        "/api/v1/traces",
+        content=compressed,
+        headers={"Content-Type": "application/json", "Content-Encoding": "gzip"},
+    )
+
+    assert response.status_code == 413
+
+
+def test_truncated_gzip_body_is_rejected(client):
+    compressed = gzip.compress(b'{"trace_id":"truncated","events":[]}')[:-4]
+
+    response = client.post(
+        "/api/v1/traces",
+        content=compressed,
+        headers={"Content-Type": "application/json", "Content-Encoding": "gzip"},
+    )
+
+    assert response.status_code == 400

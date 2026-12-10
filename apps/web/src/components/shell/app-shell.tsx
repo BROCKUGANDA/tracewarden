@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { RoleGate } from "@/components/auth/role-gate";
+import { clearApiSession } from "@/lib/auth-client";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
 import { isSessionExpired } from "@/lib/session";
@@ -25,6 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!hydrated) return;
     if (!session || expired) {
       if (expired) signOut();
+      void clearApiSession();
       router.replace("/login");
     }
   }, [hydrated, session, expired, router, signOut]);

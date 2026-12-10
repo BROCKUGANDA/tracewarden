@@ -5,6 +5,8 @@ namespace: tracewarden
 
 resources:
   - api-deployment.yaml
+  - webhook-worker-deployment.yaml
+  - webhook-worker-configmap.yaml
   - api-service.yaml
   - web-deployment.yaml
   - web-service.yaml

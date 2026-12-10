@@ -7,10 +7,10 @@
  *    shaped exactly like the real API payloads but it is NOT chain data.
  *  - "live": what an API adapter returned at runtime.
  *
- * `createHttpApi()` targets the FastAPI service at http://localhost:8000
- * (NEXT_PUBLIC_TRACEWARDEN_API_URL). `MOCK_API` is the fallback so the app
- * renders without a backend; pages resolve which one to use at runtime in
- * `lib/api-source.ts` and surface the choice with `OfflineBanner`.
+ * `createHttpApi()` targets the same-origin Next.js server proxy. The
+ * upstream URL and encrypted API session remain server-only. `MOCK_API` is
+ * the fallback so the app renders without a backend; pages resolve the
+ * source at runtime in `lib/api-source.ts` and show its provenance.
  */
 import {
   DEFAULT_SCORING_WEIGHTS,
@@ -1491,11 +1491,17 @@ export class TracewardenApiError extends Error {
  * and fail with a TracewardenApiError (404), which the UI surfaces instead of
  * inventing numbers. The tenant resource methods hit the real /api/v1 routes.
  */
-export function createHttpApi(baseUrl = process.env.NEXT_PUBLIC_TRACEWARDEN_API_URL ?? "http://localhost:8000", apiKey?: string): TracewardenApi {
+export function createHttpApi(baseUrl = "/api/backend"): TracewardenApi {
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
-    const headers: Record<string, string> = { Accept: "application/json", ...(init?.headers as Record<string, string> | undefined) };
-    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    const res = await fetch(`${baseUrl}${path}`, { ...init, headers });
+    const headers = new Headers(init?.headers);
+    headers.set("Accept", "application/json");
+    headers.delete("Authorization");
+    const res = await fetch(baseUrl + path, {
+      ...init,
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
     if (!res.ok) {
       throw new TracewardenApiError(res.status, path, `${res.status} ${res.statusText} for ${path}`);
     }

@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from tracewarden_api.deps import Principal, get_principal
+from tracewarden_api.deps import Principal, require_scope
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -25,7 +25,7 @@ class MeOut(BaseModel):
 
 
 @router.get("", response_model=MeOut, summary="Current credential's identity and role")
-def me(principal: Principal = Depends(get_principal)) -> MeOut:
+def me(principal: Principal = Depends(require_scope())) -> MeOut:
     return MeOut(
         tenant_id=principal.tenant_id,
         organization_slug=principal.org.slug,

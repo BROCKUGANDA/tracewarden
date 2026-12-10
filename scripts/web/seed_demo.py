@@ -69,7 +69,7 @@ def find_response_id(response_id: str) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="seed the local API for the Signature Demo page")
-    parser.add_argument("--api", default=os.environ.get("NEXT_PUBLIC_TRACEWARDEN_API_URL", "http://localhost:8000"))
+    parser.add_argument("--api", default=os.environ.get("TRACEWARDEN_API_URL", "http://localhost:8000"))
     parser.add_argument("--key", default=os.environ.get("TW_API_KEY"), help="existing API key (the API has no signup)")
     parser.add_argument("--demo-run", type=Path, default=DEMO_RUN)
     args = parser.parse_args(argv)

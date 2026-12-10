@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/data/page-header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
+import { clearApiSession } from "@/lib/auth-client";
 import { initials } from "@/lib/session";
 import { useSessionStore } from "@/stores/session";
 
@@ -26,7 +27,8 @@ export default function ProfilePage() {
     setSaved(true);
   };
 
-  const onSignOut = () => {
+  const onSignOut = async () => {
+    await clearApiSession();
     signOut();
     router.push("/login");
   };
@@ -78,8 +80,8 @@ export default function ProfilePage() {
             <div>
               <CardTitle>Session</CardTitle>
               <CardDescription>
-                Local UI session - this build has no backend identity provider. The API itself is
-                key-authenticated, and /api/v1/me reports the key&apos;s real role.
+                The API credential is encrypted in an HttpOnly server cookie. This browser keeps
+                only the verified identity and role; sign out clears the cookie.
               </CardDescription>
             </div>
           </CardHeader>

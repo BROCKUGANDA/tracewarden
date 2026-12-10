@@ -42,6 +42,23 @@ class TraceRecord(IdMixin, TimestampMixin, TenantScopedMixin, Base):
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
 
 
+class TraceIngestionIdempotency(IdMixin, TimestampMixin, TenantScopedMixin, Base):
+    __tablename__ = "trace_ingestion_idempotency"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "idempotency_key", name="uq_trace_ingestion_idempotency_tenant_key"
+        ),
+        Index("ix_trace_ingestion_idempotency_trace_record_id", "trace_record_id"),
+    )
+
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    trace_record_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("traces.id", ondelete="CASCADE"), nullable=False
+    )
+    normalization_metadata: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
 class TraceEventRecord(IdMixin, TimestampMixin, TenantScopedMixin, Base):
     __tablename__ = "trace_events"
     __table_args__ = (

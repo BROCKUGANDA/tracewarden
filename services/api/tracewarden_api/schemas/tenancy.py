@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from tracewarden_api.schemas.common import ORMModel, TimestampedModel
+from tracewarden_api.scopes import ApiScope, DEFAULT_API_SCOPES
 
 
 class OrganizationOut(TimestampedModel):
@@ -42,8 +43,20 @@ class MemberRoleUpdate(BaseModel):
 
 class ApiCredentialCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    scopes: list[str] = Field(default_factory=list)
+    scopes: list[ApiScope] = Field(
+        default_factory=lambda: list(DEFAULT_API_SCOPES),
+        min_length=1,
+        max_length=len(ApiScope.__args__),
+        description="Supported least-privilege scopes. Defaults to trace and finding read access.",
+    )
     expires_at: datetime | None = None
+
+    @field_validator("scopes")
+    @classmethod
+    def scopes_must_be_unique(cls, scopes: list[ApiScope]) -> list[ApiScope]:
+        if len(scopes) != len(set(scopes)):
+            raise ValueError("scopes must not contain duplicates")
+        return scopes
 
 
 class ApiCredentialOut(TimestampedModel):

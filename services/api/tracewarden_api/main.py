@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from tracewarden_api.config import Settings, get_settings
 from tracewarden_api.db import create_db_engine, create_session_factory
 from tracewarden_api.middleware import (
+    RequestBodyLimitMiddleware,
     RateLimitMiddleware,
     RequestIdMiddleware,
     SecurityHeadersMiddleware,
@@ -25,6 +26,7 @@ from tracewarden_api.problems import (
     unhandled_exception_handler,
     validation_exception_handler,
 )
+from tracewarden_api.rate_limiting import create_rate_limiter
 from tracewarden_api.routers import API_ROUTERS, health
 
 
@@ -62,13 +64,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     engine = create_db_engine(settings)
     session_factory = create_session_factory(engine)
+    rate_limiter = create_rate_limiter(
+        backend=settings.rate_limit_backend,
+        redis_url=settings.redis_url,
+        connect_timeout_seconds=settings.redis_connect_timeout_seconds,
+        socket_timeout_seconds=settings.redis_socket_timeout_seconds,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        bootstrap_roles(session_factory)
-        bootstrap_plans(session_factory, settings)
-        yield
-        engine.dispose()
+        try:
+            # Fail startup rather than serving production requests without the
+            # shared quota backend.
+            rate_limiter.ping()
+            bootstrap_roles(session_factory)
+            bootstrap_plans(session_factory, settings)
+            yield
+        finally:
+            rate_limiter.close()
+            engine.dispose()
 
     app = FastAPI(
         title="TRACEWARDEN API",
@@ -90,10 +104,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = session_factory
+    app.state.rate_limiter = rate_limiter
 
+    # Add the body cap first so request IDs, rate-limit headers, cache policy,
+    # security headers, and CORS still wrap its early 400/413 responses.
+    app.add_middleware(
+        RequestBodyLimitMiddleware,
+        max_body_bytes=settings.max_request_body_bytes,
+        scope=settings.api_v1_prefix,
+    )
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(
-        RateLimitMiddleware, limit_per_minute=settings.rate_limit_per_minute
+        RateLimitMiddleware,
+        limit_per_minute=settings.rate_limit_per_minute,
+        scope=f"{settings.api_v1_prefix.rstrip('/')}/",
+        limiter=rate_limiter,
     )
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(

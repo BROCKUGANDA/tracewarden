@@ -53,6 +53,7 @@ from tracewarden_api.models.tenancy import (
 from tracewarden_api.models.traces import (
     AnalysisTask,
     MinerResponseRecord,
+    TraceIngestionIdempotency,
     TraceEventRecord,
     TraceRecord,
 )
@@ -92,6 +93,7 @@ __all__ = [
     "Role",
     "SubscriptionEntitlement",
     "TraceEventRecord",
+    "TraceIngestionIdempotency",
     "TraceRecord",
     "UsageRecord",
     "User",

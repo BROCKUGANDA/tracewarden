@@ -9,11 +9,13 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from tracewarden_api.commercial import billing, subscriptions, webhooks
+from tracewarden_api.commercial.webhook_security import validate_webhook_destination
+from tracewarden_api.commercial.webhook_secrets import WebhookSecretCipher
 from tracewarden_api.commercial.entitlements import (
     EntitlementContext,
     get_entitlements,
@@ -38,8 +40,8 @@ from tracewarden_api.config import Settings
 from tracewarden_api.deps import (
     Principal,
     get_db,
-    get_principal,
     get_settings_dep,
+    require_scope,
     require_role,
 )
 from tracewarden_api.models import (
@@ -120,7 +122,7 @@ def _plan_out(plan: SubscriptionPlan) -> PlanOut:
 @router.get("/plans", response_model=list[PlanOut])
 def list_plans(
     request: Request,
-    _principal: Principal = Depends(get_principal),
+    _principal: Principal = Depends(require_scope()),
     session: Session = Depends(get_db),
 ) -> list[PlanOut]:
     catalog = _catalog(request)
@@ -177,7 +179,7 @@ def _subscription_out(subscription: Subscription) -> SubscriptionOut:
 
 @router.get("/subscription", response_model=SubscriptionOut)
 def get_current_subscription(
-    principal: Principal = Depends(get_principal), session: Session = Depends(get_db)
+    principal: Principal = Depends(require_scope()), session: Session = Depends(get_db)
 ) -> SubscriptionOut:
     return _subscription_out(_ensure_subscription(session, principal.tenant_id))
 
@@ -409,7 +411,7 @@ def _invoice_out(invoice: Invoice) -> InvoiceOut:
 
 @router.get("/invoices", response_model=Page[InvoiceOut])
 def list_invoices(
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_scope()),
     session: Session = Depends(get_db),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -425,7 +427,7 @@ def list_invoices(
 @router.get("/invoices/{invoice_id}", response_model=InvoiceOut)
 def get_invoice(
     invoice_id: str,
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_scope()),
     session: Session = Depends(get_db),
 ) -> InvoiceOut:
     invoice = session.scalar(
@@ -574,6 +576,7 @@ class WebhookEndpointOut(BaseModel):
     is_active: bool
     secret_prefix: str
     secret_rotated_at: datetime | None
+    delivery_secret_configured: bool
 
 
 class WebhookEndpointCreated(WebhookEndpointOut):
@@ -581,16 +584,26 @@ class WebhookEndpointCreated(WebhookEndpointOut):
 
 
 class WebhookEndpointCreate(BaseModel):
-    url: str = Field(min_length=8, max_length=2048, pattern="^https?://")
+    url: str = Field(min_length=8, max_length=2048)
     events: list[str] = Field(min_length=1)
     description: str = ""
 
+    @field_validator("url")
+    @classmethod
+    def url_must_be_safe(cls, value: str) -> str:
+        return validate_webhook_destination(value)
+
 
 class WebhookEndpointUpdate(BaseModel):
-    url: str | None = Field(default=None, min_length=8, max_length=2048, pattern="^https?://")
+    url: str | None = Field(default=None, min_length=8, max_length=2048)
     events: list[str] | None = None
     is_active: bool | None = None
     description: str | None = None
+
+    @field_validator("url")
+    @classmethod
+    def url_must_be_safe(cls, value: str | None) -> str | None:
+        return validate_webhook_destination(value) if value is not None else None
 
 
 def _endpoint_out(endpoint: WebhookEndpoint) -> WebhookEndpointOut:
@@ -602,6 +615,7 @@ def _endpoint_out(endpoint: WebhookEndpoint) -> WebhookEndpointOut:
         is_active=endpoint.is_active,
         secret_prefix=endpoint.secret_prefix,
         secret_rotated_at=endpoint.secret_rotated_at,
+        delivery_secret_configured=endpoint.secret_ciphertext is not None,
     )
 
 
@@ -617,13 +631,13 @@ def _tenant_endpoint(session: Session, tenant_id: str, endpoint_id: str) -> Webh
 
 
 @router.get("/webhook-events", response_model=dict[str, str])
-def list_webhook_events(_principal: Principal = Depends(get_principal)) -> dict[str, str]:
+def list_webhook_events(_principal: Principal = Depends(require_scope())) -> dict[str, str]:
     return webhooks.EVENT_CATALOG
 
 
 @router.get("/webhook-endpoints", response_model=list[WebhookEndpointOut])
 def list_webhook_endpoints(
-    principal: Principal = Depends(get_principal), session: Session = Depends(get_db)
+    principal: Principal = Depends(require_scope()), session: Session = Depends(get_db)
 ) -> list[WebhookEndpointOut]:
     return [_endpoint_out(e) for e in webhooks.list_endpoints(session, principal.tenant_id)]
 
@@ -634,12 +648,14 @@ def create_webhook_endpoint(
     request: Request,
     principal: Principal = Depends(require_role("admin")),
     session: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings_dep),
 ) -> WebhookEndpointCreated:
     endpoint, secret = webhooks.create_endpoint(
         session,
         tenant_id=principal.tenant_id,
         url=body.url,
         events=body.events,
+        secret_cipher=WebhookSecretCipher(settings.webhook_secret_encryption_key),
         description=body.description,
     )
     audit(
@@ -687,9 +703,15 @@ def rotate_webhook_secret(
     request: Request,
     principal: Principal = Depends(require_role("admin")),
     session: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings_dep),
 ) -> RotatedSecretOut:
     endpoint = _tenant_endpoint(session, principal.tenant_id, endpoint_id)
-    secret = webhooks.rotate_secret(session, endpoint, now=_now())
+    secret = webhooks.rotate_secret(
+        session,
+        endpoint,
+        secret_cipher=WebhookSecretCipher(settings.webhook_secret_encryption_key),
+        now=_now(),
+    )
     audit(
         session, request, principal, action="webhook.secret_rotate", resource_type="webhook",
         resource_id=endpoint.id,
@@ -751,7 +773,7 @@ def _delivery_out(delivery: WebhookDelivery) -> DeliveryOut:
 
 @router.get("/webhook-deliveries", response_model=list[DeliveryOut])
 def list_webhook_deliveries(
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_scope()),
     session: Session = Depends(get_db),
     limit: int = Query(50, ge=1, le=200),
     dead_letter: bool = False,

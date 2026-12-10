@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tracewarden_api.deps import Principal, get_db, get_principal, require_role
+from tracewarden_api.deps import Principal, get_db, require_role, require_scope
 from tracewarden_api.models import Policy
 from tracewarden_api.problems import ProblemError
 from tracewarden_api.routers._helpers import audit
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/policies", tags=["policies"])
 
 @router.get("", response_model=list[PolicyOut])
 def list_policies(
-    principal: Principal = Depends(get_principal), session: Session = Depends(get_db)
+    principal: Principal = Depends(require_scope()), session: Session = Depends(get_db)
 ) -> list[PolicyOut]:
     rows = session.scalars(
         select(Policy)

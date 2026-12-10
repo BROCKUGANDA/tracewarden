@@ -19,12 +19,8 @@ COPY --from=deps /app/packages/shared-types/node_modules ./packages/shared-types
 COPY --from=deps /app/packages/security-taxonomy/node_modules ./packages/security-taxonomy/node_modules
 COPY --from=deps /app/packages/design-system/node_modules ./packages/design-system/node_modules
 COPY . .
-# NEXT_PUBLIC_* values are inlined into the client bundle at build time;
-# pass them as build args, never as runtime-only env.
-ARG NEXT_PUBLIC_TRACEWARDEN_API_URL=""
-ARG NEXT_PUBLIC_TRACEWARDEN_API_KEY=""
-ENV NEXT_PUBLIC_TRACEWARDEN_API_URL=$NEXT_PUBLIC_TRACEWARDEN_API_URL
-ENV NEXT_PUBLIC_TRACEWARDEN_API_KEY=$NEXT_PUBLIC_TRACEWARDEN_API_KEY
+# The upstream API URL and session encryption secret are supplied at runtime
+# to server-only Next.js route handlers, never as client build arguments.
 # Call the hoisted next binary directly: bun run from a workspace subdir does
 # not reliably put apps/web/node_modules/.bin on PATH inside the container.
 RUN cd apps/web && ./node_modules/.bin/next build

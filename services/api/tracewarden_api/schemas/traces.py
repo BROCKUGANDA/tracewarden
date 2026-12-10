@@ -5,8 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from tracewarden_api.commercial.webhook_security import validate_webhook_destination
 from tracewarden_api.schemas.common import TimestampedModel
 
 
@@ -17,6 +18,19 @@ class TraceIngestRequest(BaseModel):
     miner_response: dict[str, Any] | None = Field(
         default=None, description="Optional miner response to verify against the trace."
     )
+    project_id: str | None = None
+    environment_id: str | None = None
+
+
+class AdapterTraceIngestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adapter: str = Field(min_length=1, max_length=64, pattern="^[a-z][a-z0-9._-]*$")
+    payload: dict[str, Any]
+    trace_id: str | None = Field(default=None, min_length=1, max_length=128)
+    source_system: str | None = Field(default=None, min_length=1, max_length=128)
+    schema_version: str | None = Field(default=None, min_length=1, max_length=32)
+    data_classification: str | None = Field(default=None, min_length=1, max_length=64)
     project_id: str | None = None
     environment_id: str | None = None
 
@@ -43,6 +57,12 @@ class TraceOut(TimestampedModel):
     submitted_at: datetime
     received_at: datetime
     event_count: int
+
+
+class AdapterTraceIngestOut(BaseModel):
+    trace: TraceOut
+    normalization: dict[str, Any]
+    replayed: bool
 
 
 class TraceDetailOut(TraceOut):
@@ -162,9 +182,14 @@ class IncidentUpdate(BaseModel):
 
 
 class WebhookCreate(BaseModel):
-    url: str = Field(min_length=8, max_length=2048, pattern="^https?://")
+    url: str = Field(min_length=8, max_length=2048)
     events: list[str] = Field(min_length=1)
     description: str = ""
+
+    @field_validator("url")
+    @classmethod
+    def url_must_be_a_safe_https_destination(cls, value: str) -> str:
+        return validate_webhook_destination(value)
 
 
 class WebhookOut(TimestampedModel):

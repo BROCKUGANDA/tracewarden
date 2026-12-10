@@ -13,12 +13,14 @@
 name: tracewarden
 
 x-app-env: &app-env
-  TRACEWARDEN_ENV: ${TRACEWARDEN_ENV:-local}
+  TRACEWARDEN_ENVIRONMENT: ${TRACEWARDEN_ENVIRONMENT:-development}
   TRACEWARDEN_DATABASE_URL: postgresql://tracewarden:${POSTGRES_PASSWORD:-tracewarden}@postgres:5432/tracewarden
-  TRACEWARDEN_REDIS_URL: redis://redis:6379/0
+  TRACEWARDEN_RATE_LIMIT_BACKEND: redis
+  TRACEWARDEN_REDIS_URL: redis://:${REDIS_PASSWORD:-tracewarden-local}@redis:6379/0
   TRACEWARDEN_CLICKHOUSE_URL: http://clickhouse:8123
   TRACEWARDEN_S3_ENDPOINT: http://minio:9000
   TRACEWARDEN_API_KEY: ${TRACEWARDEN_API_KEY:-dev-only-key}
+  TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY: ${TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY:-local-dev-webhook-encryption-key-change-before-deploy}
 
 services:
   # --- storage -------------------------------------------------------
@@ -38,11 +40,13 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-tracewarden-local}
+    command: ["sh", "-c", "umask 077; printf 'appendonly yes\\nrequirepass %s\\n' \"$$REDIS_PASSWORD\" > /run/redis.conf; exec redis-server /run/redis.conf"]
     ports: ["6379:6379"]
     volumes: ["redis-data:/data"]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -88,23 +92,23 @@ services:
       context: ../..
       dockerfile: infrastructure/docker/web.Dockerfile
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      TRACEWARDEN_API_URL: http://api:8000
+      TRACEWARDEN_WEB_SESSION_SECRET: ${TRACEWARDEN_WEB_SESSION_SECRET:?Set TRACEWARDEN_WEB_SESSION_SECRET in .env}
     ports: ["3000:3000"]
     depends_on: ["api"]
 
-  # Two miner replicas so the validator has something to score locally.
-  # Wallets are mounted from the host; never commit keys.
+  # Two walletless miner replicas so the validator has something to score locally.
   miner-1:
     build:
       context: ../..
       dockerfile: infrastructure/docker/miner.Dockerfile
     environment:
       <<: *app-env
-      TRACEWARDEN_MINER_PORT: "8091"
-      TRACEWARDEN_WALLET_NAME: ${TRACEWARDEN_WALLET_NAME:-miner}
-      TRACEWARDEN_HOTKEY_NAME: ${TRACEWARDEN_HOTKEY_NAME:-default}
-    ports: ["8091:8091"]
-    volumes: ["${TRACEWARDEN_WALLET_DIR:-~/.bittensor/wallets}:/wallets:ro"]
+      TW_MINER_HOST: 0.0.0.0
+      TW_MINER_PORT: "9100"
+      TW_MINER_HOTKEY: ${TW_MINER_1_HOTKEY:-local-miner-1}
+      TW_VALIDATOR_SECRETS: ${TW_VALIDATOR_SECRETS:?Set TW_VALIDATOR_SECRETS in .env}
+    ports: ["8091:9100"]
     depends_on: ["api"]
 
   miner-2:
@@ -113,11 +117,11 @@ services:
       dockerfile: infrastructure/docker/miner.Dockerfile
     environment:
       <<: *app-env
-      TRACEWARDEN_MINER_PORT: "8092"
-      TRACEWARDEN_WALLET_NAME: ${TRACEWARDEN_WALLET_NAME:-miner}
-      TRACEWARDEN_HOTKEY_NAME: ${TRACEWARDEN_HOTKEY_NAME:-default}
-    ports: ["8092:8092"]
-    volumes: ["${TRACEWARDEN_WALLET_DIR:-~/.bittensor/wallets}:/wallets:ro"]
+      TW_MINER_HOST: 0.0.0.0
+      TW_MINER_PORT: "9100"
+      TW_MINER_HOTKEY: ${TW_MINER_2_HOTKEY:-local-miner-2}
+      TW_VALIDATOR_SECRETS: ${TW_VALIDATOR_SECRETS:?Set TW_VALIDATOR_SECRETS in .env}
+    ports: ["8092:9100"]
     depends_on: ["api"]
 
   validator:

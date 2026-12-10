@@ -16,6 +16,7 @@ dependencies = [
     "cryptography>=43",
     "tracewarden-core",
     "pyyaml>=6.0,<7",
+    "redis>=8.2,<9",
 ]
 
 [dependency-groups]

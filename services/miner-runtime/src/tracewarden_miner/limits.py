@@ -33,3 +33,18 @@ class ResourceLimits:
     def check_findings(self, count: int) -> None:
         if count > self.max_findings:
             raise LimitExceeded(f"{count} findings exceeds {self.max_findings}")
+
+    def check_string_fields(self, value: object) -> None:
+        """Reject oversized string values anywhere in an untrusted payload."""
+        pending: list[object] = [value]
+        while pending:
+            current = pending.pop()
+            if isinstance(current, str):
+                if len(current) > self.max_string_field_chars:
+                    raise LimitExceeded(
+                        f"string field length {len(current)} exceeds {self.max_string_field_chars}"
+                    )
+            elif isinstance(current, dict):
+                pending.extend(current.values())
+            elif isinstance(current, (list, tuple)):
+                pending.extend(current)

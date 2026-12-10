@@ -28,16 +28,17 @@ customer's own agents (see `threat-model.md`).
 
 | Id | Area | Severity | Status |
 | --- | --- | --- | --- |
-| SR-1 | API credential scopes are not enforced | medium | Open |
-| SR-2 | No in-process rate limiting or request body cap on the API | medium | Open |
-| SR-3 | Webhook delivery has no production HTTP transport or worker | medium | Open |
-| SR-4 | Legacy webhook subscription API accepts arbitrary URLs | medium | Open |
-| SR-5 | Docker/compose miner env names do not match the runtime | low | Open |
-| SR-6 | Wallet directory mounted into miner containers | low | Open |
+| SR-1 | API credential scopes are not enforced | medium | Closed |
+| SR-2 | Align ingress body cap; validate shared Redis quota in deployment | medium | In progress |
+| SR-3 | Webhook delivery requires production key, migration, and worker setup | medium | In progress |
+| SR-4 | Webhook destinations require deployment egress enforcement | medium | In progress |
+| SR-5 | Docker/compose miner env names do not match the runtime | low | Closed |
+| SR-6 | Wallet directory mounted into miner containers | low | Closed |
 | SR-7 | API key hashing is unsalted SHA-256 | low | Accepted |
-| SR-8 | No security response headers or CSRF strategy documented for the API | low | Open |
+| SR-8 | No security response headers or CSRF strategy documented for the API | low | Closed |
 | SR-9 | Clock-skew/nonce protections depend on shared secrets | info | Accepted |
-| SR-10 | Billing router module is not wired into the app | medium | Open |
+| SR-10 | Billing router module is not wired into the app | medium | Closed |
+| SR-13 | Browser API credentials were exposed to client code/storage | high | Closed |
 
 ## 1. Authentication and authorization
 
@@ -59,11 +60,53 @@ customer's own agents (see `threat-model.md`).
 
 ### Findings
 
-**SR-1 (medium, open) - credential scopes are stored but not enforced.**
-`ApiCredential.scopes` is persisted and exposed on `Principal.scopes`
-(`deps.py`), but no route checks it; authorization uses roles only. A key
-created with `scopes=["read-only"]` can still act with its user's full role.
-Tracked as R-1.
+**SR-1 (medium, in progress) - credential scopes need a legacy-data migration.**
+`ApiCredential.scopes` is now checked centrally for every authenticated API
+v1 request, in addition to the user's role. New keys accept only catalogued
+scopes, default to trace and finding reads, cannot be empty, and cannot grant
+permissions the issuer does not hold. Internal provisioning may create the
+full-access `*` key. Existing rows with an empty scope list remain unrestricted
+to preserve current integrations; migrate those rows to explicit scopes before
+closing this finding. Tests: `services/api/tests/test_governance.py`.
+
+**SR-2 (medium, in progress) - API limits need deployment-wide enforcement.**
+`RequestBodyLimitMiddleware` rejects malformed or oversized declared bodies and
+counts streamed bytes against `TRACEWARDEN_MAX_REQUEST_BODY_BYTES` (10 MiB by
+default). The rate-limit adapter supports bounded process-local development and
+shared Redis counters. API requests receive a shared tenant quota after
+authentication, in addition to a per-credential or client-IP quota. Production
+requires authenticated Redis; startup and readiness fail when the configured
+shared backend is unavailable, and requests fail closed on backend errors.
+The bundled Caddy edge config now caps `/api/*` bodies at 10,485,760 bytes,
+matching the API's default 10 MiB cap. Deployments using a different
+ingress or reverse proxy must configure an equivalent or smaller cap; verify
+the active proxy config during deployment.
+Tests for body limits, Redis counter contracts, tenant quotas, readiness, and
+fail-closed behavior pass locally. See
+`services/api/tests/test_middleware_security.py` and
+`services/api/tests/test_rate_limiting.py`.
+
+**SR-3 (medium, in progress) - delivery needs production operations setup.**
+The signed endpoint API encrypts recoverable secrets at rest, the HTTP transport
+validates and pins public DNS answers without following redirects, and a
+separate leased worker retries eligible responses. Analysis completion and
+high-severity findings enqueue tenant-scoped events in the same transaction.
+Production still needs the managed encryption key, database migration, worker
+deployment, and egress policy. Existing endpoint secrets must be rotated once
+to populate ciphertext. Local transport tests do not prove connectivity to a
+real recipient. Evidence: `services/api/tests/test_webhook_delivery.py`,
+`test_webhook_transport.py`, and `test_webhook_secrets.py`.
+
+**SR-4 (medium, in progress) - enforce webhook egress at deployment.**
+Signed and legacy endpoint schemas and service methods require HTTPS, reject
+URL credentials/fragments and obvious local or non-public targets, and the
+HTTP transport resolves immediately before sending, rejects any non-public DNS
+answer, pins the connection to a validated numeric address, and does not follow
+redirects. This blocks direct private-address SSRF. Deployment-level egress
+rules are still needed to limit which public destinations the worker can
+contact. The legacy `/api/v1/webhooks` route remains deprecated and stored-only.
+Evidence: `services/api/tests/test_governance.py::test_webhook_rejects_unsafe_destinations`
+and `services/api/tests/test_webhook_transport.py`.
 
 **SR-7 (low, accepted) - unsalted SHA-256 for API keys.** Keys are 256-bit
 random tokens, so rainbow tables are impractical and the prefix index needs a
@@ -77,10 +120,11 @@ on `principal.tenant_id`; foreign resources return 404 rather than 403 so
 existence is not disclosed. `services/api/tests/test_tenant_isolation.py`
 covers cross-tenant reads, lists, and the same natural id in two tenants.
 
-Residual risk: isolation is enforced by convention in each query, not by a
-database row-level policy. One missing `.where(...tenant_id...)` would leak.
-A later hardening step is PostgreSQL row-level security or a session-scoped
-tenant filter (see register R-10).
+Residual risk: routers still apply explicit tenant predicates, and authenticated
+ORM sessions now add a tenant loader filter plus a mismatched-tenant flush
+guard. The session guard does not protect raw SQL/Core statements or trusted
+background-worker sessions, and it is not a database row-level policy. R-10
+remains in progress while those boundaries are evaluated.
 
 ## 3. Input validation and resources
 
@@ -89,10 +133,11 @@ tenant filter (see register R-10).
   (`services/traces.py`).
 - Miner runtime enforces limits on streamed bytes, events, deadline and
   findings (`miner-runtime/limits.py`, `http_app._read_limited`).
-- **SR-2 (medium, open)**: the API has no request-body cap and no in-process
-  rate limiting; Redis-backed per-tenant limits described in the threat model
-  are not implemented in this service. A reverse proxy or ingress must provide
-  both. R-2.
+- **SR-2 (medium, in progress)**: request bodies are bounded by middleware and
+  authenticated requests consume shared Redis tenant quotas in production.
+  The bundled Caddy config applies the same 10 MiB cap to `/api/*`. R-2 remains
+  open until production Redis behavior and the active deployment ingress are
+  verified.
 
 ## 4. Webhooks
 
@@ -151,9 +196,9 @@ a compromised loop cannot spam extrinsics.
 
 - API keys hashed; webhook secrets hashed with a prefix; wallet keys are never
   in images (`miner.Dockerfile` comments, `.gitignore` excludes `.env*`).
-- **SR-6 (low, open)**: compose mounts the host wallet directory read-only
-  into miner containers, although the miner runtime does not use wallets.
-  Least privilege says remove it. R-6.
+- Miner containers no longer mount the host wallet directory. Wallet access is
+  retained only for the validator service, which needs it for chain signing.
+  R-6 closed.
 - Docker compose dev secrets (`dev-only-key`, `tracewarden` passwords) are
   local-only defaults in `.env.example`, not production values.
 
@@ -169,11 +214,9 @@ a compromised loop cannot spam extrinsics.
 - Kubernetes API deployment reads env from a `secretRef`
   (`infrastructure/kubernetes/base/api-deployment.yaml`); no secrets in
   manifests.
-- **SR-5 (low, open)**: compose sets `TRACEWARDEN_MINER_PORT`,
-  `TRACEWARDEN_WALLET_NAME`, `TRACEWARDEN_NETUID`, but the miner runtime reads
-  `TW_MINER_PORT`, `TW_MINER_HOTKEY`, `TW_VALIDATOR_SECRETS`
-  (`miner-runtime/__main__.py`). The compose miner would fail to start as
-  configured. R-5.
+- Local Compose now sets `TW_MINER_HOST`, `TW_MINER_PORT`, `TW_MINER_HOTKEY`,
+  and `TW_VALIDATOR_SECRETS`, matching `miner-runtime/__main__.py`; published
+  host ports map to the container listener. R-5 closed.
 
 ## 10. Positive controls worth keeping
 
@@ -190,3 +233,45 @@ a compromised loop cannot spam extrinsics.
 Open items are in [`remediation-register.md`](remediation-register.md). Re-run
 this review after they are fixed; the register records the evidence for each
 closure.
+
+## 11. Web credential handling
+
+**SR-13 (high, closed) - browser-exposed API credentials.** The former
+`NEXT_PUBLIC_TRACEWARDEN_API_KEY` build setting placed a shared API credential
+in the browser bundle, and signed-in credentials were retained in
+`sessionStorage`. The web app now posts credentials to the same-origin
+`/api/auth/session` route. The server checks the API identity, seals the key
+with AES-256-GCM using the server-only `TRACEWARDEN_WEB_SESSION_SECRET`, and
+sets a 12-hour HttpOnly, SameSite Strict cookie (Secure in production). A
+same-origin `/api/backend` proxy decrypts the credential only for upstream
+API calls; browser state keeps the verified identity and role only. Mutating
+proxy calls check Origin, request bodies are bounded, and upstream calls
+time out. Evidence: `apps/web/tests/server-api.test.ts`.
+
+Residual risk: the encrypted cookie is a bearer session until it expires.
+Signing out clears the browser cookie but does not revoke the API key at the
+API. Revoke the key in the Developer Platform if the credential may have
+been copied, and rotate `TRACEWARDEN_WEB_SESSION_SECRET` to invalidate all
+web sessions. The API key necessarily exists in form memory while the user
+submits it; the server does not return or log it.
+
+## 12. API credential scopes
+
+Route scopes are derived from the matched API v1 path and HTTP method in
+`tracewarden_api.scopes.required_scope_for_request`, then enforced in
+`deps.get_principal`. Protected handlers that use `get_principal` directly or
+`require_role` receive the same check. `require_scope()` supports additional
+explicit restrictions, and unmapped authenticated routes require the generic
+`api:read` or `api:write` scope.
+
+New credentials use the allowlisted catalog in `tracewarden_api.scopes`;
+explicit empty lists, unknown scopes, duplicate scopes, and caller-granted
+wildcards are rejected. Credential creation also prevents a scoped issuer from
+delegating permissions it does not hold. Role checks continue to apply after
+scope checks.
+
+Legacy empty-scope credentials no longer bypass checks: the authorization
+principal fails closed, and migration `f6a4d3b2c1e0` assigns the limited default
+read scopes (`traces:read`, `findings:read`) to existing empty-scope rows.
+Credentials that require write access must be reissued with explicit scopes by
+an authorized administrator. R-1.

@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { matchNavItem } from "@/lib/nav";
+import { clearApiSession } from "@/lib/auth-client";
 import { initials } from "@/lib/session";
 import { useUiStore } from "@/stores/ui";
 import { useSessionStore } from "@/stores/session";
@@ -36,7 +37,8 @@ export function Topbar() {
   const user = session?.user;
   const role = session?.role ?? "viewer";
 
-  const onSignOut = () => {
+  const onSignOut = async () => {
+    await clearApiSession();
     signOut();
     router.push("/login");
   };

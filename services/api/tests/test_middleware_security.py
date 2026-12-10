@@ -48,6 +48,24 @@ class TestSecurityHeaders:
         # Health probes may be cached by infrastructure; only /api/* is pinned.
         assert health.headers.get("Cache-Control") != "no-store"
 
+    def test_readiness_fails_if_shared_rate_limit_backend_is_unavailable(self) -> None:
+        app = _app()
+
+        class BrokenLimiter:
+            def ping(self) -> None:
+                raise OSError("redis unavailable")
+
+        with TestClient(app) as client:
+            app.state.rate_limiter = BrokenLimiter()
+            response = client.get("/readyz")
+
+        assert response.status_code == 503
+        assert response.json() == {
+            "status": "unavailable",
+            "database": "ok",
+            "rate_limiter": "error",
+        }
+
 
 class TestCors:
     def test_preflight_allowed_origin(self, client: TestClient) -> None:
@@ -111,7 +129,116 @@ class TestRateLimit:
             assert second.status_code == 401
             assert client.get("/api/v1/me", headers={"X-API-Key": "twk_aaaa"}).status_code == 429
 
+    def test_authenticated_tenant_limit_is_shared_across_credentials(self) -> None:
+        from sqlalchemy import select
+
+        from tracewarden_api.models import ApiCredential, Membership, Organization, Role, User
+        from tracewarden_api.security import generate_api_key, hash_api_key, key_prefix
+
+        app = _app(rate_limit_per_minute=2)
+        with TestClient(app) as client:
+            with app.state.session_factory() as session:
+                org = Organization(name="Shared quota", slug="shared-quota")
+                user = User(email="owner@shared-quota.test", display_name="Quota owner")
+                session.add_all([org, user])
+                session.flush()
+                owner = session.scalar(select(Role).where(Role.slug == "owner"))
+                assert owner is not None
+                session.add(Membership(tenant_id=org.id, user_id=user.id, role_id=owner.id))
+
+                keys = [generate_api_key(), generate_api_key()]
+                for index, key in enumerate(keys):
+                    session.add(
+                        ApiCredential(
+                            tenant_id=org.id,
+                            user_id=user.id,
+                            name=f"quota key {index}",
+                            prefix=key_prefix(key, 8),
+                            hashed_key=hash_api_key(key),
+                        )
+                    )
+                session.commit()
+
+            first = client.get("/api/v1/me", headers={"Authorization": f"Bearer {keys[0]}"})
+            second = client.get("/api/v1/me", headers={"Authorization": f"Bearer {keys[1]}"})
+            over_tenant_quota = client.get(
+                "/api/v1/me", headers={"Authorization": f"Bearer {keys[0]}"}
+            )
+
+        assert first.status_code == second.status_code == 200
+        assert over_tenant_quota.status_code == 429
+        assert over_tenant_quota.json()["code"] == "rate-limited"
+        assert over_tenant_quota.headers["X-RateLimit-Remaining"] == "0"
+
+    def test_shared_limiter_failure_fails_closed(self) -> None:
+        from fastapi import FastAPI
+
+        from tracewarden_api.middleware import RateLimitMiddleware
+
+        class BrokenLimiter:
+            def consume(self, bucket: str, *, limit: int, window_seconds: int = 60):
+                raise OSError("redis unavailable")
+
+        application = FastAPI()
+
+        @application.get("/api/v1/resource")
+        def resource() -> dict[str, str]:
+            return {"status": "ok"}
+
+        application.add_middleware(
+            RateLimitMiddleware, limit_per_minute=5, limiter=BrokenLimiter()
+        )
+        with TestClient(application) as client:
+            response = client.get("/api/v1/resource")
+
+        assert response.status_code == 503
+        assert response.json()["code"] == "rate-limit-unavailable"
+
     def test_disabled_when_zero(self) -> None:
         with TestClient(_app(rate_limit_per_minute=0)) as client:
             for _ in range(10):
                 assert client.get("/api/v1/me").status_code == 401
+
+
+class TestRequestBodyLimit:
+    def test_rejects_oversized_content_length_before_route_processing(self) -> None:
+        with TestClient(_app(max_request_body_bytes=1024)) as client:
+            response = client.post(
+                "/api/v1/traces",
+                content=b"x" * 1025,
+                headers={"Content-Type": "application/json"},
+            )
+
+        assert response.status_code == 413, response.text
+        assert response.json()["code"] == "payload-too-large"
+        assert response.headers["X-Frame-Options"] == "DENY"
+        assert response.headers["Cache-Control"] == "no-store"
+        assert response.headers["X-Request-ID"]
+
+    def test_uses_configured_api_prefix(self) -> None:
+        with TestClient(
+            _app(api_v1_prefix="/edge/v1", max_request_body_bytes=1024)
+        ) as client:
+            response = client.post(
+                "/edge/v1/traces",
+                content=b"x" * 1025,
+                headers={"Content-Type": "application/json"},
+            )
+
+        assert response.status_code == 413, response.text
+        assert response.json()["code"] == "payload-too-large"
+
+    def test_rejects_oversized_stream_without_content_length(self) -> None:
+        def chunks():
+            yield b"x" * 700
+            yield b"x" * 700
+
+        with TestClient(_app(max_request_body_bytes=1024)) as client:
+            response = client.post(
+                "/api/v1/traces",
+                content=chunks(),
+                headers={"Content-Type": "application/json"},
+            )
+
+        assert response.status_code == 413, response.text
+        assert response.json()["code"] == "payload-too-large"

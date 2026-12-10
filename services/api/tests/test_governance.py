@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .conftest import auth
+from .conftest import auth, sample_trace
 
 
 def test_credential_is_returned_once_then_hashed(client, app, tenants):
@@ -22,9 +22,10 @@ def test_credential_is_returned_once_then_hashed(client, app, tenants):
     ids = {item["id"] for item in listing}
     assert body["id"] in ids
 
-    # The newly minted key authenticates.
-    ok = client.get("/api/v1/organizations/current", headers={"X-API-Key": raw})
+    # The identity endpoint works for every valid key and exposes its scopes.
+    ok = client.get("/api/v1/me", headers={"X-API-Key": raw})
     assert ok.status_code == 200
+    assert ok.json()["scopes"] == ["traces:write"]
 
     # After revocation it does not.
     revoke = client.post(
@@ -32,8 +33,92 @@ def test_credential_is_returned_once_then_hashed(client, app, tenants):
     )
     assert revoke.status_code == 200
     assert revoke.json()["revoked_at"] is not None
-    denied = client.get("/api/v1/organizations/current", headers={"X-API-Key": raw})
+    denied = client.get("/api/v1/me", headers={"X-API-Key": raw})
     assert denied.status_code == 401
+
+
+def test_scoped_credentials_limit_reads_and_writes(client, tenants):
+    tenant = tenants["alpha"]
+    read_key = client.post(
+        "/api/v1/api-credentials",
+        json={"name": "reader", "scopes": ["traces:read"]},
+        headers=auth(tenant),
+    ).json()["api_key"]
+    read_auth = {"Authorization": f"Bearer {read_key}"}
+
+    assert client.get("/api/v1/traces", headers=read_auth).status_code == 200
+    denied_write = client.post(
+        "/api/v1/traces", json={"trace": sample_trace("read-only")}, headers=read_auth
+    )
+    assert denied_write.status_code == 403, denied_write.text
+    assert denied_write.json()["code"] == "insufficient-scope"
+    assert denied_write.json()["required_scope"] == "traces:write"
+
+    write_key = client.post(
+        "/api/v1/api-credentials",
+        json={"name": "writer", "scopes": ["traces:write"]},
+        headers=auth(tenant),
+    ).json()["api_key"]
+    write_auth = {"Authorization": f"Bearer {write_key}"}
+    created = client.post(
+        "/api/v1/traces", json={"trace": sample_trace("write-only")}, headers=write_auth
+    )
+    assert created.status_code == 201, created.text
+
+    denied_read = client.get("/api/v1/traces", headers=write_auth)
+    assert denied_read.status_code == 403
+    assert denied_read.json()["code"] == "insufficient-scope"
+    assert denied_read.json()["required_scope"] == "traces:read"
+    # A restricted key can always inspect its own identity and permissions.
+    assert client.get("/api/v1/me", headers=write_auth).status_code == 200
+
+
+def test_new_credentials_default_to_limited_read_scopes(client, tenants):
+    created = client.post(
+        "/api/v1/api-credentials", json={"name": "default-reader"}, headers=auth(tenants["alpha"])
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["scopes"] == ["traces:read", "findings:read"]
+
+
+def test_empty_scope_principal_does_not_bypass_scope_checks():
+    from tracewarden_api.deps import Principal
+
+    principal = Principal(
+        tenant_id="tenant-1",
+        org=None,
+        user=None,
+        role_slug="owner",
+        credential_id="credential-1",
+        scopes=(),
+    )
+    assert not principal.has_scope("audit:read")
+
+
+def test_credential_creation_rejects_empty_unknown_and_wildcard_scopes(client, tenants):
+    for scopes in ([], ["not-a-real-scope"], ["*"]):
+        response = client.post(
+            "/api/v1/api-credentials",
+            json={"name": "invalid", "scopes": scopes},
+            headers=auth(tenants["alpha"]),
+        )
+        assert response.status_code == 422
+
+
+def test_limited_credential_cannot_grant_scopes_it_does_not_hold(client, tenants):
+    tenant = tenants["alpha"]
+    issuer = client.post(
+        "/api/v1/api-credentials",
+        json={"name": "issuer", "scopes": ["credentials:write"]},
+        headers=auth(tenant),
+    ).json()["api_key"]
+    response = client.post(
+        "/api/v1/api-credentials",
+        json={"name": "escalated", "scopes": ["traces:write"]},
+        headers={"Authorization": f"Bearer {issuer}"},
+    )
+    assert response.status_code == 403
+    assert response.json()["code"] == "scope-escalation-forbidden"
 
 
 def test_security_actions_are_audited(client, tenants):
@@ -179,3 +264,25 @@ def test_webhook_requires_http_url(client, tenants):
         "/api/v1/webhooks", json={"url": "ftp://nope", "events": ["x"]}, headers=auth(tenants["alpha"])
     )
     assert resp.status_code == 422
+
+
+def test_webhook_rejects_unsafe_destinations(client, tenants):
+    headers = auth(tenants["alpha"])
+    unsafe_urls = [
+        "http://hooks.example/tw",
+        "https://127.0.0.1/hook",
+        "https://[::1]/hook",
+        "https://localhost/hook",
+        "https://hooks.local/hook",
+        "https://hooks.internal/hook",
+        "https://user:secret@hooks.example/hook",
+        "https://hooks.example/hook#fragment",
+    ]
+
+    for url in unsafe_urls:
+        response = client.post(
+            "/api/v1/webhooks",
+            json={"url": url, "events": ["finding.created"]},
+            headers=headers,
+        )
+        assert response.status_code == 422, (url, response.text)

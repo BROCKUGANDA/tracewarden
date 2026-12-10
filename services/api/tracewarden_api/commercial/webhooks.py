@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
 
 from tracewarden_api.models import (
@@ -37,6 +37,8 @@ from tracewarden_api.models import (
     WebhookEvent,
 )
 from tracewarden_api.problems import ProblemError
+from tracewarden_api.commercial.webhook_security import validate_webhook_destination
+from tracewarden_api.commercial.webhook_secrets import WebhookSecretCipher
 
 EVENT_CATALOG: dict[str, str] = {
     "analysis.completed": "A trace analysis finished.",
@@ -152,6 +154,11 @@ def backoff_seconds(attempt: int) -> int:
     return min(BACKOFF_BASE_SECONDS * (2 ** (attempt - 1)), BACKOFF_MAX_SECONDS)
 
 
+def response_is_retryable(status_code: int | None) -> bool:
+    """Retry network failures, timeouts, throttling, and server errors only."""
+    return status_code in {0, 408, 425, 429} or (status_code is not None and status_code >= 500)
+
+
 # --- endpoint management ---------------------------------------------------
 
 
@@ -161,10 +168,15 @@ def create_endpoint(
     tenant_id: str,
     url: str,
     events: list[str],
+    secret_cipher: WebhookSecretCipher,
     description: str = "",
     is_active: bool = True,
 ) -> tuple[WebhookEndpoint, str]:
     """Create an endpoint; returns (endpoint, plaintext secret shown once)."""
+    try:
+        validate_webhook_destination(url)
+    except ValueError as exc:
+        raise ProblemError(422, "invalid-webhook-url", "Invalid destination", detail=str(exc)) from exc
     unknown = sorted(set(events) - set(EVENT_CATALOG))
     if unknown:
         raise ProblemError(
@@ -186,15 +198,26 @@ def create_endpoint(
     )
     session.add(endpoint)
     session.flush()
+    endpoint.secret_ciphertext = secret_cipher.encrypt(
+        secret, tenant_id=tenant_id, endpoint_id=endpoint.id
+    )
+    session.flush()
     return endpoint, secret
 
 
 def rotate_secret(
-    session: Session, endpoint: WebhookEndpoint, *, now: datetime | None = None
+    session: Session,
+    endpoint: WebhookEndpoint,
+    *,
+    secret_cipher: WebhookSecretCipher,
+    now: datetime | None = None,
 ) -> str:
     secret = generate_secret()
     endpoint.secret_hash = hash_secret(secret)
     endpoint.secret_prefix = secret[:12]
+    endpoint.secret_ciphertext = secret_cipher.encrypt(
+        secret, tenant_id=endpoint.tenant_id, endpoint_id=endpoint.id
+    )
     endpoint.secret_rotated_at = now or datetime.now(UTC)
     session.flush()
     return secret
@@ -209,6 +232,13 @@ def subscribe(
     is_active: bool | None = None,
     description: str | None = None,
 ) -> WebhookEndpoint:
+    if url is not None:
+        try:
+            validate_webhook_destination(url)
+        except ValueError as exc:
+            raise ProblemError(
+                422, "invalid-webhook-url", "Invalid destination", detail=str(exc)
+            ) from exc
     if events is not None:
         unknown = sorted(set(events) - set(EVENT_CATALOG))
         if unknown:
@@ -340,9 +370,9 @@ def attempt_delivery(
 ) -> WebhookDeliveryAttempt:
     """Send one attempt and record it, scheduling the retry or dead-letter.
 
-    ``secret`` is the plaintext signing secret, available at emission time in
-    the same process. In production the secret is held in a KMS and fetched by
-    endpoint id; the DB stores only its hash.
+    ``secret`` is decrypted by the isolated delivery worker. The DB stores an
+    authenticated ciphertext for that worker and a separate hash for integrity
+    checks; the plaintext is not included in delivery records or logs.
     """
     moment = now or datetime.now(UTC)
     request = build_request(delivery, endpoint, event, secret, now=int(moment.timestamp()))
@@ -350,13 +380,14 @@ def attempt_delivery(
     try:
         response = transport.send(request)
         status_code, error = response.status_code, None if response.ok else response.body[:500]
-    except Exception as exc:  # transport failure == failed attempt
-        status_code, error = 0, str(exc)[:500]
+    except Exception:  # transport failure == failed attempt; do not persist exception details.
+        status_code, error = 0, "transport error"
     duration_ms = int((time.monotonic() - started) * 1000)
     success = status_code is not None and 200 <= status_code < 300
 
     delivery.attempt_count += 1
     delivery.last_attempt_at = moment
+    delivery.lease_until = None
     delivery.last_status_code = status_code
     delivery.last_error = error
     attempt = WebhookDeliveryAttempt(
@@ -374,7 +405,10 @@ def attempt_delivery(
         delivery.status = "delivered"
         delivery.delivered_at = moment
         delivery.next_attempt_at = None
-    elif delivery.attempt_count >= delivery.max_attempts:
+    elif (
+        not response_is_retryable(status_code)
+        or delivery.attempt_count >= delivery.max_attempts
+    ):
         delivery.status = "dead_lettered"
         delivery.dead_lettered_at = moment
         delivery.next_attempt_at = None
@@ -402,6 +436,83 @@ def due_deliveries(
             .limit(limit)
         ).all()
     )
+
+
+def claim_due_deliveries(
+    session: Session,
+    *,
+    now: datetime,
+    limit: int = 100,
+    lease_seconds: int = 60,
+) -> list[WebhookDelivery]:
+    """Lease a batch so independent workers do not send the same delivery.
+
+    PostgreSQL workers use ``FOR UPDATE SKIP LOCKED``. A lease lets another
+    worker reclaim a row if the process exits before recording its attempt.
+    SQLite ignores row locks and is intended for a single local worker.
+    """
+    if limit < 1 or lease_seconds < 1:
+        return []
+    candidates = list(
+        session.scalars(
+            select(WebhookDelivery)
+            .where(
+                or_(
+                    and_(
+                        WebhookDelivery.status.in_(("pending", "retrying")),
+                        WebhookDelivery.next_attempt_at.is_not(None),
+                        WebhookDelivery.next_attempt_at <= now,
+                    ),
+                    and_(
+                        WebhookDelivery.status == "processing",
+                        WebhookDelivery.lease_until.is_not(None),
+                        WebhookDelivery.lease_until <= now,
+                    ),
+                )
+            )
+            .order_by(WebhookDelivery.next_attempt_at, WebhookDelivery.created_at)
+            .limit(min(limit, 500))
+            .with_for_update(skip_locked=True)
+        ).all()
+    )
+    lease_until = now + timedelta(seconds=lease_seconds)
+    for delivery in candidates:
+        delivery.status = "processing"
+        delivery.lease_until = lease_until
+    session.flush()
+    return candidates
+
+
+def renew_delivery_lease(
+    session: Session,
+    delivery_id: str,
+    *,
+    claimed_lease_until: datetime | None,
+    now: datetime,
+    lease_seconds: int = 60,
+) -> datetime | None:
+    """Renew a live claim atomically before starting outbound network I/O.
+
+    The compare-and-set prevents a delayed worker from overwriting a newer
+    worker's lease after the original claim expired.
+    """
+    if claimed_lease_until is None or lease_seconds < 1:
+        return None
+    lease_until = now + timedelta(seconds=max(lease_seconds, 60))
+    result = session.execute(
+        update(WebhookDelivery)
+        .where(
+            WebhookDelivery.id == delivery_id,
+            WebhookDelivery.status == "processing",
+            WebhookDelivery.lease_until == claimed_lease_until,
+            WebhookDelivery.lease_until > now,
+        )
+        .values(lease_until=lease_until)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        return None
+    return lease_until
 
 
 def delivery_history(session: Session, tenant_id: str, *, limit: int = 50) -> list[WebhookDelivery]:
@@ -437,6 +548,10 @@ def replay_dead_letter(
     delivery.status = "pending"
     delivery.attempt_count = 0
     delivery.dead_lettered_at = None
+    delivery.lease_until = None
+    delivery.last_attempt_at = None
+    delivery.last_status_code = None
+    delivery.last_error = None
     delivery.next_attempt_at = now or datetime.now(UTC)
     session.flush()
     return delivery
@@ -458,6 +573,7 @@ __all__ = [
     "attempt_delivery",
     "backoff_seconds",
     "build_request",
+    "claim_due_deliveries",
     "create_endpoint",
     "dead_letters",
     "delivery_history",
@@ -467,6 +583,7 @@ __all__ = [
     "hash_secret",
     "list_endpoints",
     "replay_dead_letter",
+    "response_is_retryable",
     "rotate_secret",
     "sign_webhook",
     "subscribe",

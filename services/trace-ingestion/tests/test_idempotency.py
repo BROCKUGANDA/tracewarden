@@ -91,3 +91,26 @@ def test_submission_record_is_recoverable_from_storage(service, storage):
                                idempotency_key="k1")
     manifest = storage.get(f"t1/_submissions/{record.submission_id}.json")
     assert record.result.artifact_sha256.encode() in manifest
+
+
+def test_source_system_is_part_of_idempotency_fingerprint(service):
+    payload = structured_payload(event())
+    service.submit(payload, source_system="source-a", idempotency_key="source-key")
+
+    with pytest.raises(IngestionFailure) as info:
+        service.submit(payload, source_system="source-b", idempotency_key="source-key")
+
+    assert info.value.code is IngestionErrorCode.IDEMPOTENCY_CONFLICT
+
+
+def test_eviction_cleans_tenant_indexes_and_per_key_locks(service):
+    service._max_records = 1
+    service.submit(
+        structured_payload(event("a")), tenant_id="alpha", idempotency_key="alpha-key"
+    )
+    service.submit(
+        structured_payload(event("b")), tenant_id="beta", idempotency_key="beta-key"
+    )
+
+    assert service.stats() == {"submissions": 1, "traces": 1, "idempotency_keys": 1}
+    assert service._key_locks == {}
