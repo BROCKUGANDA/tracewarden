@@ -18,6 +18,14 @@
 
 name: tracewarden
 
+# One build for the three services sharing the API image. Without the
+# anchor, Compose/Bake builds the same tag in parallel per service and
+# the exports collide ("image already exists").
+x-api-build: &api-build
+  context: .
+  dockerfile: infrastructure/docker/api.Dockerfile
+x-api-image: &api-image ghcr.io/${GHCR_OWNER:-local}/tracewarden-api:${TRACEWARDEN_VERSION:-dev}
+
 x-api-env: &api-env
   TRACEWARDEN_ENVIRONMENT: production
   TRACEWARDEN_DATABASE_URL: postgresql+psycopg://tracewarden:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/tracewarden
@@ -79,9 +87,8 @@ services:
       retries: 5
 
   migrate:
-    build:
-      context: .
-      dockerfile: infrastructure/docker/api.Dockerfile
+    build: *api-build
+    image: *api-image
     command: ["sh", "-c", "cd services/api && uv run alembic upgrade head"]
     environment: *api-env
     depends_on:
@@ -89,10 +96,8 @@ services:
     restart: "no"
 
   api:
-    build:
-      context: .
-      dockerfile: infrastructure/docker/api.Dockerfile
-    image: ghcr.io/${GHCR_OWNER:-local}/tracewarden-api:${TRACEWARDEN_VERSION:-dev}
+    build: *api-build
+    image: *api-image
     restart: unless-stopped
     environment: *api-env
     ports: ["8000:8000"]
@@ -103,10 +108,8 @@ services:
       org.opencontainers.image.version: ${TRACEWARDEN_VERSION:-dev}
 
   webhook-worker:
-    build:
-      context: .
-      dockerfile: infrastructure/docker/api.Dockerfile
-    image: ghcr.io/${GHCR_OWNER:-local}/tracewarden-api:${TRACEWARDEN_VERSION:-dev}
+    build: *api-build
+    image: *api-image
     command: ["sh", "-c", "cd services/api && uv run python -m tracewarden_api.webhook_worker"]
     restart: unless-stopped
     environment: *webhook-worker-env
