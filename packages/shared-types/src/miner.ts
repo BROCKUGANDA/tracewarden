@@ -16,7 +16,7 @@ export const ChallengeSchema = z.object({
     schema_version: z.string(),
     source_system: z.string(),
     submitted_at: z.string().datetime({ offset: true }),
-    events: z.array(z.record(z.unknown())),
+    events: z.array(z.record(z.string(), z.unknown())),
   }),
   analysis_profile: z.string().default("default"),
   deadline_ms: z.number().int().positive(),

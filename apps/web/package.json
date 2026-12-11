@@ -39,7 +39,7 @@
     "echarts": "^6.1.0",
     "framer-motion": "^15.0.1",
     "lucide-react": "^1.88.0",
-    "next": "15.1.6",
+    "next": "15.5.29",
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "react-hook-form": "^7.93.0",
