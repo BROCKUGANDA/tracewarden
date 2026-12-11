@@ -114,6 +114,13 @@ def test_provision_creates_workspace_and_sends_welcome(
     assert recipients == ["soc@acme.example.com"]
     assert ctx["api_key"].startswith("twk_")
 
+    # The provisioned owner credential must actually work on scoped routes
+    # (its internal "*" full-access marker), not just on unscoped /me.
+    scoped = client.get(
+        "/api/v1/traces", headers={"Authorization": f"Bearer {ctx['api_key']}"}
+    )
+    assert scoped.status_code == 200, scoped.text
+
     assert any(kind == "provisioned_notice" for kind, _ctx in mail_outbox["owner"])
 
     # Provisioning again conflicts.

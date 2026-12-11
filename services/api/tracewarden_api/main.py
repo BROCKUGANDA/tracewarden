@@ -120,7 +120,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         scope=f"{settings.api_v1_prefix.rstrip('/')}/",
         limiter=rate_limiter,
     )
-    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        hsts_enabled=settings.environment.casefold() == "production",
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,

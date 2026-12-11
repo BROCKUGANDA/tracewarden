@@ -34,6 +34,26 @@ class TestSecurityHeaders:
         assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
         assert response.headers["Cross-Origin-Opener-Policy"] == "same-origin"
 
+    def test_healthz_reports_the_serving_apps_configured_version(self) -> None:
+        app = _app(version="9.9.9-testversion")
+        response = TestClient(app).get("/healthz")
+        assert response.status_code == 200
+        assert response.json()["version"] == "9.9.9-testversion"
+
+    def test_hsts_only_in_production(self, client: TestClient) -> None:
+        # Non-production apps must not pin HSTS (local HTTP development).
+        assert "Strict-Transport-Security" not in client.get("/healthz").headers
+        app = _app(
+            environment="production",
+            rate_limit_backend="redis",
+            redis_url="redis://:test-password@127.0.0.1:6379/0",
+            webhook_secret_encryption_key="x" * 32,
+            webhook_signing_secret="managed-test-signing-secret",
+        )
+        response = TestClient(app).get("/healthz")
+        assert response.status_code == 200
+        assert response.headers["Strict-Transport-Security"].startswith("max-age=")
+
     def test_headers_on_error_response(self, client: TestClient) -> None:
         # 401s are the most likely response to be reflected cross-site; they
         # must carry the same baseline.

@@ -37,8 +37,13 @@ class Principal:
         return self.role_rank >= ROLE_RANK[minimum]
 
     def has_scope(self, required: str) -> bool:
-        """Fail closed unless the credential was explicitly granted the scope."""
-        return required in self.scopes
+        """Fail closed unless the credential was explicitly granted the scope.
+
+        ``*`` is the internal full-access marker (provisioned owner keys);
+        API-created credentials cannot request it (schema-validated), so
+        honoring it here cannot be used for scope escalation.
+        """
+        return "*" in self.scopes or required in self.scopes
 
 
 def get_settings_dep(request: Request) -> Settings:

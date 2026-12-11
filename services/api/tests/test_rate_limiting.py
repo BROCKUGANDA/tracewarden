@@ -77,5 +77,6 @@ def test_production_requires_authenticated_shared_redis_backend() -> None:
         rate_limit_backend="redis",
         redis_url="redis://:secret@redis:6379/0",
         webhook_secret_encryption_key="x" * 32,
+        webhook_signing_secret="managed-test-signing-secret",
     )
     assert settings.rate_limit_backend == "redis"

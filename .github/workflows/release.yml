@@ -17,6 +17,7 @@
 #   TRACEWARDEN_API_KEY server-side API credential used by the API service
 #   TRACEWARDEN_WEB_SESSION_SECRET 32-byte key encrypting web session cookies
 #   TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY key for webhook endpoint secrets at rest
+#   TRACEWARDEN_WEBHOOK_SIGNING_SECRET HMAC secret for payment-provider webhooks
 #
 # Until the repository lives on GitHub, deploy manually per
 # infrastructure/deployment/host/README.md; this workflow is the same
@@ -101,6 +102,7 @@ jobs:
             TRACEWARDEN_API_KEY=${{ secrets.TRACEWARDEN_API_KEY }}
             TRACEWARDEN_WEB_SESSION_SECRET=${{ secrets.TRACEWARDEN_WEB_SESSION_SECRET }}
             TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY=${{ secrets.TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY }}
+            TRACEWARDEN_WEBHOOK_SIGNING_SECRET=${{ secrets.TRACEWARDEN_WEBHOOK_SIGNING_SECRET }}
             TRACEWARDEN_API_URL=http://api:8000
             TRACEWARDEN_VERSION=${{ github.ref_name }}
             ENV

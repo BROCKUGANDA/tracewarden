@@ -236,6 +236,70 @@
         }
       }
     },
+    "/api/v1/gamma/balance": {
+      "get": {
+        "tags": [
+          "gamma"
+        ],
+        "summary": "Gamma Balance",
+        "operationId": "gamma_balance_api_v1_gamma_balance_get",
+        "parameters": [
+          {
+            "name": "hotkey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Hotkey"
+            }
+          },
+          {
+            "name": "netuid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10000,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Netuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Gamma Balance Api V1 Gamma Balance Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/oidc/configured": {
       "get": {
         "tags": [

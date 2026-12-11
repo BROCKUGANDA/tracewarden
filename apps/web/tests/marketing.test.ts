@@ -31,7 +31,7 @@ describe("public pages", () => {
   test("invest page pins the chain-verified testnet identity", () => {
     const src = readFileSync(join(APP, "(public)", "invest", "page.tsx"), "utf8");
     expect(src).toContain("netuid");
-    expect(src).toContain("311");
+    expect(src).toContain("693");
     expect(src).toContain("5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH");
     // Honest-mode: testnet tokens must be described as valueless.
     expect(src).toMatch(/no monetary value/);

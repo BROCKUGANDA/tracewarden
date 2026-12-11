@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _LOCAL_WEBHOOK_SECRET_KEY = "local-dev-webhook-encryption-key-change-before-deploy"
+_LOCAL_WEBHOOK_SIGNING_SECRET = "local-dev-webhook-secret"
 
 # Investigation report format version, independent of the release version.
 REPORT_VERSION = "1.0"
@@ -34,7 +35,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./tracewarden.db"
 
-    # Comma-separated origins for CORS. "*" is only honored outside production.
+    # Comma-separated origins for CORS. "*" is never honored (see cors_origin_list).
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     # Per-identity request limit (fixed one-minute window) on /api/* routes.
@@ -74,7 +75,7 @@ class Settings(BaseSettings):
     # Path to the plan catalog; empty means the packaged config/plans.yaml.
     plan_catalog_path: str = ""
     # Secret used to sign/verify payment-provider webhooks (HMAC-SHA256).
-    webhook_signing_secret: str = "local-dev-webhook-secret"
+    webhook_signing_secret: str = Field(default=_LOCAL_WEBHOOK_SIGNING_SECRET, repr=False)
 
     # Gamma (Bittensor service credits) reads for the public balance endpoint.
     # The SDK is a lazy optional dependency (see services/gamma.py).
@@ -94,15 +95,15 @@ class Settings(BaseSettings):
     payment_provider: str = "local"
     dodo_mode: str = "test"  # "test" or "live"; selects the Dodo API host
     dodo_product_map: str = ""  # JSON: {"<plan_slug>:<interval>": "<product_id>"}
-    paystack_secret_key: str = ""  # sk_test_/sk_live_...; server-side only, never client
+    paystack_secret_key: str = Field(default="", repr=False)  # sk_test_/sk_live_...; server-side only, never client
     paystack_public_key: str = ""  # pk_test_/pk_live_...; safe for client widgets
     # PayStack dashboard "webhook signing secret" (whsec_...); when set,
     # webhook signatures are verified against it in addition to the secret key.
-    paystack_webhook_secret: str = ""
+    paystack_webhook_secret: str = Field(default="", repr=False)
 
     # Transactional email (Resend). Empty key disables sending; templates
     # still render so tests can assert on content without network access.
-    resend_api_key: str = ""  # re_...; server-side only, never client
+    resend_api_key: str = Field(default="", repr=False)  # re_...; server-side only, never client
     email_from: str = "TRACEWARDEN <noreply@aiazimara.com>"
     # Comma-separated override for recipient routing in non-production (all
     # mail goes here when set, so staging never emails real users).
@@ -112,7 +113,7 @@ class Settings(BaseSettings):
     owner_notify_email: str = ""
     # Shared secret for the access-request provisioning API. When unset the
     # provisioning endpoints answer 503 (provisioning disabled).
-    provision_token: str = ""
+    provision_token: str = Field(default="", repr=False)
 
     @model_validator(mode="after")
     def validate_security_runtime_settings(self) -> Settings:
@@ -140,6 +141,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 "TRACEWARDEN_RATE_LIMIT_BACKEND=redis is required in production."
             )
+        if self.environment.casefold() == "production" and self.webhook_signing_secret in {
+            "",
+            _LOCAL_WEBHOOK_SIGNING_SECRET,
+            "local-dev",
+        }:
+            raise ValueError(
+                "TRACEWARDEN_WEBHOOK_SIGNING_SECRET must be set in production."
+            )
         oidc_values = (
             self.oidc_issuer_url,
             self.oidc_client_id,
@@ -162,6 +171,13 @@ class Settings(BaseSettings):
             ):
                 raise ValueError(
                     "TRACEWARDEN_OIDC_ISSUER_URL must be an https origin optionally with a path."
+                )
+            if (
+                self.environment.casefold() == "production"
+                and issuer.scheme.casefold() != "https"
+            ):
+                raise ValueError(
+                    "TRACEWARDEN_OIDC_ISSUER_URL must use https in production."
                 )
         if self.clickhouse_url:
             ch_url = urlsplit(self.clickhouse_url)

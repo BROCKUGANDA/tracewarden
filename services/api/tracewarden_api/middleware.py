@@ -12,7 +12,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from tracewarden_api.problems import ProblemError, problem_response
+from tracewarden_api.problems import problem_response
 from tracewarden_api.rate_limiting import InMemoryRateLimiter, RateLimiter
 
 REQUEST_ID_HEADER = "X-Request-ID"
@@ -69,8 +69,13 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
     A CSP is deliberately not set here: FastAPI serves /docs from CDN-hosted
     Swagger assets, and a restrictive CSP belongs at the edge (the web app's
-    reverse proxy / next.config already ships one).
+    reverse proxy / next.config already ships one). HSTS is emitted only
+    when the deployment environment is production (HTTPS-terminated).
     """
+
+    def __init__(self, app, *, hsts_enabled: bool = False) -> None:
+        super().__init__(app)
+        self.hsts_enabled = hsts_enabled
 
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -78,6 +83,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
         for key, value in SECURITY_HEADERS:
             response.headers.setdefault(key, value)
+        if self.hsts_enabled:
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload"
+            )
         if request.url.path.startswith("/api/"):
             for key, value in _API_CACHE_HEADERS:
                 response.headers.setdefault(key, value)

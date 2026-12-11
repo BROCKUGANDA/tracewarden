@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.4.7 (2026-12-11)
+
+Audit hardening pass over v0.4.6:
+
+- Provisioned owner credentials (internal `*` scope marker) now pass scope
+  checks, so self-serve workspace keys work on scoped routes instead of
+  failing with insufficient-scope everywhere except `/me`.
+- Production startup refuses the placeholder payment-webhook signing secret
+  and requires an HTTPS OIDC issuer; the prod compose stack and release
+  workflow now pass `TRACEWARDEN_WEBHOOK_SIGNING_SECRET` through.
+- API emits HSTS in production only; `/healthz` reports the serving app's
+  configured version instead of the process-global settings cache.
+- Secret-valued settings are excluded from reprs; committed OpenAPI schema
+  regenerated (gamma balance path); web test corrected to chain-verified
+  netuid 693.
+
 ## v0.4.0 (2026-12-10)
 
 Completes the remaining brief seams: agent registry, reports, analytics
