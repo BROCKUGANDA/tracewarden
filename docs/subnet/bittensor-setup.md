@@ -402,3 +402,26 @@ TRACEWARDEN_NETUID=<N>`. Emission split defaults: owner 18% / miners ~41% /
 validators ~41% (owner-adjustable weekly via `btcli subnets emission`,
 owner ≤33%, validator ≤50%, miner ≥33%). Do not mine on the owner hotkey —
 miner emission to owner hotkeys is burned/recycled.
+
+### Rehearsal attempt (2026-12-13, testnet)
+
+- Unstaked the tracewarden wallet's α693 position (11,414.72 α693, uid 0,
+  hotkey `default`) → free testnet balance τ1.144 (full-exit needed
+  `--no-slippage-protection`; >5% price impact).
+- Testnet registration cost queried live: **τ1.000000000**.
+- `register-subnet --dry-run` OK (est. fee τ0.0017).
+- Submit attempts (twice, minutes apart) rejected pre-inclusion with
+  `RateLimitExceeded`: network registrations are rate-limited to one per
+  7,200 blocks (~24h at 12s blocks) network-wide, plus per-key windows.
+  Retry: `btcli tx register-subnet --network test -w tracewarden --yes`
+  until the window opens, then `start-call` after the activation delay.
+
+Mainnet funding: faucet TAO is testnet-only and cannot fund a mainnet
+registration. Mainnet lock cost queried live 2026-12-13: **τ236.65**
+(decays toward the floor over the 100,800-block lock-reduction interval,
+doubles on each new registration). The tracewarden coldkey held τ0 free on
+finney at audit time. Fund it by buying TAO on an exchange and withdrawing
+over the Bittensor network to the coldkey SS58 address, by earning via
+mining hotkeys already in the wallet, or via a crowdloan lease
+(`register_leased_network`) where the community funds the lock and the
+operator runs the subnet as beneficiary.
