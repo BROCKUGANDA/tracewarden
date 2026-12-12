@@ -346,3 +346,59 @@ hotkey, no service registered on netuid 1, and **gamma minting disabled
 network-wide or on the subnet** — the adapter surfaces that as
 `GammaDisabled` instead of swallowing it. Funding and gamma enablement are
 chain-side prerequisites; nothing in this repo can or should simulate them.
+
+## 11. Mainnet launch runbook (2026-12-13, not yet executed)
+
+State at audit time: **no Tracewarden subnet is registered anywhere.**
+Code defaulted to netuid 1 (root) — now fail-closed (`--netuid` /
+`TRACEWARDEN_NETUID` required for non-local networks). Registration cost
+queried live on finney 2026-12-13: **τ237.02** (doubles per registration,
+decays over 100,800 blocks ≈ 2 weeks; check again immediately before
+sending: `btcli query subnet-registration-cost --json`). The lock is not a
+deposit — it becomes the subnet's initial TAO pool reserve; owners recover
+value only through emission (owner cut default 18%).
+
+Owner wallet `tracewarden` (coldkey
+`5HVesp5tFrz9XcoYwkva2KKcXCiM8XGftqiHXFqWdP8YguUf`) held **τ0 free on
+finney** at audit time — fund it with ≥ registration cost + fees + buffer
+before step 2. Long-term, migrate ownership to a multisig with an Owner
+proxy for operations (see Bittensor docs: Running a subnet → Secure the
+owner account); a plain transfer does not move subnet ownership.
+
+```bash
+# 0. Fund the coldkey (finney) with >= cost + fees, then re-check price:
+btcli query subnet-registration-cost --json
+btcli wallet overview --wallet tracewarden
+
+# 1. Dry-run, then register (signed by the coldkey):
+btcli tx register-subnet --dry-run -w tracewarden
+btcli tx register-subnet -w tracewarden   # capture assigned netuid from result
+
+# 2. Activate after the chain activation delay:
+btcli query subnet-start-schedule --netuid <N> --json
+btcli tx start-call --netuid <N> -w tracewarden
+btcli sudo get --netuid <N> --name subnet_is_active
+btcli query subnet-emission-enabled --netuid <N>   # expect true for new subnets
+
+# 3. Identity + hyperparameter tuning (owner-settable only):
+btcli tx set-subnet-identity --netuid <N> -w tracewarden   # name/description/url/github
+btcli query subnet-hyperparameters --netuid <N> --json
+btcli tx set-hyperparameter --netuid <N> --name registration_allowed --value 1 -w tracewarden
+# Defaults to consider: tempo 360, immunity_period 4096, max_allowed_uids 256,
+# commit_reveal_weights_enabled true (default), weights_rate_limit is
+# root-only (100) — the validator runtime also self-gates at 100 blocks.
+
+# 4. Register miner + validator hotkeys (burn):
+btcli subnets register --netuid <N> --wallet tracewarden --hotkey miner1 --max-burn <cap>
+
+# 5. Serve endpoints. Axon info is an IP:port pair — miners/validators need
+#    publicly reachable IP hosting (VPS via infrastructure/deployment/host),
+#    not a *.onrender.com hostname.
+btcli tx serve-axon --netuid <N> --wallet tracewarden --hotkey miner1 --ip <public-ip> --port <port>
+```
+
+Validator/miner runtimes then run with `TRACEWARDEN_NETWORK=finney
+TRACEWARDEN_NETUID=<N>`. Emission split defaults: owner 18% / miners ~41% /
+validators ~41% (owner-adjustable weekly via `btcli subnets emission`,
+owner ≤33%, validator ≤50%, miner ≥33%). Do not mine on the owner hotkey —
+miner emission to owner hotkeys is burned/recycled.

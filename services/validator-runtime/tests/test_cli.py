@@ -131,6 +131,8 @@ def test_network_mode_warns_about_miners_without_secrets(
             str(_miners_file(tmp_path)),
             "--records",
             str(tmp_path / "records"),
+            "--netuid",
+            "1",
             "--network",
             "test",
         ]
@@ -155,6 +157,8 @@ def test_network_mode_round_scores_and_submits(monkeypatch, tmp_path, malicious_
             str(_miners_file(tmp_path)),
             "--records",
             str(tmp_path / "records"),
+            "--netuid",
+            "1",
             "--network",
             "test",
         ]
@@ -183,6 +187,8 @@ def test_network_mode_without_reachable_miners_exits_nonzero(
             str(_miners_file(tmp_path)),
             "--records",
             str(tmp_path / "records"),
+            "--netuid",
+            "1",
             "--network",
             "test",
         ]
@@ -212,7 +218,9 @@ def test_unreachable_network_fails_loudly(monkeypatch, tmp_path, malicious_case)
                 str(_miners_file(tmp_path)),
                 "--records",
                 str(tmp_path / "records"),
-                "--network",
+                "--netuid",
+            "1",
+            "--network",
                 "test",
             ]
         )
