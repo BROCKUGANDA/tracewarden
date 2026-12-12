@@ -1,6 +1,14 @@
-# Tracewarden on Render: API (FastAPI) + Web (Next.js).
+# Tracewarden on Render: API (FastAPI) + Web (Next.js) + Postgres.
 # Secrets are sync:false — set them in the Render dashboard (or via API);
-# never commit values. See docs/ for the full env inventory.
+# never commit values. Existing manually-created resources are adopted
+# by name on first blueprint sync (see docs/ for the full env inventory).
+databases:
+  - name: tracewarden-db
+    plan: free
+    region: frankfurt
+    databaseName: tracewarden
+    user: tracewarden
+    postgresVersion: "17"
 services:
   - type: web
     name: tracewarden-api
@@ -15,16 +23,17 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: TRACEWARDEN_ENVIRONMENT
-        value: production
+        value: staging
+      - key: TRACEWARDEN_DATABASE_URL
+        fromDatabase:
+          name: tracewarden-db
+          property: connectionString
       - key: TRACEWARDEN_CORS_ORIGINS
         sync: false
       - key: TRACEWARDEN_WEBHOOK_SIGNING_SECRET
         sync: false
       - key: TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY
         sync: false
-        # DATABASE_URL intentionally unset: API defaults to ephemeral SQLite
-        # (services/api/tracewarden_api/config.py). Add a Render Postgres and
-        # set TRACEWARDEN_DATABASE_URL when persistence must survive deploys.
   - type: web
     name: tracewarden-web
     runtime: node
@@ -39,4 +48,4 @@ services:
       - key: TRACEWARDEN_API_URL
         sync: false
       - key: TRACEWARDEN_WEB_SESSION_SECRET
-        generateValue: true
+        sync: false
