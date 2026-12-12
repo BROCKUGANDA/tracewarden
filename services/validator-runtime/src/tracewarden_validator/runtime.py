@@ -109,14 +109,15 @@ class ValidatorRuntime:
             scores = by_miner[hotkey]
             mean = sum(scores) / len(scores)
             miner_flags = tuple(sorted(flags[hotkey]))
-            penalty = self.config.suspicion_penalty if miner_flags else 1.0
+            # Suspicion penalty is applied ONCE, in ResponseEvaluator
+            # (record.composite already includes it); do not multiply again.
             aggregates.append(
                 AggregateScore(
                     hotkey=hotkey,
                     mean_composite=round(mean, 6),
                     evaluations=len(scores),
                     suspicion_flags=miner_flags,
-                    effective_score=round(mean * penalty, 6),
+                    effective_score=round(mean, 6),
                 )
             )
         return aggregates

@@ -78,15 +78,34 @@ class ChallengeDispatcher:
         )
 
     async def dispatch_one(
-        self, client: httpx.AsyncClient, target: DispatchTarget, payload: dict[str, object], nonce: str
+        self,
+        client: httpx.AsyncClient,
+        target: DispatchTarget,
+        payload: dict[str, object],
+        nonce: str,
+        max_response_bytes: int = 2_000_000,
     ) -> DispatchOutcome:
         body = json.dumps(payload, separators=(",", ":")).encode()
         headers = auth_headers(target.secret, self.signer_hotkey or target.hotkey, nonce, body)
         started = time.monotonic()
         try:
-            response = await client.post(
-                target.base_url.rstrip("/") + CHALLENGE_PATH, content=body, headers=headers
-            )
+            async with client.stream(
+                "POST", target.base_url.rstrip("/") + CHALLENGE_PATH, content=body, headers=headers
+            ) as response:
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in response.aiter_bytes():
+                    total += len(chunk)
+                    if total > max_response_bytes:
+                        return DispatchOutcome(
+                            hotkey=target.hotkey,
+                            ok=False,
+                            latency_ms=int((time.monotonic() - started) * 1000),
+                            error=f"response body exceeds limit ({max_response_bytes} bytes)",
+                            status_code=response.status_code,
+                        )
+                    chunks.append(chunk)
+                response_content = b"".join(chunks)
         except httpx.TimeoutException:
             return DispatchOutcome(
                 hotkey=target.hotkey,
@@ -107,12 +126,12 @@ class ChallengeDispatcher:
                 hotkey=target.hotkey,
                 ok=False,
                 latency_ms=latency,
-                body=response.content,
+                body=response_content,
                 error=f"http {response.status_code}",
                 status_code=response.status_code,
             )
         return DispatchOutcome(
-            hotkey=target.hotkey, ok=True, latency_ms=latency, body=response.content, status_code=200
+            hotkey=target.hotkey, ok=True, latency_ms=latency, body=response_content, status_code=200
         )
 
     async def dispatch(
@@ -129,15 +148,9 @@ class ChallengeDispatcher:
 
         async def _one(client: httpx.AsyncClient, target: DispatchTarget) -> None:
             async with semaphore:
-                outcome = await self.dispatch_one(client, target, payload, nonce)
-                if outcome.body is not None and len(outcome.body) > max_response_bytes:
-                    outcome = DispatchOutcome(
-                        hotkey=target.hotkey,
-                        ok=False,
-                        latency_ms=outcome.latency_ms,
-                        error=f"response body {len(outcome.body)} bytes exceeds limit",
-                        status_code=outcome.status_code,
-                    )
+                outcome = await self.dispatch_one(
+                    client, target, payload, nonce, max_response_bytes=max_response_bytes
+                )
                 outcomes[target.hotkey] = outcome
 
         async with self._client() as client:

@@ -29,6 +29,7 @@ contract SamuraiToken {
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     error InsufficientBalance();
+    error ZeroAddress();
     error InsufficientAllowance();
     error NotOwner();
 
@@ -46,6 +47,7 @@ contract SamuraiToken {
     }
 
     function approve(address spender, uint256 value) external returns (bool) {
+        if (spender == address(0)) revert ZeroAddress();
         allowance[msg.sender][spender] = value;
         emit Approval(msg.sender, spender, value);
         return true;
@@ -63,12 +65,14 @@ contract SamuraiToken {
 
     function transferOwnership(address newOwner) external {
         if (msg.sender != owner) revert NotOwner();
+        if (newOwner == address(0)) revert ZeroAddress();
         address previous = owner;
         owner = newOwner;
         emit OwnershipTransferred(previous, newOwner);
     }
 
     function _transfer(address from, address to, uint256 value) internal {
+        if (to == address(0)) revert ZeroAddress();
         if (value > balanceOf[from]) revert InsufficientBalance();
         unchecked {
             balanceOf[from] -= value;

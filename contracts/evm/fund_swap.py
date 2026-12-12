@@ -5,11 +5,13 @@ getpass; the password is never stored):
 
     ~/twenv/bin/python fund_swap.py --amount 100000000
 
-Defaults: swap from ~/tw-round/swap.json, treasury keystore
-~/.bittensor/wallets/tracewarden/evmkeys/samurai, amount in whole SAMU.
+Required env: BITTENSOR_EVM_RPC_URL, BITTENSOR_EVM_CHAIN_ID,
+SWAP_MANIFEST, SWAP_TREASURY_KEYSTORE. Amount in whole SAMU.
 """
 
 import argparse
+import os
+import sys
 import json
 from getpass import getpass
 from pathlib import Path
@@ -17,7 +19,23 @@ from pathlib import Path
 from eth_account import Account
 from web3 import Web3
 
-RPC = "https://test.chain.opentensor.ai"
+def _require_env(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise SystemExit(f"{name} is required (no hardcoded defaults)")
+    return value
+
+
+RPC = _require_env("BITTENSOR_EVM_RPC_URL")
+EXPECTED_CHAIN_ID = int(_require_env("BITTENSOR_EVM_CHAIN_ID"))
+
+
+def _assert_chain(w3: Web3) -> None:
+    actual = w3.eth.chain_id
+    if actual != EXPECTED_CHAIN_ID:
+        raise SystemExit(
+            f"chain mismatch: RPC reports chain {actual}, expected {EXPECTED_CHAIN_ID} — refusing to run"
+        )
 ERC20_ABI = [
     {"inputs": [{"name": "to", "type": "address"}, {"name": "amount", "type": "uint256"}],
      "name": "transfer", "outputs": [{"name": "", "type": "bool"}], "stateMutability": "nonpayable", "type": "function"},
@@ -31,10 +49,11 @@ ERC20_ABI = [
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--amount", type=float, default=100_000_000, help="whole SAMU to deposit")
-    ap.add_argument("--swap", default=str(Path.home() / "tw-round" / "swap.json"))
+    ap.add_argument("--swap", default=os.environ.get("SWAP_MANIFEST", ""), help="swap manifest JSON (env SWAP_MANIFEST)")
     ap.add_argument(
         "--keystore",
-        default=str(Path.home() / ".bittensor/wallets/tracewarden/evmkeys/samurai"),
+        default=os.environ.get("SWAP_TREASURY_KEYSTORE", ""),
+        help="treasury EVM keystore file (env SWAP_TREASURY_KEYSTORE)",
     )
     ap.add_argument(
         "--password-file",
@@ -43,6 +62,10 @@ def main() -> None:
         "defaults to an interactive getpass prompt with retries",
     )
     args = ap.parse_args()
+    if not args.swap:
+        raise SystemExit("--swap / SWAP_MANIFEST is required")
+    if not args.keystore:
+        raise SystemExit("--keystore / SWAP_TREASURY_KEYSTORE is required")
 
     swap = json.loads(Path(args.swap).read_text())
     samu_addr, swap_addr = swap["samu"], swap["address"]
@@ -67,6 +90,7 @@ def main() -> None:
     print("unlocked:", acct.address)
 
     w3 = Web3(Web3.HTTPProvider(RPC))
+    _assert_chain(w3)
     token = w3.eth.contract(address=Web3.to_checksum_address(samu_addr), abi=ERC20_ABI)
     decimals = token.functions.decimals().call()
     amount = int(args.amount * 10**decimals)

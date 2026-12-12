@@ -9,15 +9,33 @@ TAO; sell: samu_wei/1e6 wei TAO. Both directions exact at 1e24.
 """
 
 import json
+import os
+import sys
 from pathlib import Path
 
 from eth_account import Account
 from web3 import Web3
 
-RPC = "https://test.chain.opentensor.ai"
-SWAP_META = Path.home() / "tw-round" / "swap.json"
-DEPLOYER_KEYSTORE = Path.home() / "tw-round" / "deployer.json"
-DEPLOYER_PW = Path.home() / "tw-round" / "deployer.pw"
+def _require_env(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise SystemExit(f"{name} is required (no hardcoded defaults)")
+    return value
+
+
+RPC = _require_env("BITTENSOR_EVM_RPC_URL")
+EXPECTED_CHAIN_ID = int(_require_env("BITTENSOR_EVM_CHAIN_ID"))
+
+
+def _assert_chain(w3: Web3) -> None:
+    actual = w3.eth.chain_id
+    if actual != EXPECTED_CHAIN_ID:
+        raise SystemExit(
+            f"chain mismatch: RPC reports chain {actual}, expected {EXPECTED_CHAIN_ID} — refusing to run"
+        )
+SWAP_META = Path(_require_env("SWAP_MANIFEST"))
+DEPLOYER_KEYSTORE = Path(_require_env("SWAP_DEPLOYER_KEYSTORE"))
+DEPLOYER_PW = Path(_require_env("SWAP_PASSWORD_FILE"))
 RATE = 10**24  # 1,000,000 whole SAMU per whole TAO under the /1e18 contract math
 
 SWAP_ABI = [
@@ -36,6 +54,7 @@ def main() -> None:
     acct = Account.from_key(Account.decrypt(keystore, password))
 
     w3 = Web3(Web3.HTTPProvider(RPC))
+    _assert_chain(w3)
     swap = w3.eth.contract(address=swap_addr, abi=SWAP_ABI)
     print("current rate:", swap.functions.samuPerTao().call())
     tx = swap.functions.setRate(RATE).build_transaction({

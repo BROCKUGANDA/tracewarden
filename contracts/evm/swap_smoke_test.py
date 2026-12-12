@@ -9,22 +9,40 @@ verifying both directions of the fixed-rate 1 TAO <-> 1,000,000 SAMU market:
     ~/twenv/bin/python /mnt/c/TRACEWARDEN/contracts/evm/swap_smoke_test.py
     ~/twenv/bin/python /mnt/c/TRACEWARDEN/contracts/evm/swap_smoke_test.py --buy-tao 0.002 --sell-frac 0.5
 
-Credentials come from files, never from this transcript:
-  - deployer keystore: ~/tw-round/deployer.json  (swap owner)
-  - deployer password: ~/tw-round/deployer.pw    (first line)
+Credentials come from env, never from this transcript:
+  - BITTENSOR_EVM_RPC_URL / BITTENSOR_EVM_CHAIN_ID (fail-closed chain assert)
+  - SWAP_MANIFEST, SWAP_DEPLOYER_KEYSTORE (swap owner), SWAP_PASSWORD_FILE (first line)
 """
 
 import argparse
 import json
+import os
+import sys
 from pathlib import Path
 
 from eth_account import Account
 from web3 import Web3
 
-RPC = "https://test.chain.opentensor.ai"
-SWAP_META = Path.home() / "tw-round" / "swap.json"
-DEPLOYER_KEYSTORE = Path.home() / "tw-round" / "deployer.json"
-DEPLOYER_PW = Path.home() / "tw-round" / "deployer.pw"
+def _require_env(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise SystemExit(f"{name} is required (no hardcoded defaults)")
+    return value
+
+
+RPC = _require_env("BITTENSOR_EVM_RPC_URL")
+EXPECTED_CHAIN_ID = int(_require_env("BITTENSOR_EVM_CHAIN_ID"))
+
+
+def _assert_chain(w3: Web3) -> None:
+    actual = w3.eth.chain_id
+    if actual != EXPECTED_CHAIN_ID:
+        raise SystemExit(
+            f"chain mismatch: RPC reports chain {actual}, expected {EXPECTED_CHAIN_ID} — refusing to run"
+        )
+SWAP_META = Path(_require_env("SWAP_MANIFEST"))
+DEPLOYER_KEYSTORE = Path(_require_env("SWAP_DEPLOYER_KEYSTORE"))
+DEPLOYER_PW = Path(_require_env("SWAP_PASSWORD_FILE"))
 
 ERC20_ABI = [
     {"inputs": [{"name": "a", "type": "address"}], "name": "balanceOf",
@@ -79,6 +97,7 @@ def main() -> None:
     password = DEPLOYER_PW.read_text().splitlines()[0].strip()
     acct = Account.from_key(Account.decrypt(keystore, password))
     w3 = Web3(Web3.HTTPProvider(RPC))
+    _assert_chain(w3)
     samu = w3.eth.contract(address=samu_addr, abi=ERC20_ABI)
     swap = w3.eth.contract(address=swap_addr, abi=SWAP_ABI)
 

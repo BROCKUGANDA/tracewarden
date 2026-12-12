@@ -49,6 +49,7 @@ class TestSecurityHeaders:
             redis_url="redis://:test-password@127.0.0.1:6379/0",
             webhook_secret_encryption_key="x" * 32,
             webhook_signing_secret="managed-test-signing-secret",
+            payment_provider="paystack",
         )
         response = TestClient(app).get("/healthz")
         assert response.status_code == 200

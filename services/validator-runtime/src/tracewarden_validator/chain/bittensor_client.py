@@ -345,10 +345,24 @@ class BittensorChainClient:
         }
         if not weights:
             return None
+        our_neuron = next(
+            (n for n in neurons if str(n.hotkey) == our_hotkey), None
+        )
+        block: int | None = None
+        for attr in ("last_update", "weights_last_updated", "last_update_block"):
+            raw = getattr(our_neuron, attr, None) if our_neuron is not None else None
+            if raw is not None:
+                try:
+                    block = int(raw)
+                except (TypeError, ValueError):
+                    block = None
+                if block is not None:
+                    break
         return WeightSubmission(
             netuid=netuid,
             weights=weights,
             submitted_at=datetime.now(UTC),
+            block=block,
         )
 
     def challenge_rotation(self, netuid: int) -> ChallengeRotation:

@@ -191,6 +191,16 @@ class SubscribeRequest(BaseModel):
     success_url: str = "https://app.tracewarden.dev/billing/success"
     cancel_url: str = "https://app.tracewarden.dev/billing/plans"
 
+    @field_validator("success_url", "cancel_url")
+    @classmethod
+    def _absolute_checkout_url(cls, value: str) -> str:
+        from urllib.parse import urlparse
+
+        parsed = urlparse(value)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("checkout URLs must be absolute http(s) URLs")
+        return value
+
 
 class SubscribeResponse(BaseModel):
     subscription: SubscriptionOut

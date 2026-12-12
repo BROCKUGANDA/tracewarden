@@ -93,9 +93,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "(`Authorization: Bearer <key>` or `X-API-Key`). Every tenant-scoped "
             "resource is isolated by organization."
         ),
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url=None if settings.environment == "production" else "/docs",
+        redoc_url=None if settings.environment == "production" else "/redoc",
+        openapi_url=None if settings.environment == "production" else "/openapi.json",
         contact={"name": "TRACEWARDEN", "url": "https://tracewarden.dev"},
         license_info={"name": "Proprietary"},
         lifespan=lifespan,

@@ -29,7 +29,7 @@ from tracewarden_validator.records import RecordStore
 from tracewarden_validator.runtime import ValidatorRuntime
 
 
-def _env_int(name: str, default: int) -> int:
+def _env_int(name: str, default: int | None) -> int | None:
     raw = os.environ.get(name, "").strip()
     return int(raw) if raw else default
 
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--netuid",
         type=int,
-        default=_env_int("TRACEWARDEN_NETUID", 1),
+        default=_env_int("TRACEWARDEN_NETUID", None),
         help="subnet netuid (env TRACEWARDEN_NETUID)",
     )
     parser.add_argument(
@@ -95,6 +95,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--no-submit", action="store_true", help="evaluate only, do not submit weights")
     args = parser.parse_args(argv)
+    if args.network.strip().lower() != "local" and args.netuid is None:
+        parser.error(
+            "--netuid / TRACEWARDEN_NETUID is required for non-local networks "
+            "(refusing to default to netuid 1, the root subnet)"
+        )
 
     cases = load_cases(args.benchmark)
     if not cases:
@@ -102,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     chain: ChainClient
     if args.network.strip().lower() == "local":
-        chain, secrets = load_miners(args.miners, args.netuid)
+        chain, secrets = load_miners(args.miners, args.netuid or 1)
     else:
         chain = BittensorChainClient(
             network=args.network,
@@ -124,10 +129,15 @@ def main(argv: list[str] | None = None) -> int:
     print(f"chain={args.network} netuid={args.netuid}")
     own_hotkey = getattr(chain, "own_hotkey_ss58", None)
     validator_identity = own_hotkey() if callable(own_hotkey) else "validator-local"
+    vcfg = ValidatorConfig(netuid=args.netuid or 1, validator_hotkey=validator_identity)
     runtime = ValidatorRuntime(
-        config=ValidatorConfig(netuid=args.netuid, validator_hotkey=validator_identity),
+        config=vcfg,
         chain=chain,
-        dispatcher=ChallengeDispatcher(max_concurrency=8),
+        dispatcher=ChallengeDispatcher(
+            max_concurrency=vcfg.max_concurrency,
+            timeout_s=vcfg.per_miner_timeout_s,
+            signer_hotkey=validator_identity,
+        ),
         secrets=secrets,
         store=RecordStore(args.records),
     )

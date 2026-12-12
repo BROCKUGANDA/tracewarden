@@ -34,8 +34,33 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Typecheck
         run: bun run --cwd ${{ matrix.dir }} typecheck
+      - name: Test
+        run: bun test
+        working-directory: ${{ matrix.dir }}
       - name: Build
         run: bun run --cwd ${{ matrix.dir }} build
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  contracts:
+    name: Contracts (forge)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge build
+        working-directory: contracts/evm
+      - run: forge test -vv
+        working-directory: contracts/evm
 
   python:
     name: Python (${{ matrix.service }})
@@ -72,7 +97,7 @@ jobs:
       - name: Sync
         # --all-groups --all-extras picks up dev/test dependencies however a
         # service declares them (dependency-groups or optional-dependencies).
-        run: uv sync --project ${{ matrix.dir }} --all-groups --all-extras
+        run: uv sync --project ${{ matrix.dir }} --all-groups --all-extras --frozen
       - name: Pytest
         run: uv run --project ${{ matrix.dir }} pytest -q
 
@@ -101,7 +126,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.13"
-      - run: uv sync --extra postgres
+      - run: uv sync --extra postgres --frozen
       - name: Migrate
         run: uv run python -m alembic upgrade head
         env:
@@ -119,7 +144,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.13"
-      - run: uv sync --project services/api
+      - run: uv sync --project services/api --frozen
       - name: Export and diff the schema
         run: |
           uv run --project services/api python -m tracewarden_api.export_openapi > /tmp/openapi.json

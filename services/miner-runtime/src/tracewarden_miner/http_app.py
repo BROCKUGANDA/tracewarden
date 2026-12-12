@@ -7,6 +7,7 @@ Routes:
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Awaitable, Callable
 
@@ -91,7 +92,7 @@ def create_app(
                 status_code=422,
             )
 
-        response = service.handle_challenge(payload)
+        response = await asyncio.to_thread(service.handle_challenge, payload)
         return JSONResponse(response.model_dump(mode="json"), status_code=200)
 
     return app

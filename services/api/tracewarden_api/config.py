@@ -117,6 +117,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_security_runtime_settings(self) -> Settings:
+        if self.environment == "production" and self.payment_provider == "local":
+            raise ValueError(
+                "payment_provider must not be 'local' in production; configure "
+                "a real provider (paystack/dodo) or disable billing"
+            )
         # PaaS URLs (Render etc.) use postgresql://, which SQLAlchemy maps to
         # the psycopg2 dialect; this deployment installs psycopg v3 via the
         # `postgres` extra, so pin the +psycopg dialect explicitly.

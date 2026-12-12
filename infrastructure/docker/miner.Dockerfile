@@ -3,14 +3,14 @@
 #   docker build -f infrastructure/docker/miner.Dockerfile -t tracewarden/miner .
 FROM python:3.13-slim AS base
 # uv installed from PyPI: ghcr.io anonymous pulls are denied on some hosts.
-RUN pip install --no-cache-dir uv
+RUN pip install --no-cache-dir "uv>=0.9,<1"
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 UV_LINK_MODE=copy
 
 COPY packages/python/tracewarden-core packages/python/tracewarden-core
 COPY services/miner-runtime/pyproject.toml services/miner-runtime/
 COPY services/miner-runtime/uv.lock services/miner-runtime/uv.lock
-RUN uv sync --project services/miner-runtime --no-dev --frozen || uv sync --project services/miner-runtime --no-dev
+RUN uv sync --project services/miner-runtime --no-dev --frozen
 
 COPY services/miner-runtime services/miner-runtime
 RUN uv pip install --system -e packages/python/tracewarden-core -e services/miner-runtime
@@ -19,3 +19,5 @@ RUN uv pip install --system -e packages/python/tracewarden-core -e services/mine
 # never bake keys into the image.
 ENV TRACEWARDEN_ROLE=miner
 ENTRYPOINT ["python", "-m", "tracewarden_miner"]
+RUN groupadd -r app && useradd -r -g app app && chown -R app:app /app
+USER app
