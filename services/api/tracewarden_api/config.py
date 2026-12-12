@@ -117,6 +117,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_security_runtime_settings(self) -> Settings:
+        # PaaS URLs (Render etc.) use postgresql://, which SQLAlchemy maps to
+        # the psycopg2 dialect; this deployment installs psycopg v3 via the
+        # `postgres` extra, so pin the +psycopg dialect explicitly.
+        if self.database_url.startswith("postgresql://"):
+            self.database_url = "postgresql+psycopg://" + self.database_url[len("postgresql://") :]
+        elif self.database_url.startswith("postgres://"):
+            self.database_url = "postgresql+psycopg://" + self.database_url[len("postgres://") :]
         if (
             self.environment.casefold() == "production"
             and self.webhook_secret_encryption_key == _LOCAL_WEBHOOK_SECRET_KEY
