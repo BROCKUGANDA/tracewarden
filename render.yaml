@@ -7,7 +7,7 @@ services:
     runtime: python
     region: frankfurt
     plan: free
-    repo: https://github.com/edulynklabs1/tracewarden
+    repo: https://github.com/BROCKUGANDA/tracewarden
     branch: main
     rootDir: services/api
     buildCommand: pip install uv && uv sync --frozen --no-dev
@@ -30,7 +30,7 @@ services:
     runtime: node
     region: frankfurt
     plan: free
-    repo: https://github.com/edulynklabs1/tracewarden
+    repo: https://github.com/BROCKUGANDA/tracewarden
     branch: main
     buildCommand: curl -fsSL https://bun.sh/install | bash && export PATH=$HOME/.bun/bin:$PATH && bun install --frozen-lockfile && bun run --filter @tracewarden/web build
     startCommand: export PATH=$HOME/.bun/bin:$PATH && bun run --filter @tracewarden/web start
