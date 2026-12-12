@@ -36,12 +36,35 @@ def main() -> None:
         "--keystore",
         default=str(Path.home() / ".bittensor/wallets/tracewarden/evmkeys/samurai"),
     )
+    ap.add_argument(
+        "--password-file",
+        default="",
+        help="file containing the keystore password (first line, stripped); "
+        "defaults to an interactive getpass prompt with retries",
+    )
     args = ap.parse_args()
 
     swap = json.loads(Path(args.swap).read_text())
     samu_addr, swap_addr = swap["samu"], swap["address"]
-    password = getpass("samurai keystore password: ")
-    acct = Account.from_key(Account.decrypt(json.loads(Path(args.keystore).read_text()), password))
+    keyfile = json.loads(Path(args.keystore).read_text())
+    expected = Web3.to_checksum_address(keyfile["address"])
+    acct = None
+    for attempt in range(1, 4):
+        if args.password_file:
+            password = Path(args.password_file).read_text().splitlines()[0].strip()
+        else:
+            password = getpass(f"samurai keystore password (attempt {attempt}): ").strip()
+        try:
+            acct = Account.from_key(Account.decrypt(keyfile, password))
+            break
+        except Exception:
+            print("MAC mismatch: wrong password for this keystore.")
+            if args.password_file:
+                raise SystemExit("password-file rejected by keystore; fix the file and rerun")
+    if acct is None:
+        raise SystemExit("too many failed attempts; keystore left untouched")
+    assert acct.address == expected, f"decrypted key {acct.address} != keystore address {expected}"
+    print("unlocked:", acct.address)
 
     w3 = Web3(Web3.HTTPProvider(RPC))
     token = w3.eth.contract(address=Web3.to_checksum_address(samu_addr), abi=ERC20_ABI)

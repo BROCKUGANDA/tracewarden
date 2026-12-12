@@ -1,0 +1,42 @@
+# Tracewarden on Render: API (FastAPI) + Web (Next.js).
+# Secrets are sync:false — set them in the Render dashboard (or via API);
+# never commit values. See docs/ for the full env inventory.
+services:
+  - type: web
+    name: tracewarden-api
+    runtime: python
+    region: frankfurt
+    plan: free
+    repo: https://github.com/edulynklabs1/tracewarden
+    branch: main
+    rootDir: services/api
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    startCommand: uv run uvicorn tracewarden_api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: TRACEWARDEN_ENVIRONMENT
+        value: production
+      - key: TRACEWARDEN_CORS_ORIGINS
+        sync: false
+      - key: TRACEWARDEN_WEBHOOK_SIGNING_SECRET
+        sync: false
+      - key: TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY
+        sync: false
+        # DATABASE_URL intentionally unset: API defaults to ephemeral SQLite
+        # (services/api/tracewarden_api/config.py). Add a Render Postgres and
+        # set TRACEWARDEN_DATABASE_URL when persistence must survive deploys.
+  - type: web
+    name: tracewarden-web
+    runtime: node
+    region: frankfurt
+    plan: free
+    repo: https://github.com/edulynklabs1/tracewarden
+    branch: main
+    buildCommand: curl -fsSL https://bun.sh/install | bash && export PATH=$HOME/.bun/bin:$PATH && bun install --frozen-lockfile && bun run --filter @tracewarden/web build
+    startCommand: export PATH=$HOME/.bun/bin:$PATH && bun run --filter @tracewarden/web start
+    healthCheckPath: /
+    envVars:
+      - key: TRACEWARDEN_API_URL
+        sync: false
+      - key: TRACEWARDEN_WEB_SESSION_SECRET
+        generateValue: true
