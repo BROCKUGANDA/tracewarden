@@ -8,7 +8,6 @@ databases:
     region: frankfurt
     databaseName: tracewarden
     user: tracewarden
-    postgresVersion: "17"
 services:
   - type: web
     name: tracewarden-api
