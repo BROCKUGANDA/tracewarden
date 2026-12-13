@@ -28,10 +28,7 @@ export const DEMO_ONLY_ROUTES: readonly string[] = [
   "/developers/sdks",
   "/organization/projects",
   "/organization/environments",
-  "/organization/roles-permissions",
-  "/settings/security",
   "/settings/data-privacy",
-  "/settings/network-configuration",
 ];
 
 export function isDemoOnlyRoute(pathname: string | null): boolean {

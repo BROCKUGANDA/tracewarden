@@ -169,3 +169,21 @@ def test_credential_of_suspended_member_is_refused(client, roles, app):
     response = client.get("/api/v1/me", headers=auth(tenant))
     assert response.status_code == 403
     assert response.json()["type"].endswith("no-active-membership")
+
+
+def test_role_catalog_lists_roles_with_member_counts(client, roles):
+    response = client.get("/api/v1/organizations/current/roles", headers=auth(roles["owner"]))
+    assert response.status_code == 200
+    body = response.json()
+    slugs = {row["slug"] for row in body}
+    assert {"owner", "admin", "analyst", "viewer"} <= slugs
+    owner = next(row for row in body if row["slug"] == "owner")
+    assert owner["members"] == 1
+    assert owner["name"]
+    assert owner["rank"] >= 1
+
+
+def test_role_catalog_requires_admin(client, roles):
+    response = client.get("/api/v1/organizations/current/roles", headers=auth(roles["viewer"]))
+    assert response.status_code == 403
+    assert response.json()["type"].endswith("insufficient-role")

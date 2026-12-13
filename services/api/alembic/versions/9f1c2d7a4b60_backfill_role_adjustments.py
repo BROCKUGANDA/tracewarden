@@ -26,15 +26,16 @@ _BACKFILL = (
     " SELECT active.role_adjustments FROM subscription_plans AS active"
     " WHERE active.slug = subscription_plans.slug AND active.is_active"
     " LIMIT 1)"
-    " WHERE role_adjustments = {empty}"
+    # Postgres json has no equality operator, so compare as text (SQLite
+    # stores json as text and accepts the same cast).
+    " WHERE CAST(role_adjustments AS text) = '{}'"
     " AND EXISTS (SELECT 1 FROM subscription_plans AS active"
     "  WHERE active.slug = subscription_plans.slug AND active.is_active)"
 )
 
 
 def upgrade() -> None:
-    empty = "CAST('{}' AS json)" if op.get_bind().dialect.name == "postgresql" else "'{}'"
-    op.execute(_BACKFILL.format(empty=empty))
+    op.execute(_BACKFILL)
 
 
 def downgrade() -> None:

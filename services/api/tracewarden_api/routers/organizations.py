@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from tracewarden_api.deps import Principal, get_db, require_role, require_scope
@@ -16,6 +16,7 @@ from tracewarden_api.schemas.tenancy import (
     MemberRoleUpdate,
     OrganizationOut,
     OrganizationUpdate,
+    RoleOut,
 )
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
@@ -187,3 +188,29 @@ def remove_member(
         resource_id=membership_id,
     )
     session.commit()
+
+
+@router.get("/current/roles", response_model=list[RoleOut])
+def list_roles(
+    principal: Principal = Depends(require_role("admin")),
+    session: Session = Depends(get_db),
+) -> list[RoleOut]:
+    """The fixed role catalog with this tenant's membership count per role."""
+    counts = dict(
+        session.execute(
+            select(Membership.role_id, func.count())
+            .where(Membership.tenant_id == principal.tenant_id)
+            .group_by(Membership.role_id)
+        ).all()
+    )
+    roles = session.scalars(select(Role).order_by(Role.rank)).all()
+    return [
+        RoleOut(
+            slug=role.slug,
+            name=role.name,
+            description=role.description,
+            rank=role.rank,
+            members=counts.get(role.id, 0),
+        )
+        for role in roles
+    ]

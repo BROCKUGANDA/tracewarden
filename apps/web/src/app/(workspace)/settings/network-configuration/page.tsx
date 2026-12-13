@@ -1,44 +1,61 @@
 "use client";
 
+import Link from "next/link";
 import { PageHeader } from "@/components/data/page-header";
 import { SourceLabel } from "@/components/data/source-label";
+import { OfflineBanner } from "@/components/data/offline-banner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { metricSource } from "@/lib/api-source";
+import { useApiStatus } from "@/lib/use-api";
+import { relativeTime, utcStamp } from "@/lib/utils";
 import { useSessionStore } from "@/stores/session";
-import { NETWORK_CONFIG, OBSERVATION_WINDOW, type Role } from "@/lib/api";
-
-const ROLES: Role[] = ["owner", "admin", "analyst", "developer", "viewer"];
 
 export default function NetworkConfigurationPage() {
-  const role = useSessionStore((s) => s.session?.role ?? "viewer");
-  const setRole = useSessionStore((s) => s.setRole);
+  const apiStatus = useApiStatus();
+  const session = useSessionStore((s) => s.session);
+
+  const rows = [
+    ["API base (same-origin proxy)", apiStatus?.baseUrl ?? "/api/backend"],
+    ["API status", apiStatus?.source ?? "checking"],
+    ["API detail", apiStatus?.detail ?? "Checking the session…"],
+    ["Checked at", apiStatus ? utcStamp(apiStatus.checkedAt) : "—"],
+    ["Organization", session?.user.organization ?? "—"],
+    ["Organization slug", session?.identity.organizationSlug ?? "—"],
+    ["Role", session?.role ?? "—"],
+    ["Credential scopes", session?.identity.scopes.join(", ") || "—"],
+    [
+      "Session expires",
+      session
+        ? `${utcStamp(new Date(session.expiresAt).toISOString())} (${relativeTime(new Date(session.expiresAt).toISOString())})`
+        : "—",
+    ],
+  ];
+
   return (
     <div>
-      <PageHeader eyebrow="Settings" title="Network Configuration" description="Endpoints and subnet parameters. Values are read from environment variables at build time." />
+      <PageHeader
+        eyebrow="Settings"
+        title="Network Configuration"
+        description="What this browser session is connected to. The API upstream URL and the credential are server-only and never sent to the browser."
+      />
+      <OfflineBanner />
       <div className="mb-3">
-        <SourceLabel source={{ label: "config (simulated)", mode: "simulated", observedFrom: OBSERVATION_WINDOW.from, observedTo: OBSERVATION_WINDOW.to }} />
+        <SourceLabel source={metricSource(apiStatus, "/api/auth/session")} />
       </div>
       <div className="grid max-w-3xl gap-3">
         <Card>
           <CardHeader>
-            <CardTitle>Endpoints</CardTitle>
+            <CardTitle>This session</CardTitle>
+            <CardDescription>Values come from the verified server session, not from browser preferences.</CardDescription>
           </CardHeader>
           <CardContent className="p-0">
             <table className="w-full text-[12px]">
-              <caption className="sr-only">Network configuration values</caption>
-              <thead>
-                <tr className="border-b border-hairline text-[10.5px] uppercase tracking-wider text-muted">
-                  <th scope="col" className="px-4 py-2 text-left">Setting</th>
-                  <th scope="col" className="px-4 py-2 text-left">Env var</th>
-                  <th scope="col" className="px-4 py-2 text-left">Value</th>
-                </tr>
-              </thead>
+              <caption className="sr-only">Session and API connection values</caption>
               <tbody>
-                {NETWORK_CONFIG.map((c) => (
-                  <tr key={c.id} className="border-b border-hairline last:border-0">
-                    <td className="px-4 py-2">{c.label}</td>
-                    <td className="px-4 py-2 font-mono text-[10.5px] text-muted">{c.env}</td>
-                    <td className="px-4 py-2 font-mono text-[11px]">{c.value}</td>
+                {rows.map(([label, value]) => (
+                  <tr key={label} className="border-b border-hairline last:border-0">
+                    <th scope="row" className="w-56 px-4 py-2 text-left font-normal text-muted">{label}</th>
+                    <td className="px-4 py-2 font-mono text-[11px]">{value}</td>
                   </tr>
                 ))}
               </tbody>
@@ -47,26 +64,12 @@ export default function NetworkConfigurationPage() {
         </Card>
         <Card>
           <CardHeader>
-            <div>
-              <CardTitle>Preview role</CardTitle>
-              <CardDescription>Change the active role to preview permission-aware navigation. Privileged items hide for non-admin roles.</CardDescription>
-            </div>
+            <CardTitle>Related</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="w-48">
-              <Select value={role} onValueChange={(v) => setRole(v as Role)}>
-                <SelectTrigger aria-label="Preview role">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ROLES.map((r) => (
-                    <SelectItem key={r} value={r}>
-                      {r}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <CardContent className="flex flex-wrap gap-2 text-[12px]">
+            <Link className="text-signal hover:underline" href="/developers/documentation">API documentation</Link>
+            <Link className="text-signal hover:underline" href="/developers/api-credentials">API credentials</Link>
+            <Link className="text-signal hover:underline" href="/settings/security">Security</Link>
           </CardContent>
         </Card>
       </div>

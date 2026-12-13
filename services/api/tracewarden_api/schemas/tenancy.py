@@ -21,6 +21,16 @@ class OrganizationUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
 
 
+class RoleOut(BaseModel):
+    """One role in the fixed catalog, with its membership count in this tenant."""
+
+    slug: str
+    name: str
+    description: str
+    rank: int
+    members: int
+
+
 class MemberOut(ORMModel):
     id: str
     user_id: str
