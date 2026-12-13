@@ -61,27 +61,80 @@ right before you send. Full command sequence:
 This path does **not** use the contracts in `contracts/evm`. The chain runs
 the pool.
 
-## 4. Path B: sell the SAMU ERC20 on an EVM venue
+## 4. Path B: sell the SAMU ERC20 on a DEX on chain 964
 
 The ERC20 in this repository can only trade where ERC20s trade: a DEX on
-Subtensor EVM, or a venue that supports chain 964. That needs three things:
+Subtensor EVM (chain 964). That needs three things:
 
 1. The contract deployed and its source verified on the explorer.
-2. A liquidity pool with TAO or another asset. `SamuSwap` is a fixed-rate
-   swap, not a market: it needs TAO in the contract to pay sellers, and it
-   pays only while that TAO lasts.
+2. A liquidity pool holding SAMU and TAO (as WTAO). `SamuSwap` is a
+   fixed-rate swap, not a market: it needs TAO in the contract to pay
+   sellers, and it pays only while that TAO lasts. A pool has no such limit;
+   the price moves with each trade instead.
 3. Someone who wants to buy it. A contract alone does not make a market.
 
 The deploy workflow (`.github/workflows/deploy-mainnet.yml`) covers step 1.
-Steps 2 and 3 are your decisions and your funds, and they carry real risk:
-your fixed rate sets the price, and every sale drains the TAO you put in.
+`contracts/evm/script/AddLiquidity.s.sol` covers step 2.
+
+### A DEX that runs on chain 964
+
+**Hotkeyswap** is a Uniswap V2 style DEX on Subtensor EVM. It is the one we
+have addresses for. These come from the Hotkeyswap docs; I did not call them
+on chain, so check each one on the explorer before you send funds.
+
+| Contract | Address | Source |
+| --- | --- | --- |
+| Router V2 | `0x067514bD489fa0E4cf3BF8eeCE4479362aeb2611` | docs.hotkeyswap.com |
+| Factory V2 | `0xB98134710a655b05fb0D5F5AE8Fa4184915A42B0` | docs.hotkeyswap.com |
+| WTAO | `0x272b921417197905b5a2736cadadbd842586ac6b` | docs.hotkeyswap.com |
+
+There are also Uniswap V3 pool contracts verified on the chain explorer
+(`evm.tao.app`, `bittensor.ai/explorer/evm`). This repository uses V2 because
+the router call is simple; V3 needs a price range and a position token.
+
+WATCH OUT: several different WTAO tokens exist on chain 964 with different
+addresses. A pool must use the wrapped token that its router uses, or the
+pair is wrong and nobody trades it.
+
+### Step 2 in practice
+
+```sh
+cd contracts/evm
+export TW_EXPECTED_CHAIN_ID=964
+export TW_ROUTER=0x067514bD489fa0E4cf3BF8eeCE4479362aeb2611
+export TW_FACTORY=0xB98134710a655b05fb0D5F5AE8Fa4184915A42B0
+export TW_WTAO=0x272b921417197905b5a2736cadadbd842586ac6b
+export TW_SAMU=<your deployed SamuraiToken>
+export TW_LIQUIDITY_SAMU=1000000          # whole SAMU in the pool
+export TW_LIQUIDITY_WTAO_WEI=1000000000000000000  # 1 TAO
+forge script script/AddLiquidity.s.sol \
+  --rpc-url "$BITTENSOR_EVM_RPC_URL" \
+  --private-key "$DEPLOYER_PRIVATE_KEY" \
+  --broadcast
+```
+
+The script stops unless the chain is the one you expect, the router, factory,
+WTAO and SAMU all have code, the factory is the router's own factory, and you
+hold both amounts. It wraps native TAO only when you ask it to.
+
+How to choose the two amounts: the ratio sets the starting price. With
+1,000,000 SAMU and 1 TAO, one whole SAMU starts at 0.000001 TAO. Any first
+buyer moves that price a long way in a thin pool, so start small, or accept
+that the price swings.
+
+Risks that stay after the pool exists:
+
+- Anyone can sell into your pool. The TAO you put in can be bought out.
+- A thin pool is cheap to push around. Do not read its price as a valuation.
+- Liquidity provider tokens are yours; if you remove liquidity, the market in
+  SAMU stops.
 
 ## 5. What is still missing before either path
 
 - [ ] Independent audit of `SamuraiToken.sol`, `SamuSwap.sol` and the deploy
       script. Unit tests are not an audit.
 - [ ] Owner key moved to a multisig; deploy key retired.
-- [ ] Funding: τ236.65 or more for a subnet, or TAO for swap liquidity.
+- [ ] Funding: τ236.65 or more for a subnet, or TAO for a swap and a pool.
 - [ ] A written rate and treasury policy, published before anyone buys.
 - [ ] Legal review. Selling a token for TAO can be a regulated offering in
       your jurisdiction. This page is not legal advice.

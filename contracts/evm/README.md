@@ -15,6 +15,7 @@ SamuSwap.sol            buy/sell SAMU at a bounded owner-set rate, plus an
                         optional protocol fee (0% to 5%, off by default)
 test/Samurai.t.sol      Foundry unit tests
 script/Deploy.s.sol     chain-guarded deploy script (env driven)
+script/AddLiquidity.s.sol  chain-guarded SAMU/WTAO pool on a V2 DEX
 ```
 
 ## Build and test
