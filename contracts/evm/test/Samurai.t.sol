@@ -49,6 +49,23 @@ contract SamuraiTest {
         token.transferOwnership(address(0));
     }
 
+    function testTokenTwoStepOwnership() public {
+        token.transferOwnership(bob);
+        // Nominated, not transferred: the owner is unchanged until bob accepts.
+        _eq(token.owner() == address(this) ? 1 : 0, 1);
+        _eq(token.pendingOwner() == bob ? 1 : 0, 1);
+        vm.prank(alice);
+        vm.expectRevert();
+        token.acceptOwnership();
+        vm.prank(bob);
+        token.acceptOwnership();
+        _eq(token.owner() == bob ? 1 : 0, 1);
+        _eq(token.pendingOwner() == address(0) ? 1 : 0, 1);
+        // The old owner can no longer nominate.
+        vm.expectRevert();
+        token.transferOwnership(alice);
+    }
+
     // -- SamuSwap constructor / rate guards ----------------------------------
     function testSwapConstructorZeroRateReverts() public {
         vm.expectRevert();

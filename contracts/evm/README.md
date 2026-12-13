@@ -138,9 +138,16 @@ deploy to the wrong network. No key, RPC or address lives in the sources.
 
 ## About "listed on Gamma"
 
-A public listing is a platform decision, not a repository change. Gamma (and
-any other venue) lists an asset when the issuer applies, the contract is
-verified, and the listing terms are met. The code here can be made ready
-(verified source, multisig owner, audit, published address); it cannot make
-the listing happen. The API's Gamma integration only reads subnet service
-statistics.
+Gamma is **not** a market, and nothing is listed on it. Gamma is a
+Bittensor service credit: a subnet's customer burns that subnet's alpha to
+mint dollar-valued credit, and spends it at the subnet's service. Gamma
+cannot be sold, so no token can "list on Gamma".
+
+What the API and the validator do with Gamma is read deposits and spent
+credit, and publish our service URL at a hotkey. That is metering, not
+listing.
+
+For public trading, see `docs/subnet/public-trading.md`. In short: a
+Bittensor subnet's own token (alpha) trades in that subnet's pool once the
+subnet is registered on chain. The SAMU ERC20 here is a separate asset on
+the Subtensor EVM chain and is never the subnet alpha.

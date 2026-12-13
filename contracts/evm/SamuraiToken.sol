@@ -66,12 +66,23 @@ contract SamuraiToken {
         return true;
     }
 
+    /// @notice Two-step ownership transfer, part 1: nominate a new owner.
+    /// @dev The nominee must accept, so a mistyped address can never lock
+    ///      ownership of the supply.
     function transferOwnership(address newOwner) external {
         if (msg.sender != owner) revert NotOwner();
         if (newOwner == address(0)) revert ZeroAddress();
+        pendingOwner = newOwner;
+        emit OwnershipTransferStarted(owner, newOwner);
+    }
+
+    /// @notice Two-step ownership transfer, part 2: the nominee accepts.
+    function acceptOwnership() external {
+        if (msg.sender != pendingOwner) revert NotPendingOwner();
         address previous = owner;
-        owner = newOwner;
-        emit OwnershipTransferred(previous, newOwner);
+        owner = msg.sender;
+        pendingOwner = address(0);
+        emit OwnershipTransferred(previous, msg.sender);
     }
 
     function _transfer(address from, address to, uint256 value) internal {

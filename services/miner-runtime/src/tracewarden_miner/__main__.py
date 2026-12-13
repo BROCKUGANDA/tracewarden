@@ -3,7 +3,10 @@
 Environment:
     TW_MINER_HOTKEY          miner hotkey (required)
     TW_MINER_ANALYZER        analyzer name (default: rule-based)
-    TW_VALIDATOR_SECRETS     comma-separated validator_hotkey=hex_secret pairs (required)
+    TW_VALIDATOR_SECRETS     comma-separated validator_hotkey=hex_secret pairs
+                             (required unless TW_MINER_PUBLIC=1, which instead
+                             accepts bittensor http_auth signed requests;
+                             optional TW_MINER_ALLOWED_VALIDATORS allowlist)
     TW_MINER_HOST / TW_MINER_PORT (default 127.0.0.1:9100)
 """
 
@@ -37,9 +40,11 @@ def parse_secrets(raw: str) -> dict[str, bytes]:
 def build_app_from_env():
     hotkey = os.environ.get("TW_MINER_HOTKEY", "")
     analyzer_name = os.environ.get("TW_MINER_ANALYZER", "rule-based")
-    secrets = parse_secrets(os.environ.get("TW_VALIDATOR_SECRETS", ""))
+    raw_secrets = os.environ.get("TW_VALIDATOR_SECRETS", "")
+    public = os.environ.get("TW_MINER_PUBLIC", "").strip().lower() in ("1", "true", "yes")
+    secrets = parse_secrets(raw_secrets) if raw_secrets.strip() else ({} if public else parse_secrets(raw_secrets))
     service = MinerService(hotkey, get_analyzer(analyzer_name))
-    return create_app(service, RequestAuthenticator(secrets))
+    return create_app(service, RequestAuthenticator(secrets, allow_empty=public))
 
 
 def main() -> None:

@@ -9,17 +9,25 @@ import { metricSource } from "@/lib/api-source";
 import { useApiStatus, useWebhooks } from "@/lib/use-api";
 import { OfflineBanner } from "@/components/data/offline-banner";
 import { utcStamp } from "@/lib/utils";
+import { OBSERVATION_WINDOW, WEBHOOKS } from "@/lib/api";
 
 export function WebhooksView() {
   const apiStatus = useApiStatus();
   const webhooks = useWebhooks(apiStatus);
-  const rows = webhooks.data?.items ?? [];
+  const rows = webhooks.data?.items ?? (apiStatus && apiStatus.source !== "live" ? WEBHOOKS : []);
+  const baseSource = metricSource(apiStatus, "/api/v1/webhooks");
+  const source = webhooks.data?.isFallback
+    ? { ...baseSource, label: webhooks.data.detail, mode: "simulated" as const }
+    : baseSource;
   return (
     <div>
       <OfflineBanner />
       <div className="mb-3">
-        <SourceLabel source={metricSource(apiStatus, "/api/v1/webhooks")} />
+        <SourceLabel source={source} />
       </div>
+      {webhooks.data?.isFallback && (
+        <p className="mb-3 text-[11px] text-[color:var(--semantic-medium)]" role="status">{webhooks.data.detail}</p>
+      )}
 
       <Card className="mb-4">
         <CardHeader>
@@ -44,8 +52,10 @@ export function WebhooksView() {
                   <TableCell>
                     <StatusDot status={w.status === "paused" ? "paused" : w.status === "failing" ? "failing" : "active"} />
                   </TableCell>
-                  <TableCell className="tabular">{(w.successRate * 100).toFixed(1)}%</TableCell>
-                  <TableCell className="whitespace-nowrap text-[10.5px] text-muted">{utcStamp(w.lastDelivery)}</TableCell>
+                  <TableCell className="tabular" title={w.successRate === null ? "Delivery totals are not provided by the API" : undefined}>
+                    {w.successRate === null ? "—" : `${(w.successRate * 100).toFixed(1)}%`}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-[10.5px] text-muted">{w.lastDelivery ? utcStamp(w.lastDelivery) : "—"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -56,6 +66,7 @@ export function WebhooksView() {
       <Card>
         <CardHeader>
           <CardTitle>Event types</CardTitle>
+          <p className="text-[11px] text-muted">Illustrative event names; the API does not expose a subscription catalog.</p>
         </CardHeader>
         <CardContent className="grid gap-1.5 text-[11.5px] sm:grid-cols-2 lg:grid-cols-3">
           {["finding.created", "finding.verified", "incident.opened", "incident.resolved", "evaluation.completed", "benchmark.completed", "weights.set", "miner.registered", "miner.deregistered", "plan.approved", "plan.executed", "credential.revoked"].map((e) => (
@@ -63,6 +74,9 @@ export function WebhooksView() {
               {e}
             </span>
           ))}
+          <div className="sm:col-span-2 lg:col-span-3">
+            <SourceLabel source={{ label: "illustrative event list", mode: "simulated", observedFrom: OBSERVATION_WINDOW.from, observedTo: OBSERVATION_WINDOW.to }} />
+          </div>
         </CardContent>
       </Card>
     </div>

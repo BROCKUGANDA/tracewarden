@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { validateTrace } from "@tracewarden/shared-types";
 import type { Trace } from "@tracewarden/shared-types";
@@ -15,7 +15,11 @@ import { SourceLabel } from "@/components/data/source-label";
 import { DEMO_FINDINGS, EVIDENCE_ITEMS, MINER_ASSESSMENTS, VALIDATOR_VERIFICATION, toolInvocations, OBSERVATION_WINDOW } from "@/lib/api";
 import { useTraceFilters } from "@/stores/trace";
 
-export function TraceWorkspace({ trace, suspiciousIds }: { trace: Trace; suspiciousIds: readonly string[] }) {
+export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
+  trace: Trace;
+  suspiciousIds: readonly string[];
+  isDemo: boolean;
+}) {
   const query = useTraceFilters((s) => s.query);
   const setQuery = useTraceFilters((s) => s.setQuery);
   const selectedId = useTraceFilters((s) => s.selectedEventId);
@@ -32,7 +36,15 @@ export function TraceWorkspace({ trace, suspiciousIds }: { trace: Trace; suspici
   const validation = useMemo(() => validateTrace(trace), [trace]);
   const tools = useMemo(() => toolInvocations(trace), [trace]);
   const selectedRow = rows.find((r) => r.event.event_id === selectedId) ?? null;
-  const evidenceForSelected = selectedId ? EVIDENCE_ITEMS.filter((e) => e.eventId === selectedId) : [];
+  const evidenceForSelected = isDemo && selectedId
+    ? EVIDENCE_ITEMS.filter((e) => e.eventId === selectedId)
+    : [];
+
+  useEffect(() => {
+    selectEvent(null);
+    setQuery("");
+    setTab("timeline");
+  }, [trace.trace_id, selectEvent, setQuery]);
 
   return (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -57,7 +69,7 @@ export function TraceWorkspace({ trace, suspiciousIds }: { trace: Trace; suspici
             <span className="rounded-sm border border-hairline px-1.5 py-0.5 font-mono text-[10.5px] text-muted">
               {filtered.length}/{rows.length} shown
             </span>
-            <span className="rounded-sm border border-[color:var(--semantic-medium)]/40 px-1.5 py-0.5 text-[10.5px] text-[color:var(--semantic-medium)]">demo fixture</span>
+            {isDemo && <span className="rounded-sm border border-[color:var(--semantic-medium)]/40 px-1.5 py-0.5 text-[10.5px] text-[color:var(--semantic-medium)]">demo fixture</span>}
           </CardContent>
         </Card>
 
@@ -133,7 +145,9 @@ export function TraceWorkspace({ trace, suspiciousIds }: { trace: Trace; suspici
             <CardTitle>Evidence inspection</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-[11.5px]">
-            {selectedRow ? (
+            {!isDemo ? (
+              <p className="text-muted">Evidence records are not included in the live trace API response.</p>
+            ) : selectedRow ? (
               evidenceForSelected.length > 0 ? (
                 evidenceForSelected.map((ev) => (
                   <div key={ev.id} className="rounded-md border border-hairline p-2">
@@ -159,19 +173,23 @@ export function TraceWorkspace({ trace, suspiciousIds }: { trace: Trace; suspici
             <CardTitle>Findings</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {DEMO_FINDINGS.map((f) => (
-              <div key={f.finding_id} className="rounded-md border border-hairline p-2 text-[11.5px]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10.5px] text-muted">{f.finding_id}</span>
-                  <SeverityBadge severity={f.severity} />
+            {isDemo ? (
+              DEMO_FINDINGS.map((f) => (
+                <div key={f.finding_id} className="rounded-md border border-hairline p-2 text-[11.5px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10.5px] text-muted">{f.finding_id}</span>
+                    <SeverityBadge severity={f.severity} />
+                  </div>
+                  <p className="mt-1">{f.summary}</p>
+                  <div className="mt-1 flex items-center justify-between text-[10.5px] text-muted">
+                    <span>{f.category.replace(/_/g, " ")} · conf {(f.confidence * 100).toFixed(0)}%</span>
+                    <VerificationBadge status={f.verification_status} />
+                  </div>
                 </div>
-                <p className="mt-1">{f.summary}</p>
-                <div className="mt-1 flex items-center justify-between text-[10.5px] text-muted">
-                  <span>{f.category.replace(/_/g, " ")} · conf {(f.confidence * 100).toFixed(0)}%</span>
-                  <VerificationBadge status={f.verification_status} />
-                </div>
-              </div>
-            ))}
+              ))
+            ) : (
+              <p className="text-[11.5px] text-muted">The live trace API does not return finding records for this trace.</p>
+            )}
           </CardContent>
         </Card>
 
@@ -180,21 +198,27 @@ export function TraceWorkspace({ trace, suspiciousIds }: { trace: Trace; suspici
             <CardTitle>Miner assessment comparison</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {MINER_ASSESSMENTS.map((m) => (
-              <div key={m.minerHotkey} className="rounded-md border border-hairline p-2 text-[11.5px]">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">{m.minerName}</span>
-                  <span className="capitalize text-muted">{m.verdict}</span>
-                </div>
-                <div className="mt-1 grid grid-cols-3 gap-1 text-center text-[10.5px] text-muted">
-                  <span>conf {(m.confidence * 100).toFixed(0)}%</span>
-                  <span>{m.findings} findings</span>
-                  <span>{m.latencyMs} ms</span>
-                </div>
-                <p className="mt-1 text-[10.5px] text-muted">{m.note}</p>
-              </div>
-            ))}
-            <SourceLabel source={{ label: "miner-assessment (simulated)", mode: "simulated", observedFrom: OBSERVATION_WINDOW.from, observedTo: OBSERVATION_WINDOW.to }} />
+            {isDemo ? (
+              <>
+                {MINER_ASSESSMENTS.map((m) => (
+                  <div key={m.minerHotkey} className="rounded-md border border-hairline p-2 text-[11.5px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium">{m.minerName}</span>
+                      <span className="capitalize text-muted">{m.verdict}</span>
+                    </div>
+                    <div className="mt-1 grid grid-cols-3 gap-1 text-center text-[10.5px] text-muted">
+                      <span>conf {(m.confidence * 100).toFixed(0)}%</span>
+                      <span>{m.findings} findings</span>
+                      <span>{m.latencyMs} ms</span>
+                    </div>
+                    <p className="mt-1 text-[10.5px] text-muted">{m.note}</p>
+                  </div>
+                ))}
+                <SourceLabel source={{ label: "miner-assessment (simulated)", mode: "simulated", observedFrom: OBSERVATION_WINDOW.from, observedTo: OBSERVATION_WINDOW.to }} />
+              </>
+            ) : (
+              <p className="text-[11.5px] text-muted">Miner assessments are not available from the live trace API.</p>
+            )}
           </CardContent>
         </Card>
 
@@ -203,21 +227,27 @@ export function TraceWorkspace({ trace, suspiciousIds }: { trace: Trace; suspici
             <CardTitle>Validator verification</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5 text-[11.5px]">
-            <div className="flex items-center justify-between">
-              <span className="text-muted">Validator</span>
-              <span>{VALIDATOR_VERIFICATION.validator}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted">Overall</span>
-              <VerificationBadge status={VALIDATOR_VERIFICATION.overall} />
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted">Verified / contradicted / unsupported</span>
-              <span className="tabular">
-                {VALIDATOR_VERIFICATION.verifiedFindings} / {VALIDATOR_VERIFICATION.contradictedFindings} / {VALIDATOR_VERIFICATION.unsupportedFindings}
-              </span>
-            </div>
-            <p className="text-[10.5px] text-muted">{VALIDATOR_VERIFICATION.note}</p>
+            {isDemo ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted">Validator</span>
+                  <span>{VALIDATOR_VERIFICATION.validator}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted">Overall</span>
+                  <VerificationBadge status={VALIDATOR_VERIFICATION.overall} />
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted">Verified / contradicted / unsupported</span>
+                  <span className="tabular">
+                    {VALIDATOR_VERIFICATION.verifiedFindings} / {VALIDATOR_VERIFICATION.contradictedFindings} / {VALIDATOR_VERIFICATION.unsupportedFindings}
+                  </span>
+                </div>
+                <p className="text-[10.5px] text-muted">{VALIDATOR_VERIFICATION.note}</p>
+              </>
+            ) : (
+              <p className="text-[11.5px] text-muted">Validator verification is not available from the live trace API.</p>
+            )}
           </CardContent>
         </Card>
       </aside>

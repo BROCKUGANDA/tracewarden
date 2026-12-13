@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Radio } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { PageHeader, SectionTitle } from "@/components/data/page-header";
 import { MetricGrid } from "@/components/data/metric-grid";
 import { SourceLabel } from "@/components/data/source-label";
@@ -10,6 +10,7 @@ import { SeverityBadge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EMISSION_HISTORY, INCIDENTS, NETWORK_OVERVIEW, OPERATIONAL_METRICS, SECURITY_METRICS, ECONOMIC_METRICS, ACTIVITY_FEED } from "@/lib/api";
 import { relativeTime } from "@/lib/utils";
+import { metricSource } from "@/lib/api-source";
 import type { EChartsOption } from "echarts";
 
 const emissionOption: EChartsOption = {
@@ -106,8 +107,9 @@ export default function CommandCenterPage() {
           <CardHeader>
             <div>
               <CardTitle>Active incidents</CardTitle>
-              <CardDescription>Open and in-triage incidents, newest first.</CardDescription>
+              <CardDescription>Simulated incident fixtures; not workspace incident data.</CardDescription>
             </div>
+            <SourceLabel source={metricSource(undefined, "incident fixtures")} />
             <Button asChild variant="ghost" size="sm">
               <Link href="/investigate/incidents">All incidents</Link>
             </Button>
@@ -146,9 +148,9 @@ export default function CommandCenterPage() {
           <CardHeader>
             <div>
               <CardTitle>Latest activity</CardTitle>
-              <CardDescription>Live feed across the workspace.</CardDescription>
+              <CardDescription>Simulated fixture entries; not a live workspace feed.</CardDescription>
             </div>
-            <Radio className="h-3.5 w-3.5 text-signal animate-pulse-signal" aria-hidden />
+            <SourceLabel source={metricSource(undefined, "activity fixtures")} />
           </CardHeader>
           <CardContent className="space-y-3">
             {ACTIVITY_FEED.slice(0, 6).map((a) => (

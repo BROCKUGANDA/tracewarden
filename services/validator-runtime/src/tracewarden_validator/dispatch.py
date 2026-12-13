@@ -40,7 +40,7 @@ def auth_headers(secret: bytes, hotkey: str, nonce: str, body: bytes, *, now: fl
 class DispatchTarget:
     hotkey: str
     base_url: str
-    secret: bytes
+    secret: bytes | None = None
 
 
 @dataclass
@@ -69,6 +69,10 @@ class ChallengeDispatcher:
     #: *validator's* hotkey (the miner keys its secret registry by it); empty
     #: falls back to the target hotkey for legacy local/test wiring.
     signer_hotkey: str = ""
+    #: Optional bittensor http_auth signer: called as
+    #: signer(method=, path=, body=, receiver_ss58=) -> headers dict.
+    #: Used for public miners with no shared secret (subnet validators).
+    http_auth_signer: object | None = None
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
@@ -86,7 +90,27 @@ class ChallengeDispatcher:
         max_response_bytes: int = 2_000_000,
     ) -> DispatchOutcome:
         body = json.dumps(payload, separators=(",", ":")).encode()
-        headers = auth_headers(target.secret, self.signer_hotkey or target.hotkey, nonce, body)
+        headers: dict[str, str] = {}
+        if target.secret:
+            headers.update(
+                auth_headers(target.secret, self.signer_hotkey or target.hotkey, nonce, body)
+            )
+        if self.http_auth_signer is not None:
+            headers.update(
+                self.http_auth_signer(  # type: ignore[operator]
+                    method="POST",
+                    path=CHALLENGE_PATH,
+                    body=body,
+                    receiver_ss58=target.hotkey,
+                )
+            )
+        if not headers:
+            return DispatchOutcome(
+                hotkey=target.hotkey,
+                ok=False,
+                latency_ms=0,
+                error="no credentials for target (no shared secret and no http_auth signer configured)",
+            )
         started = time.monotonic()
         try:
             async with client.stream(

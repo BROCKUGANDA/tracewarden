@@ -15,6 +15,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from tracewarden_miner.auth import RequestAuthenticator
+from tracewarden_miner.errors import AuthError
+from tracewarden_miner.http_auth import (
+    HttpAuthRejected,
+    HttpAuthUnavailable,
+    looks_like_http_auth,
+    verify_http_auth,
+)
 from tracewarden_miner.errors import AnalysisCapacityExceeded, MinerError
 from tracewarden_miner.limits import ResourceLimits
 from tracewarden_miner.service import MinerService
@@ -78,7 +85,24 @@ def create_app(
             )
 
         # Authentication over raw bytes as received, before any parsing.
-        authenticator.authenticate(request.headers, request.method, request.url.path, body)
+        # Dual-auth: bittensor http_auth (subnet validators, hotkey-signed)
+        # takes precedence when its headers are present; otherwise the
+        # shared-secret HMAC path (local/private validator pairs).
+        if looks_like_http_auth(request.headers):
+            try:
+                verify_http_auth(request.headers, request.method, request.url.path, body)
+            except HttpAuthUnavailable as exc:
+                return JSONResponse(
+                    {"error": {"code": "unauthorized", "message": "http_auth unavailable on this miner"}},
+                    status_code=401,
+                )
+            except HttpAuthRejected as exc:
+                return JSONResponse(
+                    {"error": {"code": "unauthorized", "message": f"http_auth rejected: {exc}"}},
+                    status_code=401,
+                )
+        else:
+            authenticator.authenticate(request.headers, request.method, request.url.path, body)
 
         try:
             payload = json.loads(body)

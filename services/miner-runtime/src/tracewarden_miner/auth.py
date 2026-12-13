@@ -101,8 +101,9 @@ class RequestAuthenticator:
         max_skew_seconds: float = 60.0,
         nonce_ttl_seconds: float | None = None,
         clock: Callable[[], float] = time.time,
+        allow_empty: bool = False,
     ) -> None:
-        if not secrets:
+        if not secrets and not allow_empty:
             raise ValueError("at least one validator secret is required")
         self._secrets = dict(secrets)
         self._max_skew = max_skew_seconds

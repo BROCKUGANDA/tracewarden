@@ -551,14 +551,15 @@ export const INCIDENTS: Incident[] = [
 ];
 
 export interface TraceSummary {
+  recordId?: string;
   traceId: string;
   sourceSystem: string;
   submittedAt: string;
   eventCount: number;
-  suspiciousCount: number;
-  findings: number;
-  severity: Severity;
-  status: "analyzed" | "in_review" | "queued";
+  suspiciousCount: number | null;
+  findings: number | null;
+  severity: Severity | null;
+  status: "analyzed" | "in_review" | "queued" | "unknown";
 }
 
 export const TRACE_SUMMARIES: TraceSummary[] = [
@@ -1171,8 +1172,8 @@ export interface Webhook {
   url: string;
   events: string[];
   status: "active" | "paused" | "failing";
-  lastDelivery: string;
-  successRate: number;
+  lastDelivery: string | null;
+  successRate: number | null;
 }
 
 export const WEBHOOKS: Webhook[] = [
@@ -1472,7 +1473,7 @@ export interface TracewardenApi {
   getIncidents(): Promise<Incident[]>;
   getAgents(): Promise<AgentRecord[]>;
   createAgent(input: AgentCreateInput): Promise<AgentRecord>;
-  getTrace(traceId: string): Promise<Trace>;
+  getTrace(traceReference: string): Promise<Trace>;
   getEvaluations(): Promise<MinerEvaluation[]>;
   getThreatStats(): Promise<ThreatCategoryStat[]>;
   /** Tenant resources served by services/api (/api/v1). */
@@ -1627,7 +1628,26 @@ export function createHttpApi(baseUrl = "/api/backend"): TracewardenApi {
           body: JSON.stringify(input),
         }),
       ),
-    getTrace: (traceId) => request<Trace>(`/v1/traces/${encodeURIComponent(traceId)}`),
+    getTrace: async (traceRecordId) => {
+      interface ApiTraceDetail {
+        trace_id: string;
+        schema_version: string;
+        source_system: string;
+        submitted_at: string;
+        events: Trace["events"];
+      }
+
+      const detail = await request<ApiTraceDetail>(
+        `/api/v1/traces/${encodeURIComponent(traceRecordId)}`,
+      );
+      return {
+        trace_id: detail.trace_id,
+        schema_version: detail.schema_version,
+        source_system: detail.source_system,
+        submitted_at: detail.submitted_at,
+        events: detail.events,
+      };
+    },
     getEvaluations: () => request<MinerEvaluation[]>("/v1/evaluations"),
     getThreatStats: () => request<ThreatCategoryStat[]>("/v1/threat-intel/categories"),
     listTraces: async () => (await request<Page<unknown>>("/api/v1/traces")).items,

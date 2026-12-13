@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import {
   DEMO_AGENTS,
   INCIDENTS,
+  MOCK_API,
   TRACE_SUMMARIES,
   USAGE_HISTORY,
   WEBHOOKS,
@@ -24,6 +25,7 @@ import {
 } from "./api";
 import { probeApi, sourceFor, type ApiStatus } from "./api-source";
 import type { Severity } from "@tracewarden/shared-types";
+import type { Trace } from "@tracewarden/shared-types";
 
 export function useApiStatus(): ApiStatus | undefined {
   const [status, setStatus] = useState<ApiStatus | undefined>(undefined);
@@ -71,6 +73,8 @@ interface ApiWebhook {
   is_active: boolean;
   failure_count: number;
   last_delivery_at: string | null;
+  attempted_count?: number | null;
+  successful_count?: number | null;
 }
 
 export interface ApiUsageSummary {
@@ -113,26 +117,35 @@ export function toIncident(row: ApiIncident): Incident {
 
 export function toTraceSummary(row: ApiTrace): TraceSummary {
   return {
+    recordId: row.id,
     traceId: row.trace_id,
     sourceSystem: row.source_system,
     submittedAt: row.submitted_at,
     eventCount: row.event_count,
-    suspiciousCount: 0,
-    findings: 0,
-    severity: "info",
-    status: "analyzed",
+    suspiciousCount: null,
+    findings: null,
+    severity: null,
+    status: "unknown",
   };
 }
 
 export function toWebhook(row: ApiWebhook): Webhook {
   const status: Webhook["status"] = !row.is_active ? "paused" : row.failure_count > 0 ? "failing" : "active";
+  const hasDeliveryTotals =
+    Number.isInteger(row.attempted_count) &&
+    Number.isInteger(row.successful_count) &&
+    (row.attempted_count ?? 0) > 0 &&
+    (row.successful_count ?? -1) >= 0 &&
+    (row.successful_count ?? Infinity) <= (row.attempted_count ?? 0);
   return {
     id: row.id,
     url: row.url,
     events: row.events,
     status,
-    lastDelivery: row.last_delivery_at ?? "",
-    successRate: row.failure_count > 0 ? 0 : 1,
+    lastDelivery: row.last_delivery_at,
+    successRate: hasDeliveryTotals
+      ? (row.successful_count as number) / (row.attempted_count as number)
+      : null,
   };
 }
 
@@ -177,6 +190,22 @@ export function useTraces(status: ApiStatus | undefined) {
       "traces from the TRACEWARDEN API",
     ),
   );
+}
+
+export function useTrace(
+  status: ApiStatus | undefined,
+  traceId: string | null,
+  recordId: string | undefined,
+  useDemo: boolean,
+): UseQueryResult<Trace> {
+  const adapter = useDemo ? MOCK_API : sourceFor(status);
+  const lookup = useDemo ? traceId : recordId;
+  return useQuery({
+    queryKey: ["trace-detail", adapter.mode, lookup],
+    enabled: Boolean(lookup) && (useDemo || status?.source === "live"),
+    queryFn: () => adapter.getTrace(lookup as string),
+    retry: false,
+  });
 }
 
 export function useIncidents(status: ApiStatus | undefined) {

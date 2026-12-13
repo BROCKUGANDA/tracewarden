@@ -88,6 +88,7 @@ describe("api adapters", () => {
 describe("tenant API mappers preserve missing data", () => {
   test("trace analysis fields remain unavailable when the API omits them", () => {
     const summary = toTraceSummary({
+      id: "record-live-1",
       trace_id: "trace-live-1",
       source_system: "otlp",
       submitted_at: "2026-12-10T00:00:00.000Z",
@@ -112,5 +113,36 @@ describe("tenant API mappers preserve missing data", () => {
 
     expect(webhook.successRate).toBeNull();
     expect(webhook.lastDelivery).toBeNull();
+  });
+});
+
+describe("live trace detail adapter", () => {
+  test("fetches detail by database record id from the tenant API", async () => {
+    const originalFetch = globalThis.fetch;
+    let requestedUrl = "";
+    const detail = {
+      id: "record-1",
+      trace_id: "trace-live-1",
+      schema_version: "1.0.0",
+      source_system: "otlp",
+      submitted_at: "2026-12-10T00:00:00.000Z",
+      events: [],
+    };
+    globalThis.fetch = async (input) => {
+      requestedUrl = String(input);
+      return new Response(JSON.stringify(detail), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+
+    try {
+      const trace = await createHttpApi("/api/backend").getTrace("record-1");
+      expect(requestedUrl).toBe("/api/backend/api/v1/traces/record-1");
+      expect(trace.trace_id).toBe("trace-live-1");
+      expect(trace.events).toEqual([]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
