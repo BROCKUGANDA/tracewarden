@@ -40,3 +40,8 @@ infrastructure/rhestra/wallet/
 contracts/evm/cache/
 contracts/evm/out/
 contracts/evm/broadcast/
+
+contracts/evm/.dex-deployer-pw
+contracts/evm/dex-deployer-keystore.json
+contracts/evm/out-dex/
+contracts/evm/dex-artifacts.json

@@ -1,0 +1,16 @@
+{
+  "chain_id": 945,
+  "wtao": "0xF7F09f3B32aa01c1D586BE6712222151c873055c",
+  "factory": "0x42682dE68378c0C8A5F863fb5209c9a8eaFb3b65",
+  "router": "0xd7a126a77E64cC4B0fc8D2579e6495ac3cdd5A5a",
+  "pair_samu_wtao": "0x01F8DF97bAA431641729549bEd577D2AD4Fa098C",
+  "samu": "0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7",
+  "deployer": "0x968eFd71a543f1e9a8e3D428Cab69AE353a51561",
+  "seeded": false,
+  "notes": [
+    "Recovered deterministically (deployer CREATE nonces 0-2) after the testnet RPC rate-limited receipt polling; identities verified on-chain (WTAO name/symbol, factory feeToSetter, router WETH/factory wiring, pair exists).",
+    "Deployer nonce 4 is a duplicate WTAO wrapper from the crashed retry (0x9445d1E258BAF732C0Ee5C031eE65100c0b79047) — ignore.",
+    "Wrapper currently reports name 'Wrapped Ether' / symbol 'WETH' (source rename to Wrapped TAO/WTAO pending for the mainnet build).",
+    "Liquidity not yet seeded: seeding needs SAMU transferred from the samurai deployer account (keystore password required) plus a WTAO wrap from the dex deployer."
+  ]
+}

@@ -152,3 +152,33 @@ For public trading, see `docs/subnet/public-trading.md`. In short: a
 Bittensor subnet's own token (alpha) trades in that subnet's pool once the
 subnet is registered on chain. The SAMU ERC20 here is a separate asset on
 the Subtensor EVM chain and is never the subnet alpha.
+
+## DEX stack (WTAO + Uniswap V2) — testnet rehearsal
+
+Vendored Uniswap V2 sources under `lib/` (v2-core + v2-periphery + uniswap-lib;
+GPL-3.0 upstream — keep license notices when redistributing).
+
+Build artifacts into `out-dex/` (gitignored):
+
+```bash
+# core (solc 0.5.16)
+solc-v0.5.16 --bin --abi --optimize -o out-dex \
+  lib/@uniswap/v2-core/contracts/UniswapV2Factory.sol \
+  lib/@uniswap/v2-core/contracts/UniswapV2Pair.sol
+# periphery (solc 0.6.6)
+solc-v0.6.6 --bin --abi --optimize -o out-dex --allow-paths <abs path to lib> \
+  "@uniswap/v2-core/=lib/@uniswap/v2-core/" "@uniswap/lib/=lib/@uniswap/lib/" \
+  lib/v2-periphery/contracts/test/WETH9.sol \
+  lib/v2-periphery/contracts/UniswapV2Router02.sol
+```
+
+Deploy + optional liquidity seed (env-driven, refuses on chain mismatch):
+
+```bash
+BITTENSOR_EVM_RPC_URL=... BITTENSOR_EVM_CHAIN_ID=945 \
+SWAP_DEPLOYER_KEYSTORE=... SWAP_PASSWORD_FILE=... \
+SWAP_SAMU_ADDRESS=0x... TW_SKIP_LIQUIDITY=1 \
+uv run --with web3 python deploy_dex.py
+```
+
+Testnet (945) deployment recovered in `dex-manifest.json` (pool not yet seeded).
