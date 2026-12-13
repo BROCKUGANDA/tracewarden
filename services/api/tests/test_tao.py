@@ -56,7 +56,8 @@ def test_contracts_registry(client, tenants):
     by_key = {c["key"]: c for c in body["contracts"]}
     assert by_key["wrappedTao"]["verified"] is True
     assert by_key["wrappedTao"]["address"].startswith("0xcBeB")
-    assert by_key["samu"]["address"].lower().startswith("0x4a9b")
+    assert by_key["samu"]["verified"] is True
+    assert len(by_key["samu"]["address"]) == 42
 
 
 def test_contracts_mainnet_empty(client, tenants):

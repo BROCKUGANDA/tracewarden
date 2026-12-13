@@ -265,7 +265,7 @@ never hand-edit — by `python3 gen_precompile_interfaces.py` into
 | `src/TaoSubscriptions.sol` | recurring native-TAO subscriptions (escrow + merchant pull) | `0x837995d63fF77B7f7DF5818Ef7d2791987435B01` |
 | `src/SamuVesting.sol` | linear+cliff ERC20 vesting (SAMU allocations) | source only (deploy via env, below) |
 | `src/SamuAirdrop.sol` | Merkle-proof SAMU claims + post-deadline sweep | source only (deploy via env, below) |
-| `src/SamuraiToken.sol` | SAMU ERC20 (1B supply) | `0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7` |
+| `src/SamuraiToken.sol` | SAMU ERC20 (1B supply) | `0x1cF68b97Ec6b85a8BBB5623098642D18Da369369` (recorded-settings redeploy 2026-12-13; legacy `0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7` superseded) |
 | `src/SamuSwap.sol` | fixed-rate SAMU<->TAO swap — **testnet only, never mainnet** | see swap manifest |
 | DEX stack (WrappedTAO is the pair asset on new deploys) | Uniswap V2 Factory/Router02/pair | `dex-manifest.json` |
 

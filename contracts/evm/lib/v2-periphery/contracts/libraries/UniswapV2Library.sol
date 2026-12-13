@@ -21,7 +21,7 @@ library UniswapV2Library {
                 hex'ff',
                 factory,
                 keccak256(abi.encodePacked(token0, token1)),
-                hex'96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f' // init code hash
+                hex'0de0225b29520696ca9b7701bd66893f5a4f6a91d0dcd023175dbfcbd5fae2f4' // init code hash
             ))));
     }
 

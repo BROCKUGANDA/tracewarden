@@ -2,7 +2,7 @@
   "chain_id": 945,
   "explorer": "https://evm-testscan.dev.opentensor.ai",
   "explorer_reachable": false,
-  "generated_at_unix": 1797132325,
+  "generated_at_unix": 1797136709,
   "contracts": [
     {
       "name": "WrappedTAO",
@@ -91,11 +91,27 @@
     },
     {
       "name": "SamuraiToken",
+      "address": "0x1cF68b97Ec6b85a8BBB5623098642D18Da369369",
+      "present": true,
+      "compiler": "solc 0.8.24 via_ir optimizer200 (forge)",
+      "onchain_code_bytes": 1567,
+      "onchain_code_hash": "4b849d742b954b9dde813aa91b300e83013f1f6e706adfeac8c15096e7db9cff",
+      "expected_template_hash": "4b849d742b954b9dde813aa91b300e83013f1f6e706adfeac8c15096e7db9cff",
+      "immutable_groups": 0,
+      "rest_match": true,
+      "immutables_match": true,
+      "bytecode_match": true,
+      "blockscout": {
+        "attempted": false,
+        "reason": "explorer API unreachable from build environment"
+      }
+    },
+    {
+      "name": "SamuraiToken (legacy, superseded)",
       "address": "0x4a9B3Ac30cE2d7Da963010Cdb6A2d55e58D14BF7",
       "present": true,
-      "onchain_code_hash": "8f799a1b21fef1ea1d0e3be7c96522c38a1a90105feab8cadc220b2dfdabf6cc",
       "bytecode_match": false,
-      "matching_settings": null
+      "note": "unrecorded early build (1430-byte runtime, no rebuilt variant matches); superseded 2026-12-13"
     },
     {
       "name": "SamuSwap",
@@ -106,7 +122,7 @@
   ],
   "dex_probes": {
     "wtao_name": "0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000d5772617070656420457468657200000000000000000000000000000000000000",
-    "pair": "0x01F8DF97bAA431641729549bEd577D2AD4Fa098C",
+    "pair": "0x0dD8c8e2ae65CEA8a1660154eaBb3c1985025Dc1",
     "note": "identities probed at deploy time (WTAO/Factory/Router wiring, pair exists); see dex-manifest.json"
   },
   "samu_swap_discovery": null

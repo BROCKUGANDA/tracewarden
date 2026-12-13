@@ -278,9 +278,12 @@ def main() -> None:
         ("taoBridge", "TaoBridge", "TaoBridge.sol"),
         ("taoSubnetOps", "TaoSubnetOps", "TaoSubnetOps.sol"),
         ("taoSubscriptions", "TaoSubscriptions", "TaoSubscriptions.sol"),
+        # SAMU redeployed 2026-12-13 from recorded Forge settings (see
+        # redeploy_samu.py); address lives in dex-manifest.json.
+        ("samu", "SamuraiToken", "SamuraiToken.sol"),
     ]
     for key, name, source in forge_map:
-        addr = tao_man.get(key, "")
+        addr = tao_man.get(key, "") or dex_man.get(key, "")
         if not addr:
             contracts.append({"name": name, "address": None, "present": False})
             continue
@@ -299,23 +302,15 @@ def main() -> None:
         print(name, "bytecode_match:", entry["bytecode_match"])
         time.sleep(2)
 
-    # Legacy SAMU: deployed pre-via_ir; try both settings variants.
-    samu_entry = {"name": "SamuraiToken", "address": SAMURAI_TOKEN, "present": True}
-    onchain_hash = _keccak_hex(bytes(_retry(lambda: w3.eth.get_code(SAMURAI_TOKEN))))
-    samu_entry["onchain_code_hash"] = onchain_hash
-    matched = None
-    for via in (False, True):
-        try:
-            runtime = _solcx_runtime_try("SamuraiToken.sol", via)
-            if _keccak_hex(bytes.fromhex(runtime[2:] if runtime.startswith("0x") else runtime)) == onchain_hash:
-                matched = f"via_ir={via}, optimizer 200"
-                break
-        except Exception as exc:  # noqa: BLE001
-            print("solcx variant failed:", via, type(exc).__name__)
-    samu_entry["bytecode_match"] = matched is not None
-    samu_entry["matching_settings"] = matched
-    contracts.append(samu_entry)
-    print("SamuraiToken bytecode_match:", samu_entry["bytecode_match"], matched)
+    # (Legacy unrecorded-build SAMU at the old address was superseded by the
+    # recorded-settings redeploy above; see AUDIT.md.)
+    contracts.append({
+        "name": "SamuraiToken (legacy, superseded)",
+        "address": SAMURAI_TOKEN,
+        "present": True,
+        "bytecode_match": False,
+        "note": "unrecorded early build (1430-byte runtime, no rebuilt variant matches); superseded 2026-12-13",
+    })
 
     swap_discovery = _discover_samu_swap(w3)
     print("SamuSwap discovery:", swap_discovery)

@@ -491,3 +491,11 @@ verified badges, live balances/stake, wrap/stake/bridge/subscribe actions).
 Audit + bytecode verification + deployer-signed manifest:
 `contracts/evm/AUDIT.md` / `SIGNED-MANIFEST.json` (5 wrappers verified by
 bytecode hash; SAMU flagged unverified — unrecorded early build, probes pass).
+
+Update (2026-12-13, later): SAMU redeployed from recorded Forge settings
+(`0x1cF68b97…`, bytecode-verified ✅; legacy unrecorded-build token superseded),
+Router02 patched to this factory's pair init-hash and redeployed, new
+SAMU/WTAO pair seeded (10000 SAMU / 0.05 TAO) with a successful swap smoke —
+DEX trading is live on testnet 945 and no longer needs the samurai password.
+Blockscout explorer API remains unreachable from the build network; bytecode
+attestation (`contracts/evm/AUDIT.md`) is the operative verification.

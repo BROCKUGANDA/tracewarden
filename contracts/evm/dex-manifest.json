@@ -2,15 +2,22 @@
   "chain_id": 945,
   "wtao": "0xF7F09f3B32aa01c1D586BE6712222151c873055c",
   "factory": "0x42682dE68378c0C8A5F863fb5209c9a8eaFb3b65",
-  "router": "0xd7a126a77E64cC4B0fc8D2579e6495ac3cdd5A5a",
-  "pair_samu_wtao": "0x01F8DF97bAA431641729549bEd577D2AD4Fa098C",
-  "samu": "0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7",
+  "router": "0xD4B83CfA6b69B454BbC0A3D5df22a30F38F84286",
+  "pair_samu_wtao": "0x0dD8c8e2ae65CEA8a1660154eaBb3c1985025Dc1",
+  "samu": "0x1cF68b97Ec6b85a8BBB5623098642D18Da369369",
   "deployer": "0x968eFd71a543f1e9a8e3D428Cab69AE353a51561",
-  "seeded": false,
+  "seeded": true,
   "notes": [
     "Recovered deterministically (deployer CREATE nonces 0-2) after the testnet RPC rate-limited receipt polling; identities verified on-chain (WTAO name/symbol, factory feeToSetter, router WETH/factory wiring, pair exists).",
-    "Deployer nonce 4 is a duplicate WTAO wrapper from the crashed retry (0x9445d1E258BAF732C0Ee5C031eE65100c0b79047) — ignore.",
+    "Deployer nonce 4 is a duplicate WTAO wrapper from the crashed retry (0x9445d1E258BAF732C0Ee5C031eE65100c0b79047) \u2014 ignore.",
     "Wrapper currently reports name 'Wrapped Ether' / symbol 'WETH' (source rename to Wrapped TAO/WTAO pending for the mainnet build).",
-    "Liquidity not yet seeded: seeding needs SAMU transferred from the samurai deployer account (keystore password required) plus a WTAO wrap from the dex deployer."
-  ]
+    "Liquidity not yet seeded: seeding needs SAMU transferred from the samurai deployer account (keystore password required) plus a WTAO wrap from the dex deployer.",
+    "2026-12-13: Router02 init-hash patched to this factory's pair hash (0de0225b29520696ca9b7701bd66893f5a4f6a91d0dcd023175dbfcbd5fae2f4), recompiled (solc 0.6.6) and redeployed (0xD4B83CfA6b69B454BbC0A3D5df22a30F38F84286); canonical-hash router 0xd7a126a77E64cC4B0fc8D2579e6495ac3cdd5A5a superseded (its pairFor computed wrong pair addresses). SAMU redeployed from recorded settings (0x1cF68b97Ec6b85a8BBB5623098642D18Da369369, superseding 0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7); new pair 0x0dD8c8e2ae65CEA8a1660154eaBb3c1985025Dc1 seeded 10000000000000000000000 SAMU-wei / 50000000000000000 WTAO-wei."
+  ],
+  "router_superseded": "0xd7a126a77E64cC4B0fc8D2579e6495ac3cdd5A5a",
+  "samu_superseded": "0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7",
+  "pair_samu_wtao_superseded": "0x01F8DF97bAA431641729549bEd577D2AD4Fa098C",
+  "samu_settings": "solc 0.8.24 via_ir optimizer_runs=200 (forge foundry.toml, recorded 2026-12-13)",
+  "router_init_hash": "0de0225b29520696ca9b7701bd66893f5a4f6a91d0dcd023175dbfcbd5fae2f4",
+  "seed_note": "Seeded 2026-12-13 via patched Router02: 10000 SAMU / 0.05 WTAO; swap smoke 100 SAMU -> +0.000493579017198530 WTAO (tx cd6718e0...)."
 }

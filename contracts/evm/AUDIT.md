@@ -12,7 +12,7 @@ Auditor: internal (automated + manual) · Status: **no Critical/High unfixed fin
 | TaoBridge | `0x341C512a79EDf33D17fE27bD80aaAC7d4b838892` | `src/TaoBridge.sol` |
 | TaoSubnetOps | `0x236aDBeEe2A83ffd3aD41a16Aa35F04D5cBDe29A` | `src/TaoSubnetOps.sol` |
 | TaoSubscriptions | `0x837995d63fF77B7f7DF5818Ef7d2791987435B01` | `src/TaoSubscriptions.sol` |
-| SamuraiToken (SAMU) | `0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7` | `src/SamuraiToken.sol` |
+| SamuraiToken (SAMU) | `0x1cF68b97Ec6b85a8BBB5623098642D18Da369369` | `src/SamuraiToken.sol` |
 | UniswapV2Factory / Router02 / pair | see `dex-manifest.json` | `lib/` vendored (GPL-3.0 upstream) |
 
 Out of scope for deployment: SamuVesting / SamuAirdrop (sources audited, not yet
@@ -75,13 +75,15 @@ every slot is value-checked against the ctor arguments passed at deploy.
 | TaoBridge | ✅ | masked-immutable + slot values (0x800, 0x80e) |
 | TaoSubnetOps | ✅ | masked-immutable + slot values (0x803, 0x804, 0x809) |
 | TaoSubscriptions | ✅ | exact |
-| SamuraiToken (SAMU) | ⚠️ recorded `false` | 1430-byte runtime matches none of 20 rebuilt variants (solc 0.8.24–0.8.30 × via_ir × runs × evmVersion): deployed by an unrecorded early build. Identity probes pass (name `SAMURAI`, symbol `SAMU`, 18 dp, supply 1e27, owner = samurai EVM key). Kept flagged unverified in the API registry until redeployed from recorded settings. |
+| SamuraiToken (SAMU) | ✅ | Redeployed 2026-12-13 from recorded settings (solc 0.8.24, via_ir, optimizer 200) by the dex deployer (`redeploy_samu.py`); exact bytecode match. Legacy `0x4a9b3ac3…` (1430-byte unrecorded early build, no rebuilt variant among 20 tried) superseded/abandoned — its supply stays stranded behind the samurai keystore password (testnet only). |
 | SamuSwap | — not rediscovered | Deployment manifest was gitignored and lost; deployer was not the samurai key (nonce scan 0..2). Testnet-only; mainnet will not deploy it. |
-| DEX stack (Factory/Router/pair/WETH9) | ✅ probes | CREATE-nonce derivation + interface probes at deploy (see `dex-manifest.json`); solc 0.5.16/0.6.6 creation artifacts. |
+| DEX stack (Factory/Router/pair/WETH9) | ✅ probes + live trading | CREATE-nonce derivation + interface probes; Router02 init-hash patched to this factory's pair hash (`0x0de0225b…`, `fix_router_seed.py`) and redeployed (`0xD4B83CfA…`) — the canonical-hash router computed wrong pair addresses. New pair `0x0dD8c8e2…` seeded 10000 SAMU / 0.05 WTAO; swap smoke 100 SAMU → +0.000493579 WTAO (status 1). |
 
 Blockscout source verification: the testnet explorer API
 (`evm-testscan.dev.opentensor.ai`, per ChainList) timed out repeatedly from the
-build environment, so explorer-side verification is **pending network access**;
+build environment (two probe rounds, up to 45s timeouts, `000` every time —
+connection black-holed from this network), so explorer-side verification is
+**pending network access**;
 the bytecode-hash attestation above is the operative proof. Rerun
 `verify_contracts.py` from a reachable network to also submit Blockscout
 standard-json verifications (script attempts it automatically when reachable).
