@@ -28,17 +28,20 @@ customer's own agents (see `threat-model.md`).
 
 | Id | Area | Severity | Status |
 | --- | --- | --- | --- |
-| SR-1 | API credential scopes are not enforced | medium | Closed |
+| SR-1 | API credential scopes were not enforced (fixed) | medium | Closed |
 | SR-2 | Align ingress body cap; validate shared Redis quota in deployment | medium | In progress |
 | SR-3 | Webhook delivery requires production key, migration, and worker setup | medium | In progress |
 | SR-4 | Webhook destinations require deployment egress enforcement | medium | In progress |
 | SR-5 | Docker/compose miner env names do not match the runtime | low | Closed |
 | SR-6 | Wallet directory mounted into miner containers | low | Closed |
 | SR-7 | API key hashing is unsalted SHA-256 | low | Accepted |
-| SR-8 | No security response headers or CSRF strategy documented for the API | low | Closed |
+| SR-8 | Security response headers and same-origin mutation checks (fixed) | low | Closed |
 | SR-9 | Clock-skew/nonce protections depend on shared secrets | info | Accepted |
-| SR-10 | Billing router module is not wired into the app | medium | Closed |
+| SR-10 | Billing router wiring (historical finding; fixed) | medium | Closed |
 | SR-13 | Browser API credentials were exposed to client code/storage | high | Closed |
+| SR-14 | Resumable-upload session metadata is process-local | medium | Open |
+| SR-15 | Validator response limit is applied after buffering | medium | Open |
+| SR-16 | Timed-out miner analysis work lacks an aggregate cap | medium | Open |
 
 ## 1. Authentication and authorization
 
@@ -139,32 +142,25 @@ remains in progress while those boundaries are evaluated.
   open until production Redis behavior and the active deployment ingress are
   verified.
 
-## 4. Webhooks
+## 4. Webhooks and billing
 
-Two surfaces exist:
+The legacy subscription endpoint is deprecated and stored-only; it does not
+perform outbound delivery. The signed commercial webhook path validates public
+HTTPS destinations, pins validated public DNS addresses, disables redirects and
+proxy-environment trust, signs deliveries, and runs through a separate leased
+worker. The billing router is registered in `API_ROUTERS`; its endpoints are
+served. Evidence includes `services/api/tracewarden_api/routers/__init__.py`,
+`services/api/tracewarden_api/commercial/webhook_transport.py`,
+`services/api/tracewarden_api/webhook_worker.py`, and the webhook transport,
+governance, and billing tests.
 
-1. **Legacy subscription API** (`routers/webhooks.py`, `WebhookSubscription`):
-   stores URL, events, description. It validates `^https?://` only and has no
-   secret, no delivery, and no SSRF allow-list.
-2. **Commercial delivery library** (`commercial/webhooks.py`,
-   `models/commercial.py`): endpoints with hashed secrets, signed payloads
-   (`X-Tracewarden-Signature: t=<ts>,v1=<HMAC>`), idempotency and event ids,
-   exponential backoff, dead-lettering, and a `verify_webhook_signature`
-   that checks the timestamp tolerance against replay.
-   Billing and its endpoint management live in
-   `routers/billing.py` (plans, subscription, invoices, usage, webhook
-   endpoints and delivery history); the router module exists but is not yet
-   included in `API_ROUTERS` (`routers/__init__.py`), so those routes are not
-   served until it is wired in.
+**SR-3 (medium, in progress):** production still requires the worker deployment,
+applied migration, managed encryption key, rotation of pre-migration endpoint
+secrets, and a controlled external-recipient verification. R-3.
 
-**SR-4 (medium, open)**: the legacy API can register any http(s) URL,
-including internal addresses, and is distinct from the signed delivery
-surface. It should be deprecated in favour of the commercial endpoints. R-4.
-
-**SR-3 (medium, open)**: the only `WebhookTransport` is `LocalTransport`
-(tests). There is no production HTTP transport and no scheduler calling
-`attempt_delivery`, so events are recorded but not actually delivered by a
-running service. R-3.
+**SR-4 (medium, in progress):** restrict worker egress to the approved public
+HTTPS destinations at the deployment/network layer. Application-side URL and
+DNS checks are not a substitute for egress policy. R-4.
 
 ## 5. Miner runtime
 
@@ -175,6 +171,10 @@ running service. R-3.
   consumed only after the signature verifies.
 - Analysis runs on a daemon thread with a hard budget (`deadline.py`); a hung
   analyzer cannot block the response past the deadline.
+- Python cannot safely cancel the analyzer thread after the caller times out;
+  without an aggregate cap, repeated slow analyses can accumulate abandoned
+  work. The async HTTP handler must also avoid running synchronous analysis on
+  the event loop. These bounds are not yet established (SR-16).
 - **SR-9 (info, accepted)**: security depends on the shared secret between
   validator hotkey and miner being distributed out of band and rotated. If it
   leaks, an attacker who can reach the miner can impersonate the validator.
@@ -188,9 +188,11 @@ running service. R-3.
 Miners are untrusted: responses are schema-validated, `challenge_id` must
 match, evidence is verified against the trace, and suspicion flags
 (fabricated refs, duplicates across rotations) multiply the score down.
-Response size is capped. `BittensorChainClient` deliberately raises rather
-than fabricate chain state. Weight submission respects a minimum interval so
-a compromised loop cannot spam extrinsics.
+The configured response-size check currently runs after `response.content` has
+buffered the body, so it is not a pre-allocation memory bound (SR-15).
+`BittensorChainClient` deliberately raises rather than fabricate chain state.
+Weight submission respects a minimum interval so a compromised loop cannot
+spam extrinsics.
 
 ## 7. Storage and secrets
 
@@ -214,6 +216,12 @@ a compromised loop cannot spam extrinsics.
 - Kubernetes API deployment reads env from a `secretRef`
   (`infrastructure/kubernetes/base/api-deployment.yaml`); no secrets in
   manifests.
+- The Kustomize base also declares a private trace-ingestion Deployment and
+  Service, migration Job, internal TLS/HMAC settings, and a persistent artifact
+  volume. Production uses a placeholder public host/TLS Secret and external
+  managed PostgreSQL/Redis plus an RWX storage class; those cluster resources
+  and their runtime behavior are not verified here. See
+  `infrastructure/kubernetes/README.md` and the dated master-brief inventory.
 - Local Compose now sets `TW_MINER_HOST`, `TW_MINER_PORT`, `TW_MINER_HOTKEY`,
   and `TW_VALIDATOR_SECRETS`, matching `miner-runtime/__main__.py`; published
   host ports map to the container listener. R-5 closed.
@@ -226,7 +234,8 @@ a compromised loop cannot spam extrinsics.
 4. 404 (not 403) for cross-tenant resources.
 5. Owner-role protections and audit on every mutation.
 6. Adapter seams that refuse to fabricate chain/payment data.
-7. Hard deadlines and bounded concurrency on both miner and validator.
+7. Deadline handling and bounded validator dispatch exist; miner work that
+   outlives a deadline still needs an aggregate bound (SR-16).
 
 ## Follow-ups
 
@@ -275,3 +284,35 @@ principal fails closed, and migration `f6a4d3b2c1e0` assigns the limited default
 read scopes (`traces:read`, `findings:read`) to existing empty-scope rows.
 Credentials that require write access must be reissued with explicit scopes by
 an authorized administrator. R-1.
+
+## 13. Resumable-upload state
+
+**SR-14 (medium, open) - process-local session metadata.** Upload chunk bytes may
+be stored by the configured artifact backend, but `UploadManager._sessions` and
+its transition lock are process-local. Sessions therefore do not survive restart
+or coordinate across replicas. For the standalone normalizer, the API gateway
+exposes the synchronous adapter-ingestion route but does not proxy upload/status
+routes; the Kubernetes deployment documents those routes as private/non-HA.
+Keep that boundary until shared durable metadata,
+distributed transitions, restart recovery, and cross-replica tests exist. See
+`services/trace-ingestion/src/tracewarden_ingestion/uploads.py` and R-14.
+
+## 14. Validator response memory bound
+
+**SR-15 (medium, open) - response cap after buffering.** The validator reads the
+HTTP response body through `response.content` before checking its configured
+maximum. A large or chunked untrusted miner response can therefore consume
+memory above that limit. Stream chunks, terminate at the cap, and test known-size,
+chunked, timeout, and transport-failure cases before treating the cap as a
+resource bound. See `services/validator-runtime/src/tracewarden_validator/dispatch.py`
+and R-15.
+
+## 15. Miner deadline resource bound
+
+**SR-16 (medium, open) - unbounded work after timeout.** Deadline handling stops
+waiting for a worker but cannot safely terminate arbitrary Python analyzer
+threads; repeated timeouts can leave concurrent work behind. The async HTTP
+endpoint must not run blocking analysis directly. Bound outstanding work and
+return an explicit overload outcome; test saturation and recovery. See
+`services/miner-runtime/src/tracewarden_miner/deadline.py`,
+`services/miner-runtime/src/tracewarden_miner/http_app.py`, and R-16.

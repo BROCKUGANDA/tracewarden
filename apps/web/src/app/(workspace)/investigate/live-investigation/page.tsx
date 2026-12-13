@@ -1,109 +1,228 @@
 "use client";
 
-import { useState } from "react";
-import { Pause, Play, StepForward } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Loader2, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/data/page-header";
 import { SourceLabel } from "@/components/data/source-label";
+import { OfflineBanner } from "@/components/data/offline-banner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { StatusDot } from "@/components/ui/badge";
-import { INVESTIGATION_SESSIONS, INVESTIGATION_STEPS, OBSERVATION_WINDOW } from "@/lib/api";
-import { utcStamp } from "@/lib/utils";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TraceWorkspace } from "@/components/trace/trace-workspace";
+import { LiveApiError, liveRequest } from "@/lib/live";
+import { metricSource } from "@/lib/api-source";
+import { useApiStatus } from "@/lib/use-api";
+import { relativeTime, shortKey, utcStamp } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
-const KIND_COLOR: Record<string, string> = {
-  ingest: "bg-[color:var(--semantic-neutral)]",
-  detect: "bg-[color:var(--semantic-medium)]",
-  correlate: "bg-[color:var(--semantic-high)]",
-  verify: "bg-[color:var(--semantic-verified)]",
-  publish: "bg-signal",
-};
+interface TraceRow {
+  id: string;
+  trace_id: string;
+  schema_version: string;
+  source_system: string;
+  project_id: string | null;
+  environment_id: string | null;
+  agent_id: string | null;
+  submitted_at: string;
+  received_at: string;
+  event_count: number;
+}
+
+interface TracePage {
+  items: TraceRow[];
+  total: number;
+}
+
+interface TraceDetail extends TraceRow {
+  events: {
+    event_id: string;
+    trace_id: string;
+    parent_event_id: string | null;
+    timestamp: string;
+    actor: string;
+    action: string;
+    tool: string | null;
+    resource: string | null;
+    permission_context: string | null;
+    input_ref: string | null;
+    output_ref: string | null;
+    execution_result: "success" | "failure" | "denied" | "partial" | "unknown";
+    source_system: string;
+    integrity_hash: string | null;
+    data_classification: "public" | "internal" | "confidential" | "restricted";
+  }[];
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof LiveApiError) return `API ${error.status}: ${error.message}`;
+  return error instanceof Error ? error.message : "request failed";
+}
 
 export default function LiveInvestigationPage() {
-  const [active, setActive] = useState(INVESTIGATION_SESSIONS[0]?.id ?? "");
-  const [stepIdx, setStepIdx] = useState(2);
-  const [playing, setPlaying] = useState(false);
-  const session = INVESTIGATION_SESSIONS.find((s) => s.id === active) ?? INVESTIGATION_SESSIONS[0];
+  const apiStatus = useApiStatus();
+  const live = apiStatus?.source === "live";
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const advance = () => setStepIdx((i) => Math.min(INVESTIGATION_STEPS.length - 1, i + 1));
+  const traces = useQuery({
+    queryKey: ["traces", apiStatus?.mode, "live-investigation"],
+    enabled: live,
+    queryFn: () => liveRequest<TracePage>("/v1/traces?limit=50"),
+  });
+  const rows = traces.data?.items ?? [];
+  const selected = rows.find((t) => t.id === selectedId) ?? rows[0] ?? null;
+
+  const detail = useQuery({
+    queryKey: ["trace-detail", apiStatus?.mode, selected?.id],
+    enabled: live && Boolean(selected?.id),
+    queryFn: () => liveRequest<TraceDetail>(`/v1/traces/${selected?.id}`),
+  });
+
+  const trace = useMemo(() => {
+    if (!detail.data) return null;
+    return {
+      trace_id: detail.data.trace_id,
+      schema_version: detail.data.schema_version,
+      source_system: detail.data.source_system,
+      submitted_at: detail.data.submitted_at,
+      events: detail.data.events,
+    };
+  }, [detail.data]);
 
   return (
     <div>
       <PageHeader
         eyebrow="Investigate"
         title="Live Investigation"
-        description="Follow a running investigation as the pipeline ingests, detects, correlates, verifies and publishes. Step controls replay the recorded sequence; nothing is fabricated beyond the fixture."
+        description="Follow a real ingested trace: pick a trace record, then inspect its events across timeline, agent graph and tool views. Everything shown is read from the API."
       />
+      <OfflineBanner />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <SourceLabel source={metricSource(apiStatus, "/api/v1/traces")} />
+        <Button size="sm" variant="ghost" onClick={() => void traces.refetch()} disabled={!live || traces.isFetching} aria-label="Refresh traces">
+          <RefreshCw className={cn("h-3.5 w-3.5", traces.isFetching && "animate-spin")} aria-hidden /> Refresh
+        </Button>
+      </div>
+
+      {traces.isError && (
+        <p className="mb-3 text-[11.5px] text-[color:var(--semantic-critical)]" role="alert">
+          Traces could not be loaded: {errorText(traces.error)}
+        </p>
+      )}
 
       <div className="grid gap-3 lg:grid-cols-[320px_minmax(0,1fr)]">
         <Card>
           <CardHeader>
-            <CardTitle>Sessions</CardTitle>
+            <CardTitle>Trace records</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5 p-2">
-            {INVESTIGATION_SESSIONS.map((s) => (
+            {rows.map((t) => (
               <button
-                key={s.id}
+                key={t.id}
                 type="button"
-                onClick={() => setActive(s.id)}
-                aria-pressed={s.id === active}
-                className={cn("w-full rounded-md border px-2.5 py-2 text-left", s.id === active ? "border-signal/40 bg-obsidian-800/60" : "border-transparent hover:bg-obsidian-800/40")}
+                onClick={() => setSelectedId(t.id)}
+                aria-pressed={selected?.id === t.id}
+                className={cn(
+                  "w-full rounded-md border px-2.5 py-2 text-left",
+                  t.id === selected?.id ? "border-signal/40 bg-obsidian-800/60" : "border-transparent hover:bg-obsidian-800/40",
+                )}
               >
                 <div className="flex items-center justify-between gap-2 text-[12px]">
-                  <span className="font-mono text-[10.5px] text-muted">{s.traceId}</span>
-                  <StatusDot status={s.status} />
+                  <span className="truncate font-mono text-[10.5px] text-muted">{t.trace_id}</span>
+                  <span className="shrink-0 rounded-sm border border-hairline px-1 py-px text-[10px] text-muted">{t.event_count} ev</span>
                 </div>
                 <p className="mt-0.5 text-[11px] text-muted">
-                  {s.miner} · {utcStamp(s.startedAt)}
+                  {t.source_system} · {relativeTime(t.submitted_at)}
                 </p>
-                <div className="mt-1.5 h-1 rounded-full bg-obsidian-700" aria-hidden>
-                  <div className="h-full rounded-full bg-signal" style={{ width: `${s.progress * 100}%` }} />
-                </div>
               </button>
             ))}
+            {traces.isPending && (
+              <p className="flex items-center gap-2 px-2 py-3 text-[11.5px] text-muted" role="status">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> Loading traces…
+              </p>
+            )}
+            {!traces.isPending && rows.length === 0 && (
+              <p className="px-2 py-3 text-[11.5px] text-muted">
+                {live ? "No traces are available in this workspace." : "Waiting for an API session…"}
+              </p>
+            )}
           </CardContent>
         </Card>
 
-        <Card>
+        <div className="min-w-0 space-y-3">
+          {selected && detail.data && (
+            <p className="text-[11px] text-muted">
+              record <span className="font-mono">{selected.id}</span> · submitted {utcStamp(selected.submitted_at)} · source {selected.source_system}
+              {selected.agent_id ? ` · agent ${shortKey(selected.agent_id, 6, 4)}` : ""}
+            </p>
+          )}
+          {selected && detail.isPending && (
+            <Card>
+              <CardContent className="py-8 text-center text-[12px] text-muted" role="status">Loading trace detail…</CardContent>
+            </Card>
+          )}
+          {selected && detail.isError && (
+            <Card>
+              <CardContent className="py-8 text-center text-[12px] text-[color:var(--semantic-high)]" role="alert">
+                Trace detail is unavailable. {errorText(detail.error)}
+              </CardContent>
+            </Card>
+          )}
+          {trace ? (
+            <TraceWorkspace trace={trace} suspiciousIds={[]} isDemo={false} />
+          ) : (
+            !selected && (
+              <Card>
+                <CardContent className="py-8 text-center text-[12px] text-muted" role="status">
+                  {live ? "Select a trace record to inspect its events." : "Checking the API session…"}
+                </CardContent>
+              </Card>
+            )
+          )}
+        </div>
+      </div>
+
+      {selected && (
+        <Card className="mt-3">
           <CardHeader>
-            <div>
-              <CardTitle>Pipeline · {session?.traceId}</CardTitle>
-              <CardDescription>{session?.currentStep}</CardDescription>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Button size="sm" variant="ghost" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause" : "Play"} aria-pressed={playing}>
-                {playing ? <Pause className="h-3.5 w-3.5" aria-hidden /> : <Play className="h-3.5 w-3.5" aria-hidden />}
-              </Button>
-              <Button size="sm" variant="secondary" onClick={advance} disabled={stepIdx >= INVESTIGATION_STEPS.length - 1}>
-                <StepForward className="h-3.5 w-3.5" aria-hidden /> Step
-              </Button>
-            </div>
+            <CardTitle>Event index</CardTitle>
+            <CardDescription>Every event in the selected trace, in submission order.</CardDescription>
           </CardHeader>
-          <CardContent>
-            <ol className="relative space-y-3" aria-label="Investigation steps">
-              <span aria-hidden className="absolute left-[6px] top-2 bottom-2 w-px bg-[color:var(--wc-border)]" />
-              {INVESTIGATION_STEPS.map((step, i) => {
-                const done = i <= stepIdx;
-                return (
-                  <li key={step.id} className="relative pl-5">
-                    <span aria-hidden className={cn("absolute left-[2px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-obsidian-950", done ? KIND_COLOR[step.kind] : "bg-obsidian-700")} />
-                    <div className={cn("rounded-md border px-2.5 py-1.5", done ? "border-hairline bg-obsidian-800/40" : "border-transparent opacity-60")}>
-                      <div className="flex items-center justify-between gap-2 text-[12px]">
-                        <span className="font-medium">{step.label}</span>
-                        <span className="font-mono text-[10px] text-muted">{utcStamp(step.at).slice(11)}</span>
-                      </div>
-                      <p className="text-[11px] text-muted">{step.detail}</p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-            <div className="mt-3 border-t border-hairline pt-2">
-              <SourceLabel source={{ label: "investigations/stream (simulated)", mode: "simulated", observedFrom: OBSERVATION_WINDOW.from, observedTo: OBSERVATION_WINDOW.to }} />
-            </div>
+          <CardContent className="p-0">
+            <Table className="rounded-none border-0">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Event</TableHead>
+                  <TableHead>Actor</TableHead>
+                  <TableHead>Action</TableHead>
+                  <TableHead>Tool</TableHead>
+                  <TableHead>Result</TableHead>
+                  <TableHead>Timestamp</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(detail.data?.events ?? []).map((e) => (
+                  <TableRow key={e.event_id}>
+                    <TableCell className="font-mono text-[10.5px]">{e.event_id}</TableCell>
+                    <TableCell className="text-[11.5px]">{e.actor}</TableCell>
+                    <TableCell className="text-[11.5px]">{e.action}</TableCell>
+                    <TableCell className="text-[11.5px]">{e.tool ?? "—"}</TableCell>
+                    <TableCell className="text-[11.5px]">{e.execution_result}</TableCell>
+                    <TableCell className="whitespace-nowrap text-[10.5px] text-muted">{utcStamp(e.timestamp)}</TableCell>
+                  </TableRow>
+                ))}
+                {!detail.isPending && (detail.data?.events ?? []).length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="py-6 text-center text-[11.5px] text-muted">
+                      This trace has no stored events.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
           </CardContent>
         </Card>
-      </div>
+      )}
     </div>
   );
 }

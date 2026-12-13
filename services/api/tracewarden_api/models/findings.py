@@ -67,18 +67,52 @@ class EvidenceReference(IdMixin, TimestampMixin, TenantScopedMixin, Base):
 class RemediationPlan(IdMixin, TimestampMixin, TenantScopedMixin, Base):
     __tablename__ = "remediation_plans"
 
-    finding_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("findings.id", ondelete="CASCADE"), nullable=False, index=True
+    finding_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("findings.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    incident_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True, index=True
     )
     title: Mapped[str] = mapped_column(String(256), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="proposed")
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
     steps: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    detail: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     owner_user_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ReplayRecord(IdMixin, TimestampMixin, TenantScopedMixin, Base):
+    """A replay run against a trace or plan, kept for the remediation lab."""
+
+    __tablename__ = "replay_records"
+
+    finding_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("findings.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    incident_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    detail: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class VerificationRecord(IdMixin, TimestampMixin, TenantScopedMixin, Base):
+    """A verification pass over a finding or incident."""
+
+    __tablename__ = "verification_records"
+
+    finding_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("findings.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    incident_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    detail: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
 
 
 class ReplayExecution(IdMixin, TimestampMixin, TenantScopedMixin, Base):

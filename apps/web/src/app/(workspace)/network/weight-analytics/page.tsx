@@ -1,107 +1,171 @@
+"use client";
+
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/data/page-header";
 import { SourceLabel } from "@/components/data/source-label";
+import { OfflineBanner } from "@/components/data/offline-banner";
 import { Chart } from "@/components/charts/chart";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { MINERS, WEIGHT_HISTORY, NETWORK_OVERVIEW, OBSERVATION_WINDOW } from "@/lib/api";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LiveApiError, liveRequest } from "@/lib/live";
+import { metricSource } from "@/lib/api-source";
+import { useApiStatus } from "@/lib/use-api";
+import { shortKey, utcStamp } from "@/lib/utils";
 import type { EChartsOption } from "echarts";
 
-export const metadata = { title: "Weight Analytics" };
+interface WeightEntry {
+  target_uid: number;
+  target_hotkey: string | null;
+  weight: number;
+}
 
-const epochs = [...new Set(WEIGHT_HISTORY.map((w) => w.epoch))];
-const topMiners = MINERS.slice(0, 8);
+interface WeightRow {
+  validator_uid: number;
+  validator_hotkey: string | null;
+  weights: WeightEntry[];
+}
 
-const stackOption: EChartsOption = {
-  grid: { left: 40, right: 12, top: 28, bottom: 24 },
-  tooltip: { trigger: "axis" },
-  legend: { top: 0, type: "scroll", textStyle: { fontSize: 9 } },
-  xAxis: { type: "category", data: epochs.map((e) => `e${e}`) },
-  yAxis: { type: "value", max: 1 },
-  series: topMiners.map((m, i) => ({
-    name: m.displayName,
-    type: "bar" as const,
-    stack: "w",
-    barMaxWidth: 22,
-    data: epochs.map((epoch) => WEIGHT_HISTORY.find((w) => w.epoch === epoch && w.minerUid === m.uid)?.weight ?? 0),
-    itemStyle: { color: ["#37D9D0", "#8A75FF", "#5798FF", "#55D6A2", "#F1BD59", "#FF8B62", "#64B7E8", "#A7B4C8"][i] ?? "#37D9D0" },
-  })),
-};
+interface WeightsResponse {
+  netuid: number;
+  block: number;
+  captured_at: string;
+  rows: WeightRow[];
+}
 
-const epoch = epochs[epochs.length - 1] ?? 0;
-const latest = WEIGHT_HISTORY.filter((w) => w.epoch === epoch).sort((a, b) => b.weight - a.weight);
-const concentration = latest.length ? latest[0]?.weight ?? 0 : 0;
-const entropy = latest.length ? -latest.reduce((a, w) => a + (w.weight > 0 ? w.weight * Math.log(w.weight) : 0), 0) : 0;
+function errorText(error: unknown): string {
+  if (error instanceof LiveApiError) return `API ${error.status}: ${error.message}`;
+  return error instanceof Error ? error.message : "request failed";
+}
 
 export default function WeightAnalyticsPage() {
+  const apiStatus = useApiStatus();
+  const live = apiStatus?.source === "live";
+  const weights = useQuery({
+    queryKey: ["subnet-weights", apiStatus?.mode],
+    enabled: live,
+    queryFn: () => liveRequest<WeightsResponse>("/v1/subnet/weights"),
+  });
+
+  const rows = weights.data?.rows ?? [];
+  const incoming = useMemo(() => {
+    const totals = new Map<number, number>();
+    for (const row of rows) {
+      for (const entry of row.weights) {
+        totals.set(entry.target_uid, (totals.get(entry.target_uid) ?? 0) + entry.weight);
+      }
+    }
+    return [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  }, [rows]);
+
+  const top = incoming.slice(0, 12);
+  const option: EChartsOption = {
+    grid: { left: 90, right: 20, top: 8, bottom: 24 },
+    tooltip: { trigger: "axis" },
+    xAxis: { type: "value", name: "Σ weight", nameTextStyle: { fontSize: 10 } },
+    yAxis: { type: "category", inverse: true, data: top.map(([uid]) => `uid ${uid}`) },
+    series: [{ type: "bar", data: top.map(([, total]) => Number(total.toFixed(4))), itemStyle: { color: "#37D9D0" }, barMaxWidth: 10 }],
+  };
+
   return (
     <div>
       <PageHeader
         eyebrow="Network"
         title="Weight Analytics"
-        description="How validators distribute weight across miners each epoch. Weight concentration and entropy indicate whether consensus is converging or spread thin."
+        description="The on-chain weight matrix: which validator sets what, and how much incoming weight each neuron receives."
       />
+      <OfflineBanner />
+      <div className="mb-3">
+        <SourceLabel source={metricSource(apiStatus, "/api/v1/subnet/weights")} />
+      </div>
+
+      {weights.isError && (
+        <p className="mb-3 text-[11.5px] text-[color:var(--semantic-critical)]" role="alert">
+          Weights could not be loaded: {errorText(weights.error)}
+        </p>
+      )}
+
+      {weights.data && (
+        <p className="mb-3 text-[11px] text-muted">
+          netuid {weights.data.netuid} · block {weights.data.block} · captured {utcStamp(weights.data.captured_at)}
+        </p>
+      )}
+
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         {[
-          ["Latest epoch", String(epoch)],
-          ["Top weight share", `${(concentration * 100).toFixed(1)}%`],
-          ["Weight entropy", entropy.toFixed(3)],
-        ].map(([k, v]) => (
-          <Card key={k}>
+          ["Validators with weights", String(rows.length)],
+          ["Weighted targets", String(incoming.length)],
+          ["Total weight entries", String(rows.reduce((sum, row) => sum + row.weights.length, 0))],
+        ].map(([label, value]) => (
+          <Card key={label}>
             <CardContent className="py-3">
-              <p className="text-[10.5px] uppercase tracking-wider text-muted">{k}</p>
-              <p className="font-display text-[20px] tabular">{v}</p>
+              <p className="text-[10.5px] uppercase tracking-wider text-muted">{label}</p>
+              <p className="font-display text-[20px] tabular">{value}</p>
             </CardContent>
           </Card>
         ))}
-      </div>
-      <div className="mb-3">
-        <SourceLabel source={{ label: "weights/history (simulated)", mode: "simulated", observedFrom: OBSERVATION_WINDOW.from, observedTo: NETWORK_OVERVIEW.updatedAt }} />
       </div>
 
       <Card className="mb-4">
         <CardHeader>
           <div>
-            <CardTitle>Weight allocation by epoch</CardTitle>
-            <CardDescription>Stacked share per miner across the last 7 epochs.</CardDescription>
+            <CardTitle>Incoming weight by target</CardTitle>
+            <CardDescription>Sum of weights set on each neuron across validators.</CardDescription>
           </div>
         </CardHeader>
         <CardContent>
-          <Chart option={stackOption} height={300} summary="Stacked bar chart of weight share per miner across seven epochs." />
+          {top.length > 0 ? (
+            <Chart option={option} height={320} summary="Horizontal bar chart of incoming weight per neuron." />
+          ) : (
+            <p className="py-12 text-center text-[12px] text-muted">
+              {weights.isPending ? "Reading weights from chain…" : "No weight rows are set on this subnet."}
+            </p>
+          )}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Epoch {epoch} weights</CardTitle>
+          <CardTitle>Validator weight rows</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          <table className="w-full text-[12px]">
-            <caption className="sr-only">Weights per miner for the latest epoch</caption>
-            <thead>
-              <tr className="border-b border-hairline text-[10.5px] uppercase tracking-wider text-muted">
-                <th scope="col" className="px-4 py-2 text-left">Miner</th>
-                <th scope="col" className="px-4 py-2 text-right">UID</th>
-                <th scope="col" className="px-4 py-2 text-right">Weight</th>
-                <th scope="col" className="px-4 py-2 text-left">Share</th>
-              </tr>
-            </thead>
-            <tbody>
-              {latest.map((w) => {
-                const miner = MINERS.find((m) => m.uid === w.minerUid);
+          <Table className="rounded-none border-0">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Validator UID</TableHead>
+                <TableHead>Hotkey</TableHead>
+                <TableHead>Targets</TableHead>
+                <TableHead>Weight sum</TableHead>
+                <TableHead>Top target</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => {
+                const total = row.weights.reduce((sum, entry) => sum + entry.weight, 0);
+                const best = [...row.weights].sort((a, b) => b.weight - a.weight)[0];
                 return (
-                  <tr key={w.minerUid} className="border-b border-hairline last:border-0">
-                    <td className="px-4 py-2">{miner?.displayName ?? `uid ${w.minerUid}`}</td>
-                    <td className="px-4 py-2 text-right font-mono">{w.minerUid}</td>
-                    <td className="px-4 py-2 text-right tabular">{w.weight.toFixed(4)}</td>
-                    <td className="px-4 py-2">
-                      <span aria-hidden className="block h-1.5 rounded-full bg-obsidian-700">
-                        <span className="block h-full rounded-full bg-signal" style={{ width: `${Math.min(100, w.weight * 100)}%` }} />
-                      </span>
-                    </td>
-                  </tr>
+                  <TableRow key={row.validator_uid}>
+                    <TableCell className="tabular">{row.validator_uid}</TableCell>
+                    <TableCell className="font-mono text-[10.5px] text-muted">
+                      {row.validator_hotkey ? shortKey(row.validator_hotkey, 6, 4) : "—"}
+                    </TableCell>
+                    <TableCell className="tabular">{row.weights.length}</TableCell>
+                    <TableCell className="tabular">{total.toFixed(4)}</TableCell>
+                    <TableCell className="text-[11px]">
+                      {best ? `uid ${best.target_uid} · ${best.weight.toFixed(4)}` : "—"}
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+              {!weights.isPending && rows.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-8 text-center text-[11.5px] text-muted">
+                    {live ? "No weight rows are set on this subnet." : "Waiting for an API session…"}
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
         </CardContent>
       </Card>
     </div>

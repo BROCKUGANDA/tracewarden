@@ -58,6 +58,12 @@ with defaults):
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `TW_INGESTION_ENVIRONMENT` | `development` | Non-loopback production requires TLS files and signed internal auth |
+| `TW_INGESTION_HOST` | `127.0.0.1` | Non-loopback binding is rejected unless internal auth, shared Redis, and positive limits are configured |
+| `TW_INGESTION_INTERNAL_AUTH_SECRET` | unset | At least 32 bytes; signs API-to-service requests and responses |
+| `TW_INGESTION_REDIS_URL` | unset | Shared nonce replay protection for non-loopback deployments |
+| `TW_INGESTION_TLS_CERT_FILE` / `TW_INGESTION_TLS_KEY_FILE` | unset | Required together for non-loopback production |
+| `TW_INGESTION_MAX_RESPONSE_BYTES` | 16 MiB | Maximum authenticated JSON response size |
 | `TW_INGESTION_MAX_PAYLOAD_BYTES` | 8 MiB | body cap, enforced on streamed bytes |
 | `TW_INGESTION_MAX_EVENTS` | 10000 | events per trace |
 | `TW_INGESTION_MAX_JSON_DEPTH` | 64 | parser hardening |
@@ -67,8 +73,11 @@ with defaults):
 | `TW_INGESTION_REDACTION_CATEGORIES` | all | comma list: private_keys, credentials, api_keys, bearer_tokens, jwt, emails, internal_urls, high_entropy |
 | `TW_INGESTION_QUARANTINE_ENABLED` | true | prompt-injection marking |
 | `TW_INGESTION_RATE_LIMIT_PER_MINUTE` | 120 | per tenant |
+| `TW_INGESTION_RATE_LIMIT_BURST` | 40 | token-bucket burst capacity |
 | `TW_INGESTION_STORAGE_ROOT` | `.tracewarden/ingestion` | local artifact root |
-| `TW_INGESTION_STORAGE_BACKEND` | `local` | `local`, `memory`, `s3` (seam) |
+| `TW_INGESTION_STORAGE_BACKEND` | `local` | `local` or `memory`; `s3` is unsupported and fails explicitly |
+| `TW_INGESTION_UPLOAD_CHUNK_BYTES` | 1 MiB | Maximum chunk size |
+| `TW_INGESTION_UPLOAD_SESSION_TTL_SECONDS` | 3600 | In-process upload-session lifetime |
 
 ## API (v1)
 
@@ -84,17 +93,26 @@ with defaults):
 | PUT | `/api/v1/uploads/{id}` | append a chunk (`Content-Range: bytes s-e/total`) |
 | POST | `/api/v1/uploads/{id}/complete` | assemble, validate and submit |
 | DELETE | `/api/v1/uploads/{id}` | abort (staging chunks deleted) |
-| GET | `/health`, `/metrics` | ops |
+| GET | `/health`, `/ready`, `/metrics` | ops |
 
 Submission payloads:
 
 - raw adapter payload with `?adapter=<name>`, or
 - an envelope `{"adapter": ..., "payload": ..., "trace_id"?, "schema_version"?, "data_classification"?, "idempotency_key"?, "source_system"?}`.
 
-Tenant comes from `X-Tenant-Id` (default `default`). `Idempotency-Key` replays
-the first result (`Idempotent-Replayed: true`) and returns `TW-ING-010` if the
-same key is reused with different content. Responses carry `RateLimit-Limit`,
-`RateLimit-Remaining`, `RateLimit-Reset`. Rejections are problem JSON with
+In loopback development, tenant context may be supplied by `X-Tenant-Id` (default
+`default`). For any non-loopback deployment, the service requires the internal
+HMAC secret and shared Redis replay protection. The API gateway signs the exact
+method, path, API-derived tenant, timestamp, nonce, and body digest; the service
+uses only that authenticated tenant context and signs its response. An unsigned
+client-supplied `X-Tenant-Id` is not an authorization mechanism. External clients
+submitting adapter payloads should use the authenticated API route
+`POST /api/v1/traces/adapters`; canonical trace submissions use the central API's
+trace route. The normalization service is private and is not a second public API.
+
+`Idempotency-Key` replays the first result (`Idempotent-Replayed: true`) and
+returns `TW-ING-010` if the same key is reused with different content. Responses
+carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. Rejections are problem JSON with
 `code`, `name`, `detail`, `issues[]` and the `X-Ingestion-Error-Code` header -
 see `docs/ingestion-failure-catalog.md`.
 
@@ -124,9 +142,12 @@ Custom adapter: implement `name`, `description`, `supported_versions`,
   `restricted` and lists it in the artifact manifest; the validator never
   dispatches restricted traces to the open subnet.
 - **Tenant isolation**: artifact keys are tenant-scoped and sanitized
-  (no traversal).
-- **No orphaned uploads**: staging chunks are deleted on completion, abort or
-  expiry.
+  (no traversal); authenticated requests use the tenant assertion described above.
+- **Upload lifecycle**: owner checks and state transitions are serialized within
+  one process; staged chunks are deleted on completion, abort or expiry. Session
+  metadata is process-local, so sessions do not survive restart or coordinate
+  across replicas. The API gateway does not expose resumable-upload routes; do
+  not use or advertise this path as durable or HA.
 
 ## Storage
 
@@ -134,11 +155,13 @@ Artifacts: `<tenant>/<trace_id>/trace-<sha256>.json` plus
 `<tenant>/_submissions/<submission_id>.json` and upload staging under
 `<tenant>/_uploads/<upload_id>/`. Local writes are atomic (temp + `os.replace`).
 
-S3 seam: implement `StorageBackend` (`put`, `get`, `exists`, `delete`, `list`)
-against your S3 client (MinIO in the platform architecture) with the same key
-layout, and return it from `build_storage`. Nothing else changes.
+S3 is **not implemented**. `storage_backend=s3` fails in `build_storage`; do not
+configure it or describe it as a working adapter. The Kubernetes deployment uses
+the filesystem backend on a shared RWX volume. That volume must be verified for
+cross-pod visibility and atomic rename in the target cluster; it does not persist
+the in-memory upload-session metadata.
 
-## Acceptance criteria (verified by `pytest`, 125 tests incl. property tests)
+## Acceptance criteria (verified by `pytest`, 145 tests incl. property tests)
 
 - The hardened parser rejects excessive depth, oversized strings, duplicate
   keys and non-finite numbers, and the body cap is enforced on streamed

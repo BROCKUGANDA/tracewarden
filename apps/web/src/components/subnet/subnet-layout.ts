@@ -1,32 +1,44 @@
-import type { SubnetNode } from "@/lib/api";
+import type { SubnetEdge, SubnetNeuron } from "./subnet-data";
 
 /**
  * Deterministic 3D layout, kept free of Three.js so it can be shared by the
  * lazy 3D canvas and the static fallback without pulling WebGL into the main chunk.
- * Validators sit on an inner ring; miners on an outer ring whose radius encodes
- * their composite score (higher score → closer to the core).
+ * Validators sit on an inner ring ordered by stake; miners on an outer ring whose
+ * radius encodes their chain rank (higher rank → closer to the core).
  */
-export function layoutNodes(nodes: SubnetNode[]): Map<string, [number, number, number]> {
+export function layoutNodes(neurons: SubnetNeuron[]): Map<string, [number, number, number]> {
   const positions = new Map<string, [number, number, number]>();
-  const validators = nodes.filter((n) => n.role === "validator");
-  const miners = nodes.filter((n) => n.role === "miner");
+  const validators = neurons.filter((n) => n.role === "validator");
+  const miners = neurons.filter((n) => n.role === "miner");
   validators.forEach((n, i) => {
     const a = (i / Math.max(1, validators.length)) * Math.PI * 2;
     positions.set(n.id, [Math.cos(a) * 3.2, (i % 3) * 0.5 - 0.5, Math.sin(a) * 3.2]);
   });
   miners.forEach((n, i) => {
     const a = (i / Math.max(1, miners.length)) * Math.PI * 2 + 0.12;
-    const r = 6.4 + (1 - n.score) * 2.2;
+    const rank = Math.min(1, Math.max(0, n.rank));
+    const r = 6.4 + (1 - rank) * 2.2;
     positions.set(n.id, [Math.cos(a) * r, ((i % 5) - 2) * 0.45, Math.sin(a) * r]);
   });
   return positions;
 }
 
-/** Validator→miner edges: each miner is linked to its 2 nearest validators. */
-export function buildEdges(nodes: SubnetNode[], positions: Map<string, [number, number, number]>): { from: string; to: string }[] {
-  const validators = nodes.filter((n) => n.role === "validator");
+/**
+ * Edges drawn between neurons. When the on-chain weight matrix is available it
+ * is the only source (real validator → target links); otherwise miners are
+ * linked to their nearest validators purely for visual grouping.
+ */
+export function buildEdges(
+  neurons: SubnetNeuron[],
+  positions: Map<string, [number, number, number]>,
+  weightEdges?: SubnetEdge[],
+): { from: string; to: string }[] {
+  if (weightEdges && weightEdges.length > 0) {
+    return weightEdges.map((e) => ({ from: e.from, to: e.to }));
+  }
+  const validators = neurons.filter((n) => n.role === "validator");
   const edges: { from: string; to: string }[] = [];
-  for (const miner of nodes.filter((n) => n.role === "miner")) {
+  for (const miner of neurons.filter((n) => n.role === "miner")) {
     const mp = positions.get(miner.id);
     if (!mp) continue;
     const ranked = validators

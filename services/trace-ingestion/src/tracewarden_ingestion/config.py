@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     quarantine_enabled: bool = True
     quarantine_classification: str = "restricted"
 
-    # Rate limiting (per tenant, per process; see ratelimit.py for the Redis seam)
+    # Rate limiting (shared Redis for deployments; process-local in development)
     rate_limit_per_minute: int = 120
     rate_limit_burst: int = 40
 

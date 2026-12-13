@@ -3,6 +3,11 @@
 Execution register for the 272 tasks of `TRACEWARDEN_E2E_Implementation_ToDo_List.docx`
 (10 gated phases, G0-G9). The register is the source of truth for what is built.
 
+Current section-level coverage of the 26-section master product brief is recorded
+in [`master-brief-gap-inventory-2026-12-13.md`](master-brief-gap-inventory-2026-12-13.md).
+The historical phase summaries and test totals below are not a live deployment
+attestation; use the dated inventory for current gaps and external verification.
+
 ## Status legend
 
 - **DONE** - implemented in this repository and verified by the named evidence.
@@ -107,7 +112,7 @@ the same suite).
 
 | ID | Task | Status | Evidence / note |
 | --- | --- | --- | --- |
-| P0-01 | Inspect repository and inventory features | DONE | Greenfield start recorded; inventory in this register |
+| P0-01 | Inspect repository and inventory features | PARTIAL | Section-level snapshot covers all 26 master-brief sections in `docs/planning/master-brief-gap-inventory-2026-12-13.md`; nested acceptance-bullet traceability and release verification remain open |
 | P0-02 | Dependency and compatibility matrix | DONE | docs/architecture/dependency-matrix.md: declared ranges from every manifest plus host-verified versions; its tailwind row was corrected to the installed 3.4.17 |
 | P0-03 | Confirm Bittensor SDK v11 interfaces | SEAM | SDK not installable here; `BittensorChainClient` seam refuses with a clear message. docs/subnet/bittensor-setup.md |
 | P0-04 | Inventory infrastructure and credential gaps | DONE | docs/operations/credentials.md: every env var with its status, plus the externally-blocked items (funded testnet wallet, Docker, Redis, ClickHouse, OIDC IdP) |

@@ -3,6 +3,7 @@ import { ECONOMIC_METRICS, METRIC_GROUPS, MINERS, SUBNET_NODES, VALIDATORS, tool
 import { toTraceSummary, toWebhook } from "@/lib/use-api";
 import { DEFAULT_SCORING_WEIGHTS } from "@tracewarden/shared-types";
 import { layoutNodes } from "@/components/subnet/subnet-layout";
+import type { SubnetNeuron } from "@/components/subnet/subnet-data";
 
 describe("metrics always carry provenance", () => {
   test("every metric has a source with mode and observation window", () => {
@@ -62,9 +63,13 @@ describe("toolInvocations", () => {
 });
 
 describe("subnet layout", () => {
-  test("places every node exactly once", () => {
-    const positions = layoutNodes(SUBNET_NODES);
-    expect(positions.size).toBe(SUBNET_NODES.length);
+  const neurons: SubnetNeuron[] = [
+    { id: "neuron-0", uid: 0, hotkey: "5Fval", coldkey: "5Cval", role: "validator", stake: 10, incentive: 0.5, emission: 1, rank: 0.4, trust: 0.3, consensus: 0.2, validatorPermit: true, active: true },
+    { id: "neuron-1", uid: 1, hotkey: "5Fminer", coldkey: "5Cminer", role: "miner", stake: 2, incentive: 0.2, emission: 0.5, rank: 0.6, trust: 0.1, consensus: 0.1, validatorPermit: false, active: true },
+  ];
+  test("places every neuron exactly once", () => {
+    const positions = layoutNodes(neurons);
+    expect(positions.size).toBe(neurons.length);
   });
 });
 

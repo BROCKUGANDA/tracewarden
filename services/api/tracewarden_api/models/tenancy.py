@@ -93,12 +93,25 @@ class Environment(IdMixin, TimestampMixin, TenantScopedMixin, Base):
         UniqueConstraint("project_id", "slug", name="uq_environments_project_slug"),
     )
 
-    project_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    # Optional: an environment can stand alone (for example a shared sandbox)
+    # or be grouped under one project.
+    project_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
     )
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     slug: Mapped[str] = mapped_column(String(80), nullable=False)
     kind: Mapped[str] = mapped_column(String(32), nullable=False, default="production")
+
+
+class PrivacySettings(IdMixin, TimestampMixin, TenantScopedMixin, Base):
+    """One data-handling settings row per tenant, created lazily on first read."""
+
+    __tablename__ = "privacy_settings"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_privacy_settings_tenant"),)
+
+    data_retention_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    training_opt_out: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    region: Mapped[str] = mapped_column(String(32), nullable=False, default="us-east-1")
 
 
 class ApiCredential(IdMixin, TimestampMixin, TenantScopedMixin, Base):

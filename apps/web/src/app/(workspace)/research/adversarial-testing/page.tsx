@@ -1,78 +1,145 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/data/page-header";
 import { SourceLabel } from "@/components/data/source-label";
-import { Chart } from "@/components/charts/chart";
+import { OfflineBanner } from "@/components/data/offline-banner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { StatusDot } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ADVERSARIAL_ROUNDS, OBSERVATION_WINDOW } from "@/lib/api";
-import type { EChartsOption } from "echarts";
+import { Badge } from "@/components/ui/badge";
+import { LiveApiError, liveRequest } from "@/lib/live";
+import { metricSource } from "@/lib/api-source";
+import { useApiStatus } from "@/lib/use-api";
+import { utcStamp } from "@/lib/utils";
 
-export const metadata = { title: "Adversarial Testing" };
+interface Dataset {
+  id: string;
+  created_at: string;
+  name: string;
+  slug: string;
+  description: string;
+  source: string;
+}
 
-const option: EChartsOption = {
-  grid: { left: 40, right: 12, top: 28, bottom: 40 },
-  tooltip: { trigger: "axis" },
-  legend: { top: 0, right: 0 },
-  xAxis: { type: "category", data: ADVERSARIAL_ROUNDS.map((r) => r.campaign), axisLabel: { interval: 0, width: 80, overflow: "truncate", fontSize: 9 } },
-  yAxis: { type: "value" },
-  series: [
-    { name: "held", type: "bar", stack: "r", data: ADVERSARIAL_ROUNDS.map((r) => r.minersHeld), itemStyle: { color: "#55D6A2" }, barMaxWidth: 26 },
-    { name: "breached", type: "bar", stack: "r", data: ADVERSARIAL_ROUNDS.map((r) => r.minersBreached), itemStyle: { color: "#FF526B" }, barMaxWidth: 26 },
-  ],
-};
+interface DatasetPage {
+  items: Dataset[];
+  total: number;
+}
 
+interface Version {
+  id: string;
+  version: string;
+  status: string;
+  case_count: number;
+  published_at: string | null;
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof LiveApiError) return `API ${error.status}: ${error.message}`;
+  return error instanceof Error ? error.message : "request failed";
+}
+
+/**
+ * Adversarial cases are benchmark cases. The API stores benchmark datasets
+ * and their versions, but not per-campaign breach statistics, so this page
+ * shows the registered suites rather than inventing red-team results.
+ */
 export default function AdversarialTestingPage() {
+  const apiStatus = useApiStatus();
+  const live = apiStatus?.source === "live";
+  const datasets = useQuery({
+    queryKey: ["benchmark-datasets", apiStatus?.mode, "adversarial"],
+    enabled: live,
+    queryFn: () => liveRequest<DatasetPage>("/v1/benchmarks/datasets"),
+  });
+  const versions = useQuery({
+    queryKey: ["benchmark-versions", "adversarial", datasets.data?.items.map((d) => d.id).join(",")],
+    enabled: live && (datasets.data?.items.length ?? 0) > 0,
+    queryFn: async () => {
+      const entries = await Promise.all(
+        (datasets.data?.items ?? []).map(async (dataset) => {
+          const rows = await liveRequest<Version[]>(
+            `/v1/benchmarks/datasets/${encodeURIComponent(dataset.id)}/versions`,
+          );
+          return [dataset.id, rows] as const;
+        }),
+      );
+      return new Map(entries);
+    },
+  });
+
+  const rows = datasets.data?.items ?? [];
+
   return (
     <div>
-      <PageHeader eyebrow="Research" title="Adversarial Testing" description="Red-team campaigns that mutate attack payloads against the miner fleet to find detectors that break under pressure." />
+      <PageHeader
+        eyebrow="Research"
+        title="Adversarial Testing"
+        description="Adversarial cases are registered as benchmark datasets. This view lists the suites and their versions; per-campaign breach statistics are not stored by the API yet."
+      />
+      <OfflineBanner />
       <div className="mb-3">
-        <SourceLabel source={{ label: "adversarial/campaigns (simulated)", mode: "simulated", observedFrom: OBSERVATION_WINDOW.from, observedTo: OBSERVATION_WINDOW.to }} />
+        <SourceLabel source={metricSource(apiStatus, "/api/v1/benchmarks/datasets")} />
       </div>
 
-      <Card className="mb-4">
-        <CardHeader>
-          <div>
-            <CardTitle>Miners held vs breached</CardTitle>
-            <CardDescription>Per campaign. “Breached” means the attack succeeded against the miner's detector.</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <Chart option={option} height={260} summary="Stacked bar chart per campaign of miners that held versus miners breached." />
-        </CardContent>
-      </Card>
+      {(datasets.isError || versions.isError) && (
+        <p className="mb-3 text-[11.5px] text-[color:var(--semantic-critical)]" role="alert">
+          {datasets.isError
+            ? `Datasets could not be loaded: ${errorText(datasets.error)}`
+            : `Versions could not be loaded: ${errorText(versions.error)}`}
+        </p>
+      )}
 
       <Card>
         <CardHeader>
-          <CardTitle>Campaigns</CardTitle>
+          <div>
+            <CardTitle>Adversarial suites</CardTitle>
+            <CardDescription>Every registered benchmark dataset, with its versions and case counts.</CardDescription>
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <Table className="rounded-none border-0">
             <TableHeader>
               <TableRow>
-                <TableHead>Campaign</TableHead>
-                <TableHead>Attack category</TableHead>
-                <TableHead>Rounds</TableHead>
-                <TableHead>Breached</TableHead>
-                <TableHead>Held</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>Dataset</TableHead>
+                <TableHead>Source</TableHead>
+                <TableHead>Registered</TableHead>
+                <TableHead>Versions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {ADVERSARIAL_ROUNDS.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    <p className="font-medium">{r.campaign}</p>
-                    <p className="font-mono text-[10px] text-muted">{r.id}</p>
-                  </TableCell>
-                  <TableCell className="text-[11.5px]">{r.attackCategory.replace(/_/g, " ")}</TableCell>
-                  <TableCell className="tabular">{r.rounds}</TableCell>
-                  <TableCell className="tabular text-[color:var(--semantic-critical)]">{r.minersBreached}</TableCell>
-                  <TableCell className="tabular text-[color:var(--semantic-verified)]">{r.minersHeld}</TableCell>
-                  <TableCell>
-                    <StatusDot status={r.status} />
+              {rows.map((dataset) => {
+                const datasetVersions = versions.data?.get(dataset.id) ?? [];
+                return (
+                  <TableRow key={dataset.id}>
+                    <TableCell>
+                      <p className="font-medium">{dataset.name}</p>
+                      <p className="font-mono text-[10px] text-muted">{dataset.slug}</p>
+                    </TableCell>
+                    <TableCell className="text-[11.5px]">{dataset.source}</TableCell>
+                    <TableCell className="whitespace-nowrap text-[11px] text-muted">
+                      {utcStamp(dataset.created_at).slice(0, 10)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {datasetVersions.map((version) => (
+                          <Badge key={version.id} variant="outline">
+                            {version.version} · {version.case_count} cases · {version.status}
+                          </Badge>
+                        ))}
+                        {datasetVersions.length === 0 && <span className="text-[11px] text-muted">none</span>}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+              {!datasets.isPending && rows.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-8 text-center text-[11.5px] text-muted">
+                    {live ? "No benchmark datasets are registered yet." : "Waiting for an API session…"}
                   </TableCell>
                 </TableRow>
-              ))}
+              )}
             </TableBody>
           </Table>
         </CardContent>

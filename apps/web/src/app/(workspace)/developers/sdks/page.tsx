@@ -1,36 +1,45 @@
 import { PageHeader } from "@/components/data/page-header";
-import { SourceLabel } from "@/components/data/source-label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { SDKS, OBSERVATION_WINDOW } from "@/lib/api";
 
 export const metadata = { title: "SDKs" };
 
-const SNIPPETS: Record<string, string> = {
-  TypeScript: `import { Tracewarden } from "@tracewarden/sdk";
+/**
+ * Only the two SDKs that exist in this repository are listed. Versions and
+ * package names come from their manifests (packages/*-sdk), not from a
+ * registry fixture.
+ */
+const SDKS = [
+  {
+    language: "TypeScript",
+    package: "@tracewarden/sdk",
+    version: "0.1.0",
+    install: "bun add @tracewarden/sdk",
+    snippet: `import { TracewardenClient } from "@tracewarden/sdk";
 
-const tw = new Tracewarden({ apiKey: process.env.TRACEWARDEN_API_KEY! });
-const trace = await tw.traces.submit(normalizedTrace);
-const findings = await tw.traces.findings(trace.trace_id);`,
-  Python: `from tracewarden import Tracewarden
+const client = new TracewardenClient({ baseUrl: "https://api.example" });
+const findings = await client.allFindings();`,
+  },
+  {
+    language: "Python",
+    package: "tracewarden-sdk",
+    version: "0.1.0",
+    install: "uv add tracewarden-sdk",
+    snippet: `from tracewarden_sdk import TracewardenClient
 
-tw = Tracewarden(api_key=os.environ["TRACEWARDEN_API_KEY"])
-trace = tw.traces.submit(normalized_trace)
-findings = tw.traces.findings(trace.trace_id)`,
-  Rust: `use tracewarden_sdk::Client;
-
-let tw = Client::new(std::env::var("TRACEWARDEN_API_KEY")?);
-let trace = tw.traces().submit(&normalized_trace).await?;
-let findings = tw.traces().findings(&trace.trace_id).await?;`,
-};
+with TracewardenClient("https://api.example") as client:
+    findings = client.all_findings()`,
+  },
+] as const;
 
 export default function SdksPage() {
   return (
     <div>
-      <PageHeader eyebrow="Developers" title="SDKs" description="Official client libraries for submitting traces and reading findings. Versions shown are the published package versions." />
-      <div className="mb-3">
-        <SourceLabel source={{ label: "sdk/registry (simulated)", mode: "simulated", observedFrom: OBSERVATION_WINDOW.from, observedTo: OBSERVATION_WINDOW.to }} />
-      </div>
+      <PageHeader
+        eyebrow="Developers"
+        title="SDKs"
+        description="Official client libraries for submitting traces and reading findings."
+      />
       <div className="grid gap-3 md:grid-cols-2">
         {SDKS.map((sdk) => (
           <Card key={sdk.language}>
@@ -38,7 +47,7 @@ export default function SdksPage() {
               <div>
                 <CardTitle className="flex items-center gap-2">
                   {sdk.language}
-                  <Badge variant={sdk.status === "stable" ? "signal" : "outline"}>{sdk.status}</Badge>
+                  <Badge variant="signal">in-repo</Badge>
                 </CardTitle>
                 <CardDescription className="font-mono">
                   {sdk.package} · v{sdk.version}
@@ -48,12 +57,16 @@ export default function SdksPage() {
             <CardContent className="space-y-2">
               <pre className="overflow-auto rounded-md border border-hairline bg-obsidian-950 p-2.5 font-mono text-[10.5px] text-secondary">{sdk.install}</pre>
               <pre className="overflow-auto rounded-md border border-hairline bg-obsidian-950 p-2.5 font-mono text-[10.5px] leading-relaxed text-secondary">
-                {SNIPPETS[sdk.language] ?? "// SDK not yet published for this language."}
+                {sdk.snippet}
               </pre>
             </CardContent>
           </Card>
         ))}
       </div>
+      <p className="mt-3 text-[11px] text-muted">
+        No Rust or Go SDK is published. The API speaks plain HTTP/JSON, so any language works
+        without an official client.
+      </p>
     </div>
   );
 }

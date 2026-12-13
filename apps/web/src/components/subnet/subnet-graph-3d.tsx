@@ -4,11 +4,11 @@ import { useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import type { SubnetNode } from "@/lib/api";
 import { useSelectedNode } from "@/stores/subnet";
 import { useUiStore } from "@/stores/ui";
 import { cn } from "@/lib/utils";
 import { buildEdges, layoutNodes } from "./subnet-layout";
+import type { SubnetEdge, SubnetNeuron } from "./subnet-data";
 
 const ROLE_COLOR = {
   validator: "#8A75FF",
@@ -16,16 +16,16 @@ const ROLE_COLOR = {
 } as const;
 
 const STATUS_COLOR = {
-  healthy: "#55D6A2",
-  degraded: "#F1BD59",
-  offline: "#FF526B",
+  active: "#55D6A2",
+  inactive: "#FF526B",
 } as const;
 
-function NodeMesh({ node, position }: { node: SubnetNode; position: [number, number, number] }) {
+function NodeMesh({ node, position }: { node: SubnetNeuron; position: [number, number, number] }) {
   const selectedId = useSelectedNode((s) => s.selectedNodeId);
   const select = useSelectedNode((s) => s.select);
   const selected = selectedId === node.id;
   const size = node.role === "validator" ? 0.28 : 0.16;
+  const status = node.active ? "active" : "inactive";
   return (
     <group position={position}>
       <mesh
@@ -45,7 +45,7 @@ function NodeMesh({ node, position }: { node: SubnetNode; position: [number, num
         <sphereGeometry args={[size, 16, 16]} />
         <meshStandardMaterial
           color={ROLE_COLOR[node.role]}
-          emissive={selected ? "#ffffff" : STATUS_COLOR[node.endpointStatus]}
+          emissive={selected ? "#ffffff" : STATUS_COLOR[status]}
           emissiveIntensity={selected ? 0.9 : 0.35}
           roughness={0.4}
           metalness={0.2}
@@ -54,7 +54,7 @@ function NodeMesh({ node, position }: { node: SubnetNode; position: [number, num
       {(selected || node.role === "validator") && (
         <Html center distanceFactor={14} style={{ pointerEvents: "none" }}>
           <span className={cn("whitespace-nowrap rounded border border-hairline bg-obsidian-900/85 px-1.5 py-0.5 text-[10px] text-secondary", selected && "border-signal/50 text-[color:var(--wc-text-primary)]")}>
-            {node.displayName}
+            uid {node.uid}
           </span>
         </Html>
       )}
@@ -82,9 +82,9 @@ function Edges({ edges, positions }: { edges: { from: string; to: string }[]; po
   );
 }
 
-function Scene({ nodes }: { nodes: SubnetNode[] }) {
-  const positions = useMemo(() => layoutNodes(nodes), [nodes]);
-  const edges = useMemo(() => buildEdges(nodes, positions), [nodes, positions]);
+function Scene({ neurons, weightEdges }: { neurons: SubnetNeuron[]; weightEdges: SubnetEdge[] }) {
+  const positions = useMemo(() => layoutNodes(neurons), [neurons]);
+  const edges = useMemo(() => buildEdges(neurons, positions, weightEdges), [neurons, positions, weightEdges]);
   const reducedMotion = useUiStore((s) => s.reducedMotion);
   return (
     <>
@@ -93,7 +93,7 @@ function Scene({ nodes }: { nodes: SubnetNode[] }) {
       <pointLight position={[10, 10, 10]} intensity={1.2} color="#37D9D0" />
       <pointLight position={[-10, -6, -8]} intensity={0.8} color="#8A75FF" />
       <Edges edges={edges} positions={positions} />
-      {nodes.map((n) => {
+      {neurons.map((n) => {
         const p = positions.get(n.id);
         return p ? <NodeMesh key={n.id} node={n} position={p} /> : null;
       })}
@@ -102,10 +102,10 @@ function Scene({ nodes }: { nodes: SubnetNode[] }) {
   );
 }
 
-export function SubnetGraphCanvas({ nodes }: { nodes: SubnetNode[] }) {
+export function SubnetGraphCanvas({ neurons, weightEdges }: { neurons: SubnetNeuron[]; weightEdges: SubnetEdge[] }) {
   return (
     <Canvas camera={{ position: [0, 8, 12], fov: 45 }} dpr={[1, 1.75]} gl={{ antialias: true, powerPreference: "high-performance" }} aria-hidden>
-      <Scene nodes={nodes} />
+      <Scene neurons={neurons} weightEdges={weightEdges} />
     </Canvas>
   );
 }

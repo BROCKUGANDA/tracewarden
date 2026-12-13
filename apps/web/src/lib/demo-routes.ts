@@ -5,28 +5,11 @@
  *
  * Only an explicit demo workspace (a credential with the API's `demo` scope)
  * may render them. When a route gains a live data source, remove it here.
+ *
+ * Empty: every workspace route is now backed by the API or by real reference
+ * content. Add a route here if it ever renders demo fixtures again.
  */
-export const DEMO_ONLY_ROUTES: readonly string[] = [
-  "/overview/network-status",
-  "/investigate/live-investigation",
-  "/network/subnet-explorer",
-  "/network/miner-arena",
-  "/network/miner-profiles",
-  "/network/validator-console",
-  "/network/weight-analytics",
-  "/network/emissions-rewards",
-  "/research/adversarial-testing",
-  "/research/signature-demo",
-  "/remediation/remediation-plans",
-  "/remediation/replay-lab",
-  "/remediation/verification-history",
-  "/developers/api-explorer",
-  "/developers/integrations",
-  "/developers/sdks",
-  "/organization/projects",
-  "/organization/environments",
-  "/settings/data-privacy",
-];
+export const DEMO_ONLY_ROUTES: readonly string[] = [];
 
 export function isDemoOnlyRoute(pathname: string | null): boolean {
   if (!pathname) return false;

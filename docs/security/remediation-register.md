@@ -22,6 +22,9 @@ accepted, with rationale), **Closed** (fixed, evidence recorded).
 | R-11 | §4 | medium | Closed | Wire `routers/billing.py` into `API_ROUTERS` (billing and webhook endpoint management are unreachable until then) | `services/api/tracewarden_api/routers/__init__.py`; `services/api/tests/test_billing.py` (Paystack signature and tamper cases); `docs/api/openapi.json` (billing paths) |
 | R-12 | §5 | low | Closed | Enforce `max_string_field_chars` across challenge string values | `services/miner-runtime/src/tracewarden_miner/limits.py`; `services/miner-runtime/src/tracewarden_miner/pipeline.py`; `services/miner-runtime/tests/test_pipeline.py::test_string_field_limit_enforced_for_nested_event_values` (12 pipeline tests pass) |
 | R-13 | SR-13 | high | Closed | Keep API credentials out of browser bundles and persistent browser storage using an encrypted HttpOnly session and server proxy | `apps/web/tests/server-api.test.ts`; `apps/web/src/app/api/auth/session/route.ts`; `apps/web/src/app/api/backend/[...path]/route.ts` |
+| R-14 | SR-14 | medium | Open | Keep resumable uploads private until session metadata and transitions are durable/shared; then test restart and cross-replica recovery | `services/trace-ingestion/src/tracewarden_ingestion/uploads.py`; `infrastructure/kubernetes/README.md` documents the current non-HA boundary |
+| R-15 | SR-15 | medium | Open | Enforce validator response byte limits while streaming, before buffering beyond the cap | `services/validator-runtime/src/tracewarden_validator/dispatch.py`; add chunked and oversized-response regression tests |
+| R-16 | SR-16 | medium | Open | Cap active and timed-out miner work, and keep synchronous analysis off the async request loop | `services/miner-runtime/src/tracewarden_miner/deadline.py`; `services/miner-runtime/src/tracewarden_miner/http_app.py`; add saturation and recovery tests |
 
 ## How to use this register
 

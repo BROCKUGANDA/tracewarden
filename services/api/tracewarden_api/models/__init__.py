@@ -12,6 +12,8 @@ from tracewarden_api.models.findings import (
     FindingRecord,
     RemediationPlan,
     ReplayExecution,
+    ReplayRecord,
+    VerificationRecord,
 )
 from tracewarden_api.models.commercial import (
     Invoice,
@@ -48,6 +50,7 @@ from tracewarden_api.models.tenancy import (
     Environment,
     Membership,
     Organization,
+    PrivacySettings,
     Project,
     Role,
     SubscriptionEntitlement,
@@ -93,9 +96,11 @@ __all__ = [
     "NotificationPreference",
     "Organization",
     "Policy",
+    "PrivacySettings",
     "Project",
     "RemediationPlan",
     "ReplayExecution",
+    "ReplayRecord",
     "Role",
     "SubscriptionEntitlement",
     "TraceEventRecord",
@@ -104,6 +109,7 @@ __all__ = [
     "UsageRecord",
     "User",
     "ValidatorIdentity",
+    "VerificationRecord",
     "WebhookSubscription",
     "WeightSubmissionRecord",
 ]
