@@ -31,6 +31,30 @@ def test_shipped_catalog_parses_with_role_adjustments():
     ]
 
 
+def test_reseeding_role_adjustments_updates_in_place_without_a_version_bump(app):
+    # Existing subscriptions are pinned to the plan version they were sold
+    # under; a role-adjustment-only change must still reach them.
+    from tracewarden_api.commercial.plans import seed_catalog
+
+    factory = app.state.session_factory
+    with factory() as session:
+        rows = seed_catalog(session, load_catalog())
+        session.commit()
+        version_before = rows["research"].version
+
+    catalog = load_catalog()
+    catalog.get("research").role_adjustments = {
+        "analyst": PlanRoleAdjustment(quotas={"exports": 3})
+    }
+    with factory() as session:
+        rows = seed_catalog(session, catalog)
+        session.commit()
+        assert rows["research"].version == version_before
+        assert rows["research"].role_adjustments == {
+            "analyst": {"features_add": [], "features_remove": [], "quotas": {"exports": 3}}
+        }
+
+
 def test_role_adjustment_rejects_unknown_role_feature_conflicts_and_metrics():
     with pytest.raises(ValidationError):
         PlanRoleAdjustment(features_add=["x"], features_remove=["x"])

@@ -189,7 +189,11 @@ def seed_catalog(session: Session, catalog: PlanCatalog) -> dict[str, Subscripti
 
     A plan whose billable definition changed gets a new ``version`` and the old
     row is deactivated, so subscriptions and invoices pinned to the old version
-    keep their history. Unchanged plans are left alone; re-seeding is idempotent.
+    keep their history. Unchanged plans are left alone; re-seeding is
+    idempotent. Role adjustments are access control, not billing, so they are
+    updated in place on the current version instead of forcing a new one -
+    otherwise existing subscriptions (pinned to their sold version) would never
+    see a role change.
     """
     currency = catalog.currency.upper()
     result: dict[str, SubscriptionPlan] = {}
@@ -202,6 +206,7 @@ def seed_catalog(session: Session, catalog: PlanCatalog) -> dict[str, Subscripti
         if latest is not None and _same_definition(latest, definition, currency):
             latest.catalog_version = catalog.catalog_version
             latest.description = definition.description
+            latest.role_adjustments = _role_adjustments(definition)
             result[slug] = latest
             continue
         version = 1
@@ -227,14 +232,16 @@ def _same_definition(row: SubscriptionPlan, definition: PlanDefinition, currency
         and row.quotas == definition.quotas.model_dump(mode="json")
         and row.metered_overage == definition.metered_overage
         and row.entitlements == definition.entitlements.model_dump(mode="json")
-        and (row.role_adjustments or {})
-        == {
-            role: adjustment.model_dump(mode="json")
-            for role, adjustment in definition.role_adjustments.items()
-        }
         and row.overage_allowed == definition.overage_allowed
         and row.currency == currency
     )
+
+
+def _role_adjustments(definition: PlanDefinition) -> dict:
+    return {
+        role: adjustment.model_dump(mode="json")
+        for role, adjustment in definition.role_adjustments.items()
+    }
 
 
 def _apply(
@@ -252,10 +259,7 @@ def _apply(
     row.quotas = definition.quotas.model_dump(mode="json")
     row.metered_overage = dict(definition.metered_overage)
     row.entitlements = definition.entitlements.model_dump(mode="json")
-    row.role_adjustments = {
-        role: adjustment.model_dump(mode="json")
-        for role, adjustment in definition.role_adjustments.items()
-    }
+    row.role_adjustments = _role_adjustments(definition)
     row.is_active = True
 
 
