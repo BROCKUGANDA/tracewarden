@@ -45,3 +45,4 @@ contracts/evm/.dex-deployer-pw
 contracts/evm/dex-deployer-keystore.json
 contracts/evm/out-dex/
 contracts/evm/dex-artifacts.json
+contracts/evm/.samurai-pw
