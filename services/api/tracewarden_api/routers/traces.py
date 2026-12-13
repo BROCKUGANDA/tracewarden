@@ -164,7 +164,13 @@ def submit_adapter_trace(
             "submitted_at": reservation.created_at.isoformat(),
         }
         try:
-            enforce_quota(session, principal.tenant_id, "ingestions", settings=settings)
+            enforce_quota(
+                session,
+                principal.tenant_id,
+                "ingestions",
+                role_slug=principal.role_slug,
+                settings=settings,
+            )
             validate_trace_scope(
                 session,
                 tenant_id=principal.tenant_id,

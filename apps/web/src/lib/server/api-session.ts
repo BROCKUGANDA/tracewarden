@@ -114,9 +114,30 @@ export function openApiCredential(
   }
 }
 
+/**
+ * CSRF guard for state-changing browser calls: the Origin header must name
+ * this deployment.
+ *
+ * The comparison is by host, not by full origin: behind Render's TLS
+ * terminating proxy the server sees an internal http URL, so comparing
+ * `Origin` to `new URL(request.url).origin` rejects every legitimate browser
+ * request. The scheme is not part of the check - the browser sets Origin
+ * truthfully and the session cookie is SameSite=strict and Secure.
+ */
 export function isSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get("origin");
-  return origin !== null && origin === new URL(request.url).origin;
+  if (origin === null) return false;
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const firstHost = (forwardedHost ?? request.headers.get("host") ?? "").split(",")[0] ?? "";
+  const host = firstHost.trim().toLowerCase();
+  if (host) return originHost === host;
+  return origin === new URL(request.url).origin;
 }
 
 /** Read a request body without buffering more than the route's explicit limit. */
