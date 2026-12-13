@@ -482,3 +482,12 @@ in the samurai deployer account; needs its keystore password via
 `contracts/evm/.samurai-pw`). Mainnet (964) sequence when funded: deploy
 SAMU + DEX + these wrappers (`deploy_dex.py`, `deploy_tao_contracts.py` at
 chain 964), seed SAMU/WTAO liquidity, then trade via `tao_ops.py swap`.
+
+Platform wiring (2026-12-13): the contracts above are now surfaced in
+Tracewarden itself — `GET /api/v1/tao/contracts|balances` and
+`POST /api/v1/tao/tx-builder` (analyst + `tao:write`; unsigned payloads only,
+wallets sign), plus Network → **TAO Contracts** in the web app (registry with
+verified badges, live balances/stake, wrap/stake/bridge/subscribe actions).
+Audit + bytecode verification + deployer-signed manifest:
+`contracts/evm/AUDIT.md` / `SIGNED-MANIFEST.json` (5 wrappers verified by
+bytecode hash; SAMU flagged unverified — unrecorded early build, probes pass).

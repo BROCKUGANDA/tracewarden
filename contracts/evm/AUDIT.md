@@ -25,7 +25,7 @@ fixed-rate; address unrecoverable — see Verification), all 22 precompiles
 - `forge test` — 33/33 pass (incl. etched-precompile-mock tests for the wrappers).
 - `forge build` — no compiler warnings.
 - Slither (102 detectors, `slither . --filter-paths 'lib|test|script'`) — 70 results,
-  all dispositioned below. Raw report: `slither-report.json`.
+  all dispositioned below. Raw report: `slither-report.json` (committed, ~1MB; regenerable via the command in Reproduce).
 - Manual review per contract: access control, CEI ordering, arithmetic, token
   assumptions, precompile denominations (rao vs alpha vs wei), custody semantics.
 

@@ -326,3 +326,11 @@ netuid 693 miner1 (`37b18508...`, ~865 alpha), unstake 865 alpha
 (`4eb63423...`, back to 0); TaoSubscriptions subscribe 0.02 TAO (`4045da95...`).
 Swap/add-liquidity commands are ready but need pool seeding first (SAMU
 transfer from the samurai deployer account).
+
+Audit, bytecode verification & signing: see `AUDIT.md` (Slither dispositions,
+bytecode-hash attestation in `verification-report.json`, deployer signature in
+`SIGNED-MANIFEST.json`). Reproduce with `verify_contracts.py`, then
+`gen_api_registry.py` to refresh the API registry's verified flags. Platform
+surface: `GET /api/v1/tao/contracts`, `GET /api/v1/tao/balances`,
+`POST /api/v1/tao/tx-builder` (services/api) and Network → TAO Contracts in
+the web app (wallet-signed actions; API never holds keys).
