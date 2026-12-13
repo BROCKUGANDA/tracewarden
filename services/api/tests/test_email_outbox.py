@@ -202,6 +202,11 @@ def test_owner_notice_drops_customer_payload_fields(email_db, monkeypatch):
                 "contact_email": "private@acme.test",
                 "intended_use": "sensitive customer explanation",
                 "api_key": "twk_live_secret_value",
+                "requester": {
+                    "contact_email": "nested@acme.test",
+                    "intended_use": "nested private explanation",
+                    "note": "reply to nested@acme.test with twk_live_nested_secret",
+                },
                 "request_id": "request-1",
             },
             idempotency_key="access-request:request-1:owner",
@@ -215,6 +220,9 @@ def test_owner_notice_drops_customer_payload_fields(email_db, monkeypatch):
         assert "private@acme.test" not in row.html_body + row.text_body
         assert "sensitive customer explanation" not in row.html_body + row.text_body
         assert "twk_live_secret_value" not in row.html_body + row.text_body
+        assert "nested@acme.test" not in row.html_body + row.text_body
+        assert "nested private explanation" not in row.html_body + row.text_body
+        assert "twk_live_nested_secret" not in row.html_body + row.text_body
 
 
 def test_worker_retries_transient_failure_then_marks_delivery(email_db, monkeypatch):

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 import { DELETE, GET, POST } from "../src/app/api/auth/session/route";
+import { POST as demoPOST } from "../src/app/api/auth/demo/route";
 import {
   API_SESSION_COOKIE,
   API_SESSION_TTL_MS,
@@ -111,6 +112,45 @@ describe("encrypted web API session", () => {
     );
     expect(response.status).toBe(403);
     expect(called).toBe(false);
+  });
+
+  test("one-click demo login fails closed without a configured demo key", async () => {
+    delete process.env.TRACEWARDEN_DEMO_API_KEY;
+    let called = false;
+    globalThis.fetch = (async () => {
+      called = true;
+      return Response.json(IDENTITY);
+    }) as unknown as typeof fetch;
+
+    const response = await demoPOST(
+      request("http://app.example/api/auth/demo", "POST", { origin: "http://app.example" }),
+    );
+    expect(response.status).toBe(503);
+    expect(called).toBe(false);
+  });
+
+  test("one-click demo login seals the configured key and marks the session as demo", async () => {
+    process.env.TRACEWARDEN_DEMO_API_KEY = "twk_fixture_demo_key";
+    let upstreamAuthorization: string | null = null;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      upstreamAuthorization = new Headers(init?.headers).get("authorization");
+      return Response.json(IDENTITY);
+    }) as unknown as typeof fetch;
+
+    const response = await demoPOST(
+      request("http://app.example/api/auth/demo", "POST", { origin: "http://app.example" }),
+    );
+    const cookie = response.cookies.get(API_SESSION_COOKIE);
+    const body = (await response.json()) as { identity: { scopes: string[] } };
+
+    expect(response.status).toBe(200);
+    expect(upstreamAuthorization as string | null).toBe("Bearer twk_fixture_demo_key");
+    expect(cookie?.httpOnly).toBe(true);
+    expect(cookie?.value).not.toContain("twk_fixture_demo_key");
+    expect(openApiCredential(cookie?.value)).toBe("twk_fixture_demo_key");
+    // The web-side marker that unlocks the clearly-labeled fixture views.
+    expect(body.identity.scopes).toContain("demo");
+    delete process.env.TRACEWARDEN_DEMO_API_KEY;
   });
 
   test("revalidates a cookie session and clears it on sign-out", async () => {

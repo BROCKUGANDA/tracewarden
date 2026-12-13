@@ -49,6 +49,7 @@ _SCOPE_RESOURCE_BY_PATH = {
     "agents": "agents",
     "analytics": "usage",
     "findings": "findings",
+    "evaluations": "findings",
     "api-credentials": "credentials",
     "organizations": "organizations",
     "benchmarks": "benchmarks",

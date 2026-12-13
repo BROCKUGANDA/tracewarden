@@ -110,6 +110,8 @@ class FindingDetailOut(FindingOut):
 
 class EvaluationResultOut(TimestampedModel):
     miner_response_id: str | None
+    miner_id: str | None = None
+    benchmark_version_id: str | None = None
     evidence_score: float
     detection_score: float | None
     calibration_score: float | None
@@ -117,6 +119,13 @@ class EvaluationResultOut(TimestampedModel):
     latency_reliability: float | None
     composite: float
     details: dict[str, Any]
+
+
+class EvaluationHistoryOut(EvaluationResultOut):
+    """An evaluation with the miner identity joined for the research views."""
+
+    miner_hotkey: str | None = None
+    miner_display_name: str | None = None
 
 
 class BenchmarkDatasetOut(TimestampedModel):

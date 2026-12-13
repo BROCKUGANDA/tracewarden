@@ -135,14 +135,6 @@ def submit_adapter_trace(
 
     request_data = body.model_dump(mode="json", exclude_none=True)
     request_fingerprint = adapter_request_fingerprint(request_data)
-    enforce_quota(session, principal.tenant_id, "ingestions", role_slug=principal.role_slug, settings=settings)
-    validate_trace_scope(
-        session,
-        tenant_id=principal.tenant_id,
-        project_id=body.project_id,
-        environment_id=body.environment_id,
-        agent_id=body.agent_id,
-    )
     lock_key = f"{principal.tenant_id}:{idempotency_key}"
     with idempotency_locks.hold(lock_key):
         reservation_or_result = reserve_adapter_ingestion(
@@ -172,6 +164,14 @@ def submit_adapter_trace(
             "submitted_at": reservation.created_at.isoformat(),
         }
         try:
+            enforce_quota(session, principal.tenant_id, "ingestions", settings=settings)
+            validate_trace_scope(
+                session,
+                tenant_id=principal.tenant_id,
+                project_id=body.project_id,
+                environment_id=body.environment_id,
+                agent_id=body.agent_id,
+            )
             normalized = call_internal_ingestion(settings, principal.tenant_id, envelope)
             trace = validate_trace_document(normalized["trace"])
             if not extend_adapter_ingestion_lease(

@@ -90,3 +90,7 @@ services:
         sync: false
       - key: TRACEWARDEN_WEB_SESSION_SECRET
         sync: false
+      # Shared judge-demo credential for the one-click demo login. Unset
+      # disables the demo button (the route answers 503).
+      - key: TRACEWARDEN_DEMO_API_KEY
+        sync: false

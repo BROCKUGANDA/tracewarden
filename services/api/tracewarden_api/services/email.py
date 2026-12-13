@@ -16,6 +16,7 @@ import hashlib
 import html
 import json
 import logging
+import re
 import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -650,14 +651,38 @@ def billing_recipients(db: DbSession, tenant_id: str) -> list[str]:
 _OWNER_PRIVATE_KEYS = frozenset(
     {"contact_email", "email", "actor_email", "intended_use", "user_id", "api_key", "secret", "password", "token"}
 )
+_OWNER_EMAIL_PATTERN = re.compile(
+    r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE
+)
+_OWNER_CREDENTIAL_PATTERN = re.compile(
+    r"\b(?:twk_(?:live|test)_|whsec_|sk_(?:live|test)_|re_)[A-Z0-9_-]+\b",
+    re.IGNORECASE,
+)
+_OWNER_INLINE_SECRET_PATTERN = re.compile(
+    r"\b(?:api[_ -]?key|password|token|secret)\s*[:=]\s*\S+",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_owner_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _sanitize_owner_value(item)
+            for key, item in value.items()
+            if str(key).casefold() not in _OWNER_PRIVATE_KEYS
+        }
+    if isinstance(value, list):
+        return [_sanitize_owner_value(item) for item in value]
+    if isinstance(value, str):
+        value = _OWNER_EMAIL_PATTERN.sub("[redacted email]", value)
+        value = _OWNER_CREDENTIAL_PATTERN.sub("[redacted credential]", value)
+        value = _OWNER_INLINE_SECRET_PATTERN.sub("[redacted credential]", value)
+        return value
+    return value
 
 
 def _sanitize_owner_context(ctx: dict[str, Any]) -> dict[str, Any]:
-    return {
-        key: _sanitize_email_context(value)
-        for key, value in ctx.items()
-        if str(key).casefold() not in _OWNER_PRIVATE_KEYS
-    }
+    return _sanitize_owner_value(ctx)
 
 
 def owner_notify(

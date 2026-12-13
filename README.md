@@ -133,14 +133,16 @@ The platform is live at <https://tracewarden.aiazimara.com> (workspace:
 
 Judges use a shared demo workspace on a **free trial** of the Research plan:
 
+- **One click:** "Explore the demo workspace" on the login page
+  (<https://tracewarden.aiazimara.com/login>) opens it without a credential.
+  The demo credential lives only in the server environment
+  (`TRACEWARDEN_DEMO_API_KEY`); unset, the button reports that the demo is
+  unavailable instead of failing open.
 - Every metered action (trace ingestions, analyses, exports) is counted in
   `usage_records` and visible under Organization → Usage & Billing.
 - The trial is time-boxed. When it ends the subscription moves to `expired`,
   metered routes answer `402` with an upgrade URL, and an upgrade or paid plan
   restores service. This is the real billing lifecycle, not a mock.
-- The demo credential is handed out separately: it is a live key and is not
-  committed to this repository. Ask the team for it, or request a workspace
-  at `/signup`.
 
 To seed or refresh the demo workspace against a database:
 

@@ -2,28 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   API_SESSION_COOKIE,
   API_SESSION_TTL_SECONDS,
-  apiOrigin,
   isSameOriginRequest,
   openApiCredential,
   readBoundedBody,
   sealApiCredential,
 } from "@/lib/server/api-session";
+import {
+  fetchIdentity,
+  identityResponse,
+  type ApiIdentityResponse,
+} from "@/lib/server/api-identity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const IDENTITY_TIMEOUT_MS = 8000;
 const MAX_LOGIN_BODY_BYTES = 4096;
-
-interface ApiIdentityResponse {
-  tenant_id: string;
-  organization_slug: string;
-  organization_name: string;
-  user_id: string;
-  user_email: string;
-  role: string;
-  scopes: string[];
-}
 
 function reply(body: unknown, status = 200): NextResponse {
   return NextResponse.json(body, {
@@ -42,44 +35,6 @@ function clearCookie(response: NextResponse): NextResponse {
     expires: new Date(0),
   });
   return response;
-}
-
-function validIdentity(value: unknown): value is ApiIdentityResponse {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Record<string, unknown>;
-  return (
-    typeof candidate.tenant_id === "string" &&
-    typeof candidate.organization_slug === "string" &&
-    typeof candidate.organization_name === "string" &&
-    typeof candidate.user_id === "string" &&
-    typeof candidate.user_email === "string" &&
-    typeof candidate.role === "string" &&
-    Array.isArray(candidate.scopes) &&
-    candidate.scopes.every((scope) => typeof scope === "string")
-  );
-}
-
-async function fetchIdentity(apiKey: string): Promise<Response> {
-  return fetch(new URL("/api/v1/me", apiOrigin()), {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: "Bearer " + apiKey,
-    },
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(IDENTITY_TIMEOUT_MS),
-  });
-}
-
-async function identityResponse(upstream: Response): Promise<ApiIdentityResponse | null> {
-  if (!upstream.ok) return null;
-  try {
-    const value: unknown = await upstream.json();
-    return validIdentity(value) ? value : null;
-  } catch {
-    return null;
-  }
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {

@@ -19,6 +19,18 @@ interface MeResponse {
   scopes: string[];
 }
 
+function toIdentity(me: MeResponse): ApiIdentity {
+  return {
+    tenantId: me.tenant_id,
+    organizationSlug: me.organization_slug,
+    organizationName: me.organization_name,
+    userId: me.user_id,
+    userEmail: me.user_email,
+    role: me.role,
+    scopes: Array.isArray(me.scopes) ? me.scopes : [],
+  };
+}
+
 export function LoginForm() {
   const router = useRouter();
   const signIn = useSessionStore((s) => s.signIn);
@@ -64,17 +76,41 @@ export function LoginForm() {
         setError("The API returned an invalid identity response.");
         return;
       }
-      const identity: ApiIdentity = {
-        tenantId: me.tenant_id,
-        organizationSlug: me.organization_slug,
-        organizationName: me.organization_name,
-        userId: me.user_id,
-        userEmail: me.user_email,
-        role: me.role,
-        scopes: Array.isArray(me.scopes) ? me.scopes : [],
-      };
-      signIn({ identity });
+      signIn({ identity: toIdentity(me) });
       setCredential("");
+      router.push("/overview/command-center");
+    } catch {
+      setError("Could not reach the TRACEWARDEN sign-in service. Try again shortly.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const onDemo = async () => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/demo", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.status === 503) {
+        setError("The demo workspace is not enabled on this deployment.");
+        return;
+      }
+      if (!res.ok) {
+        setError("Could not open the demo workspace (" + res.status + "). Try again shortly.");
+        return;
+      }
+      const payload = (await res.json()) as { identity?: MeResponse };
+      if (!payload.identity) {
+        setError("The demo session returned an invalid identity.");
+        return;
+      }
+      signIn({ identity: toIdentity(payload.identity) });
       router.push("/overview/command-center");
     } catch {
       setError("Could not reach the TRACEWARDEN sign-in service. Try again shortly.");
@@ -135,6 +171,29 @@ export function LoginForm() {
           {submitting ? "Verifying credential…" : "Sign in"}
         </Button>
       </form>
+
+      <div className="flex items-center gap-3 text-[10.5px] uppercase tracking-[0.14em] text-muted">
+        <span className="h-px flex-1 bg-hairline" />
+        or
+        <span className="h-px flex-1 bg-hairline" />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          onClick={onDemo}
+          disabled={submitting}
+          className="w-full"
+        >
+          Explore the demo workspace
+        </Button>
+        <p className="text-[11px] leading-relaxed text-muted">
+          One click, no credential needed: a shared demo workspace on a free trial, with
+          sample data across the platform. No sign-up.
+        </p>
+      </div>
 
       <p className="rounded-md border border-hairline bg-obsidian-900/60 p-3 text-[11.5px] leading-relaxed text-muted">
         <span className="font-medium text-secondary">How sign-in works.</span> Your credential is

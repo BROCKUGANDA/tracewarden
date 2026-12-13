@@ -29,3 +29,53 @@ replicas:
     count: 2
   - name: tracewarden-webhook-worker
     count: 2
+
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: tracewarden-api
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/topologySpreadConstraints/0/whenUnsatisfiable
+        value: DoNotSchedule
+      - op: replace
+        path: /spec/template/spec/topologySpreadConstraints/1/whenUnsatisfiable
+        value: DoNotSchedule
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: tracewarden-web
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/topologySpreadConstraints/0/whenUnsatisfiable
+        value: DoNotSchedule
+      - op: replace
+        path: /spec/template/spec/topologySpreadConstraints/1/whenUnsatisfiable
+        value: DoNotSchedule
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: tracewarden-ingestion
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/topologySpreadConstraints/0/whenUnsatisfiable
+        value: DoNotSchedule
+      - op: replace
+        path: /spec/template/spec/topologySpreadConstraints/1/whenUnsatisfiable
+        value: DoNotSchedule
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: tracewarden-webhook-worker
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/topologySpreadConstraints/0/whenUnsatisfiable
+        value: DoNotSchedule
+      - op: replace
+        path: /spec/template/spec/topologySpreadConstraints/1/whenUnsatisfiable
+        value: DoNotSchedule

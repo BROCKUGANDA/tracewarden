@@ -23,13 +23,9 @@ spec:
           image: tracewarden/api:0.1.0-staging
           imagePullPolicy: IfNotPresent
           command:
-            - uv
-            - run
-            - --project
-            - services/api
-            - alembic
-            - upgrade
-            - head
+            - sh
+            - -c
+            - cd services/api && uv run alembic upgrade head
           envFrom:
             - secretRef:
                 name: tracewarden-api-secrets
