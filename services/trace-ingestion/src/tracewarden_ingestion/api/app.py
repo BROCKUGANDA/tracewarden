@@ -22,7 +22,13 @@ from ..internal_auth import (
     ReplayGuard,
 )
 from ..jsonio import HardenedJSONError, loads_hardened, to_failure
-from ..ratelimit import RateLimiter, TokenBucketLimiter
+from ..ratelimit import (
+    DisabledRateLimiter,
+    RateLimiter,
+    RateLimiterUnavailable,
+    RedisTokenBucketLimiter,
+    TokenBucketLimiter,
+)
 from ..service import IngestionService
 from ..uploads import UploadManager
 
@@ -186,6 +192,8 @@ def create_app(
         try:
             if isinstance(app.state.replay_guard, RedisReplayGuard):
                 await app.state.replay_guard.ping()
+            if isinstance(app.state.limiter, RedisTokenBucketLimiter):
+                await asyncio.to_thread(app.state.limiter.ping)
             app.state.uploads.sweep_expired()
 
             async def sweep_uploads() -> None:
@@ -202,6 +210,8 @@ def create_app(
                     await sweeper
             if isinstance(app.state.replay_guard, RedisReplayGuard):
                 await app.state.replay_guard.close()
+            if isinstance(app.state.limiter, RedisTokenBucketLimiter):
+                await asyncio.to_thread(app.state.limiter.close)
 
     app = FastAPI(
         title="TRACEWARDEN Trace Ingestion",
@@ -215,9 +225,20 @@ def create_app(
     )
     app.state.settings = settings
     app.state.service = service or IngestionService(settings)
-    app.state.limiter = limiter or TokenBucketLimiter(
-        settings.rate_limit_per_minute, settings.rate_limit_burst
-    )
+    if limiter is not None:
+        app.state.limiter = limiter
+    elif settings.rate_limit_per_minute <= 0:
+        app.state.limiter = DisabledRateLimiter()
+    elif settings.redis_url:
+        app.state.limiter = RedisTokenBucketLimiter(
+            settings.redis_url,
+            settings.rate_limit_per_minute,
+            settings.rate_limit_burst,
+        )
+    else:
+        app.state.limiter = TokenBucketLimiter(
+            settings.rate_limit_per_minute, settings.rate_limit_burst
+        )
     app.state.uploads = uploads or UploadManager(
         app.state.service.storage,
         ttl_seconds=settings.upload_session_ttl_seconds,
@@ -253,6 +274,20 @@ def _install_exception_handlers(app: FastAPI) -> None:
         headers.update(getattr(exc, "headers", {}))
         return JSONResponse(exc.as_problem(), status_code=exc.http_status, headers=headers)
 
+    @app.exception_handler(RateLimiterUnavailable)
+    async def _rate_limiter_unavailable(_: Request, _exc: RateLimiterUnavailable) -> JSONResponse:
+        return JSONResponse(
+            {
+                "type": "about:blank",
+                "title": "Service Unavailable",
+                "status": 503,
+                "code": "rate-limiter-unavailable",
+                "detail": "The shared rate limiter is temporarily unavailable.",
+            },
+            status_code=503,
+            headers={"Retry-After": "1"},
+        )
+
 
 def _install_routes(app: FastAPI) -> None:
     settings: Settings = app.state.settings
@@ -260,6 +295,18 @@ def _install_routes(app: FastAPI) -> None:
     def check_rate(request: Request, response: Response | None = None, cost: int = 1) -> None:
         tenant = _tenant(request.headers.get(settings.tenant_header), settings, request)
         decision = app.state.limiter.check(tenant, cost)
+        apply_rate_decision(tenant, decision, response)
+
+    async def check_rate_async(
+        request: Request, response: Response | None = None, cost: int = 1
+    ) -> None:
+        tenant = _tenant(request.headers.get(settings.tenant_header), settings, request)
+        decision = await asyncio.to_thread(app.state.limiter.check, tenant, cost)
+        apply_rate_decision(tenant, decision, response)
+
+    def apply_rate_decision(
+        tenant: str, decision: Any, response: Response | None
+    ) -> None:
         headers = decision.headers()
         if response is not None:
             for key, value in headers.items():
@@ -315,7 +362,7 @@ def _install_routes(app: FastAPI) -> None:
         schema_version: str | None = Query(default=None),
         data_classification: str | None = Query(default=None),
     ) -> dict[str, Any]:
-        check_rate(request, response)
+        await check_rate_async(request, response)
         tenant = _tenant(x_tenant_id, settings, request)
         content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if content_type not in _JSON_TYPES:
@@ -513,7 +560,7 @@ def _install_routes(app: FastAPI) -> None:
         content_range: str | None = Header(default=None, alias="Content-Range"),
         x_tenant_id: str | None = Header(default=None),
     ) -> dict[str, Any]:
-        check_rate(request, response)
+        await check_rate_async(request, response)
         tenant = _tenant(x_tenant_id, settings, request)
         app.state.uploads.get(upload_id, tenant_id=tenant)
         offset: int | None = None

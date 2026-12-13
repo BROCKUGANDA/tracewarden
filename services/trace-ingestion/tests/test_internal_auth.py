@@ -173,3 +173,13 @@ def test_cli_host_override_cannot_bypass_non_loopback_validation():
 
     with pytest.raises(ValueError, match="INTERNAL_AUTH_SECRET"):
         settings.validate_bind_host("0.0.0.0")
+
+
+def test_non_loopback_cannot_disable_rate_limiting():
+    with pytest.raises(ValidationError, match="RATE_LIMIT_PER_MINUTE must be positive"):
+        Settings(
+            host="0.0.0.0",
+            internal_auth_secret=SECRET,
+            redis_url="redis://redis:6379/0",
+            rate_limit_per_minute=0,
+        )

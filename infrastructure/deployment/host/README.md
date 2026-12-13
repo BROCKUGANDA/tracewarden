@@ -72,7 +72,9 @@ certificate/key whose certificate includes `DNS:trace-ingestion` and a
 matching `ca.crt`. The API trusts only that CA; the ingestion service binds
 to all container interfaces only with the HMAC secret, shared Redis replay
 store, and TLS files configured. Keep these files and `.env` outside the
-repository. Do not publish port 8095.
+repository. The ingestion image runs as UID/GID `10001`; grant that group
+read-only access to `tls.key` (for example `root:10001`, mode `0640`) and
+make `tls.crt`/`ca.crt` readable. Do not publish port 8095.
 
 Verify promotion:
 

@@ -88,6 +88,10 @@ class Settings(BaseSettings):
             is_loopback = host.casefold() == "localhost"
 
         if not is_loopback:
+            if self.rate_limit_per_minute <= 0:
+                raise ValueError(
+                    "TW_INGESTION_RATE_LIMIT_PER_MINUTE must be positive when binding beyond loopback"
+                )
             if not self.internal_auth_secret:
                 raise ValueError(
                     "TW_INGESTION_INTERNAL_AUTH_SECRET is required when binding beyond loopback"

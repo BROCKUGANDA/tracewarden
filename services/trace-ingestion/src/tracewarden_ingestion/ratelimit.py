@@ -1,13 +1,8 @@
-"""Per-tenant rate limiting.
-
-``TokenBucketLimiter`` is an in-process implementation (thread-safe). For a
-multi-replica deployment the same interface is backed by Redis - the
-platform architecture already provisions Redis for the API; see
-``RedisLimiterSeam`` below for the contract to implement.
-"""
+"""Per-tenant token-bucket rate limiting with memory and Redis backends."""
 
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
 from dataclasses import dataclass
@@ -37,6 +32,15 @@ class RateLimiter(Protocol):
     def check(self, tenant_id: str, cost: int = 1) -> RateDecision: ...
 
 
+class RateLimiterUnavailable(RuntimeError):
+    """The shared limiter could not make a safe allow/deny decision."""
+
+
+class DisabledRateLimiter:
+    def check(self, tenant_id: str, cost: int = 1) -> RateDecision:
+        return RateDecision(allowed=True, limit=0, remaining=0, reset_seconds=0)
+
+
 class _Bucket:
     __slots__ = ("tokens", "last")
 
@@ -59,6 +63,8 @@ class TokenBucketLimiter:
         self._lock = threading.Lock()
 
     def check(self, tenant_id: str, cost: int = 1) -> RateDecision:
+        if cost <= 0 or cost > self.capacity:
+            raise ValueError("cost must be positive and no greater than bucket capacity")
         now = self._clock()
         with self._lock:
             bucket = self._buckets.get(tenant_id)
@@ -87,15 +93,87 @@ class TokenBucketLimiter:
         )
 
 
-class RedisLimiterSeam:
-    """Documented seam: implement ``check`` with an atomic Redis script.
+class RedisTokenBucketLimiter:
+    """Redis-backed token bucket shared by all ingestion replicas."""
 
-    Contract: ``check(tenant, cost)`` returns the same RateDecision. Use a
-    Lua script performing refill + decrement atomically on a hash key
-    ``rl:{tenant}`` holding ``tokens`` and ``ts``, with the bucket's
-    capacity/rate configured identically to TokenBucketLimiter, so limits
-    are consistent across replicas.
-    """
+    _SCRIPT = """
+local now_parts = redis.call('TIME')
+local now = tonumber(now_parts[1]) + tonumber(now_parts[2]) / 1000000
+local capacity = tonumber(ARGV[1])
+local rate = tonumber(ARGV[2])
+local cost = tonumber(ARGV[3])
+local tokens = tonumber(redis.call('HGET', KEYS[1], 'tokens')) or capacity
+local last = tonumber(redis.call('HGET', KEYS[1], 'last')) or now
+local elapsed = math.max(now - last, 0)
+tokens = math.min(capacity, tokens + elapsed * rate)
+local allowed = 0
+local retry = 0
+if tokens >= cost then
+  tokens = tokens - cost
+  allowed = 1
+else
+  retry = math.max(1, math.ceil((cost - tokens) / rate))
+end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'last', now)
+redis.call('EXPIRE', KEYS[1], math.ceil(capacity / rate) + 1)
+local remaining = math.floor(tokens)
+local reset = math.max(1, math.ceil((capacity - remaining) / rate))
+return {allowed, remaining, reset, retry}
+"""
 
-    def check(self, tenant_id: str, cost: int = 1) -> RateDecision:  # pragma: no cover - seam
-        raise NotImplementedError("wire a Redis client (see class docstring)")
+    def __init__(
+        self,
+        redis_url: str,
+        per_minute: int = 120,
+        burst: int = 40,
+        *,
+        client=None,
+    ) -> None:
+        if per_minute <= 0:
+            raise ValueError("per_minute must be positive")
+        self.per_minute = per_minute
+        self.capacity = per_minute + max(burst, 0)
+        self.rate = per_minute / 60.0
+        if client is None:
+            from redis import Redis
+
+            client = Redis.from_url(
+                redis_url,
+                socket_connect_timeout=1.0,
+                socket_timeout=1.0,
+            )
+        self._client = client
+
+    def check(self, tenant_id: str, cost: int = 1) -> RateDecision:
+        if cost <= 0 or cost > self.capacity:
+            raise ValueError("cost must be positive and no greater than bucket capacity")
+        tenant_hash = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()
+        try:
+            allowed, remaining, reset, retry = self._client.eval(
+                self._SCRIPT,
+                1,
+                f"tracewarden:ingestion:rate:{tenant_hash}",
+                self.capacity,
+                self.rate,
+                cost,
+            )
+        except Exception as exc:
+            raise RateLimiterUnavailable("shared rate limiter is unavailable") from exc
+        return RateDecision(
+            allowed=bool(int(allowed)),
+            limit=self.per_minute,
+            remaining=max(int(remaining), 0),
+            reset_seconds=max(int(reset), 1),
+            retry_after=max(int(retry), 1) if not bool(int(allowed)) else None,
+        )
+
+    def ping(self) -> None:
+        try:
+            self._client.ping()
+        except Exception as exc:
+            raise RateLimiterUnavailable("shared rate limiter is unavailable") from exc
+
+    def close(self) -> None:
+        close = getattr(self._client, "close", None)
+        if callable(close):
+            close()
