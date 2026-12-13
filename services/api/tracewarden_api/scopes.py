@@ -36,6 +36,12 @@ ApiScope = Literal[
 SUPPORTED_API_SCOPES = frozenset(ApiScope.__args__)
 DEFAULT_API_SCOPES: tuple[ApiScope, ...] = ("traces:read", "findings:read")
 
+# Marker granted only to the seeded public demo tenant. It is deliberately not
+# in SUPPORTED_API_SCOPES: customers cannot request it through the credential
+# API and no route requires it. The web dashboard uses it to decide whether
+# fixture-backed views may render.
+DEMO_SCOPE = "demo"
+
 _SCOPE_RESOURCE_BY_PATH = {
     "traces": "traces",
     "agents": "agents",

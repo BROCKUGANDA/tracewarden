@@ -139,3 +139,10 @@ def test_non_loopback_requires_long_secret_and_redis_replay_store():
         redis_url="redis://redis:6379/0",
     )
     assert settings.host == "0.0.0.0"
+
+
+def test_cli_host_override_cannot_bypass_non_loopback_validation():
+    settings = Settings(storage_backend="memory")
+
+    with pytest.raises(ValueError, match="INTERNAL_AUTH_SECRET"):
+        settings.validate_bind_host("0.0.0.0")

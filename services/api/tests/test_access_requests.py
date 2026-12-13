@@ -17,10 +17,10 @@ BODY = {
 def mail_outbox(monkeypatch: pytest.MonkeyPatch) -> dict[str, list]:
     captured: dict[str, list] = {"sent": [], "owner": []}
 
-    def fake_send(kind, recipients, ctx):
+    def fake_send(kind, recipients, ctx, **_kwargs):
         captured["sent"].append((kind, list(recipients), dict(ctx)))
 
-    def fake_owner(kind, ctx):
+    def fake_owner(kind, ctx, **_kwargs):
         captured["owner"].append((kind, dict(ctx)))
 
     monkeypatch.setattr(email_service, "send_async", fake_send)
@@ -33,6 +33,7 @@ def provisioned_settings(app):
     app.state.settings.provision_token = "tok_test_123"
     app.state.settings.owner_notify_email = "owner@tracewarden.test"
     app.state.settings.resend_api_key = "re_test"  # marks sends as enabled
+    app.state.settings.email_from = "TRACEWARDEN <noreply@tracewarden.test>"
     return app.state.settings
 
 
@@ -101,23 +102,27 @@ def test_provision_creates_workspace_and_sends_welcome(
         headers={"X-Provision-Token": "tok_test_123"},
     )
     assert res.status_code == 200, res.text
+    assert res.headers["cache-control"] == "no-store"
     data = res.json()
     assert data["request"]["status"] == "approved"
     assert data["request"]["provisioned_tenant_id"] == data["tenant_id"]
     assert data["credential_prefix"].startswith("twk_")
-    assert data["welcome_email_sent"] is True
+    assert data["bootstrap_api_key"].startswith("twk_")
+    assert data["welcome_email_queued"] is True
 
-    # Welcome email to the member carries the credential; owner gets a notice.
+    # Welcome email is a notification only; the bootstrap credential stays in
+    # the token-protected provisioning response.
     welcome = [x for x in mail_outbox["sent"] if x[0] == "welcome_provisioned"]
     assert len(welcome) == 1
     _kind, recipients, ctx = welcome[0]
     assert recipients == ["soc@acme.example.com"]
-    assert ctx["api_key"].startswith("twk_")
+    assert "api_key" not in ctx
 
     # The provisioned owner credential must actually work on scoped routes
     # (its internal "*" full-access marker), not just on unscoped /me.
     scoped = client.get(
-        "/api/v1/traces", headers={"Authorization": f"Bearer {ctx['api_key']}"}
+        "/api/v1/traces",
+        headers={"Authorization": f"Bearer {data['bootstrap_api_key']}"},
     )
     assert scoped.status_code == 200, scoped.text
 
@@ -153,7 +158,7 @@ def test_provision_unknown_request_404(app, provisioned_settings, client):
     assert res.status_code == 404
 
 
-def test_welcome_template_renders_credential_with_once_warning() -> None:
+def test_welcome_template_never_renders_credential() -> None:
     subject, html, text = email_service.render(
         "welcome_provisioned",
         {
@@ -162,10 +167,9 @@ def test_welcome_template_renders_credential_with_once_warning() -> None:
             "api_key": "twk__LIVEKEY123",
         },
     )
-    assert "twk__LIVEKEY123" in html
-    assert "SHOWN ONCE" in html
-    assert "twk__LIVEKEY123" in text
-    assert "rotate" in text.lower() or "store" in text.lower()
+    assert "twk__LIVEKEY123" not in html
+    assert "twk__LIVEKEY123" not in text
+    assert "retrieve or rotate" in text.lower()
 
 
 def test_owner_notification_templates_render() -> None:

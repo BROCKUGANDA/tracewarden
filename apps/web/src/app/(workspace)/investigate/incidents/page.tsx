@@ -31,6 +31,11 @@ export default function IncidentsPage() {
     <div>
       <PageHeader eyebrow="Investigate" title="Incidents" description="Security incidents opened from verified findings, with severity, status, owner and the affected miner." />
       <OfflineBanner />
+      {incidents.isError && (
+        <p className="mb-3 text-[11.5px] text-[color:var(--semantic-critical)]" role="alert">
+          Incidents could not be loaded: {incidents.error instanceof Error ? incidents.error.message : "request failed"}
+        </p>
+      )}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="w-40">

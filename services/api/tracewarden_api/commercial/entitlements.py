@@ -79,9 +79,22 @@ def period_usage(
     return usage
 
 
-def build_context(session: Session, tenant_id: str) -> EntitlementContext:
-    subscription = ensure_subscription(session, tenant_id)
-    plan = plan_row_for_subscription(session, subscription.plan_slug, subscription.plan_version)
+def build_context(
+    session: Session, tenant_id: str, *, default_plan_slug: str = "research"
+) -> EntitlementContext:
+    subscription = ensure_subscription(session, tenant_id, default_slug=default_plan_slug)
+    # A request can build the context more than once (quota + feature
+    # dependencies); the plan row is immutable per (slug, version), so cache it
+    # on the session rather than re-querying it.
+    plan_cache: dict[tuple[str, int], SubscriptionPlan | None] = session.info.setdefault(
+        "tw_plan_cache", {}
+    )
+    cache_key = (subscription.plan_slug, subscription.plan_version)
+    if cache_key in plan_cache:
+        plan = plan_cache[cache_key]
+    else:
+        plan = plan_row_for_subscription(session, subscription.plan_slug, subscription.plan_version)
+        plan_cache[cache_key] = plan
     if plan is None:
         raise ProblemError(
             402,

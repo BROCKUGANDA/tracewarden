@@ -5,7 +5,7 @@ import { TraceWorkspace } from "@/components/trace/trace-workspace";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SeverityBadge } from "@/components/ui/badge";
 import { OBSERVATION_WINDOW, TRACE_SUMMARIES, demoSuspiciousEventIds } from "@/lib/api";
-import { metricSource } from "@/lib/api-source";
+import { demoDataAllowed, metricSource } from "@/lib/api-source";
 import { useApiStatus, useTrace, useTraces } from "@/lib/use-api";
 import { OfflineBanner } from "@/components/data/offline-banner";
 import { SourceLabel } from "@/components/data/source-label";
@@ -16,9 +16,9 @@ export function TraceExplorerView() {
   const apiStatus = useApiStatus();
   const traces = useTraces(apiStatus);
   const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
-  const rows = traces.data?.items ?? (apiStatus && apiStatus.source !== "live" ? TRACE_SUMMARIES : []);
+  const rows = traces.data?.items ?? (demoDataAllowed(apiStatus) ? TRACE_SUMMARIES : []);
   const selected = rows.find((trace) => trace.traceId === selectedTraceId) ?? null;
-  const usingDemo = apiStatus?.source !== "live" || Boolean(traces.data?.isFallback);
+  const usingDemo = Boolean(traces.data?.isFallback) && demoDataAllowed(apiStatus);
   const detail = useTrace(
     apiStatus,
     selected?.traceId ?? null,

@@ -100,6 +100,7 @@ def call_internal_ingestion(
             timeout=settings.trace_ingestion_timeout_seconds,
             follow_redirects=False,
             trust_env=False,
+            verify=settings.trace_ingestion_ca_bundle or True,
             transport=transport,
         ) as client:
             with client.stream("POST", url, content=body, headers=headers) as response:

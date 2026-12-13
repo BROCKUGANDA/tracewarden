@@ -248,12 +248,16 @@ def subscribe(
         )
         action = "subscription.create"
     elif existing.status == subscriptions.EXPIRED:
-        raise ProblemError(
-            409,
-            "subscription-expired",
-            "Conflict",
-            detail="Subscription expired; contact support to re-subscribe.",
+        # A lapsed trial upgrades or pays instead of dead-ending.
+        subscription = subscriptions.resubscribe(
+            session,
+            existing,
+            plan,
+            now,
+            interval=body.billing_interval,
+            seats=body.seats,
         )
+        action = "subscription.resubscribe"
     else:
         subscription = existing
         subscriptions.change_plan(session, subscription, plan, now)
@@ -1026,10 +1030,18 @@ def _apply_provider_event(
             }
             try:
                 recipients = email_service.billing_recipients(session, tenant_id)
-                email_service.send_async("subscription_canceled", recipients, cancel_ctx)
+                email_service.send_async(
+                    "subscription_canceled",
+                    recipients,
+                    cancel_ctx,
+                    db=session,
+                    tenant_id=tenant_id,
+                )
             except Exception:  # noqa: BLE001 — email is best-effort
                 pass
-            email_service.owner_notify("subscription_canceled", cancel_ctx)
+            email_service.owner_notify(
+                "subscription_canceled", cancel_ctx, db=session, tenant_id=tenant_id
+            )
         return True, "subscription canceled", None
     return False, f"unhandled event type: {event_type}", None
 
@@ -1067,8 +1079,12 @@ def _send_invoice_email(session: Session, invoice: Invoice | None, *, failed: bo
                 "payment_failed" if failed else "invoice_paid",
                 recipients,
                 _billing_email_ctx(session, invoice),
+                db=session,
+                tenant_id=invoice.tenant_id,
             )
+        session.commit()
     except Exception:  # noqa: BLE001 — email is best-effort
+        session.rollback()
         logger.warning("invoice email dispatch failed", exc_info=True)
 
 

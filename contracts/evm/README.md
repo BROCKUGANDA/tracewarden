@@ -123,11 +123,73 @@ deploy to the wrong network. No key, RPC or address lives in the sources.
 - `withdrawProceeds` can only take native TAO above the amount owed to
   sellers. Do not withdraw below that line.
 
+## Getting a multisig on chain 964
+
+The contract owner must be an address that exists on Subtensor EVM
+(chain 964), so a multisig from another chain cannot be reused.
+
+**Recommended: Safe (safe.global).** Safe is the standard EVM multisig
+(2-of-3 or 3-of-5). Chain 964 is not one of Safe's officially supported
+networks, so you deploy the Safe contracts (singleton, proxy factory,
+compatibility fallback handler) to chain 964 yourself and verify them on the
+explorer. The Safe tooling for this is documented at <https://docs.safe.global>
+(see "Deploy Safe on a new chain" and `@safe-global/safe-deployments`). Then:
+
+1. Add chain 964 to Safe{Wallet} as a custom network
+   (`https://lite.chain.opentensor.ai`, currency TAO).
+2. Create the Safe with the 2-of-3 signer set (ideally hardware wallets).
+3. Fund the Safe with a little TAO for gas.
+4. From the deployer key, run `script/TransferOwnership.s.sol` (see below).
+5. From the Safe, execute `acceptOwnership()` on the token and the swap.
+
+Other options if Safe is too heavy:
+
+- A small OpenZeppelin-style multisig contract you deploy and verify
+  yourself. More code to audit, but no external tooling.
+- A single hardware-wallet owner (Ledger/Trezor). This is **not** a multisig:
+  one lost or compromised key still controls the supply. Acceptable only as a
+  short-lived interim step.
+
+The TAO treasury itself (Substrate balances, not EVM contracts) is a separate
+question: Substrate has a multisig pallet, and a multisig account is derived
+from the signer set and threshold (polkadot.js apps can create and sign).
+`btcli` does not expose it. The EVM Safe and the Substrate multisig are
+different addresses; decide which one holds what.
+
+**Can you ignore it?** You can, but then one hot key can reprice the swap and
+move the entire token supply. With real TAO in the swap that is the central
+risk of the deployment. If you must defer, at least move the owner to a
+hardware wallet before mainnet and publish the key-management policy.
+
+### Transferring ownership
+
+`script/TransferOwnership.s.sol` nominates the multisig as the new owner of
+both the token and the swap (the two-step pattern needs the nominee to
+accept). It reads everything from the environment, checks the chain ID, and
+by default refuses a new owner that is not a contract:
+
+```sh
+export BITTENSOR_EVM_RPC_URL="https://lite.chain.opentensor.ai"
+export TW_EXPECTED_CHAIN_ID=964
+export TW_SAMU_TOKEN=0x...
+export TW_SAMU_SWAP=0x...
+export TW_MULTISIG=0x...   # the Safe proxy address
+forge script script/TransferOwnership.s.sol \
+  --rpc-url "$BITTENSOR_EVM_RPC_URL" \
+  --private-key "$DEPLOYER_PRIVATE_KEY" \
+  --broadcast
+```
+
+After that, the multisig owns nothing yet: each contract has
+`pendingOwner = TW_MULTISIG`. Execute `acceptOwnership()` on both contracts
+from the Safe, then verify `owner()` on chain. Retire the deployer key.
+
 ## Mainnet checklist
 
 - [ ] Independent audit of `SamuraiToken.sol`, `SamuSwap.sol` and the deploy
       script; findings fixed and re-reviewed.
-- [ ] Ownership moved to a multisig; deploy key retired.
+- [ ] Ownership nominated with `script/TransferOwnership.s.sol` and accepted
+      by the multisig; `owner()` verified on chain; deploy key retired.
 - [ ] Rate and treasury policy written down and published.
 - [ ] Monitoring on `RateUpdated`, `ProceedsWithdrawn`, `FeeUpdated`,
       `FeeAccrued`, `FeesWithdrawn` and swap balances; alert when

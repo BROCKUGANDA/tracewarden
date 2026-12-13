@@ -26,6 +26,7 @@ export function CommandPalette() {
   const open = useUiStore((s) => s.commandPaletteOpen);
   const setOpen = useUiStore((s) => s.setCommandPalette);
   const role = useSessionStore((s) => s.session?.role ?? "viewer");
+  const demoWorkspace = useSessionStore((s) => (s.session?.identity.scopes ?? []).includes("demo"));
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -34,10 +35,15 @@ export function CommandPalette() {
     const nav = allNavItems()
       .filter((i) => canAccess(role, i))
       .map((i) => ({ id: `nav:${i.href}`, label: i.title, hint: i.href, href: i.href, group: "Navigate" }));
-    const projects = PROJECTS.map((p) => ({ id: `prj:${p.id}`, label: p.name, hint: `${p.environment} · ${p.slug}`, href: "/organization/projects", group: "Projects" }));
-    const miners = MINERS.slice(0, 8).map((m) => ({ id: `miner:${m.id}`, label: m.displayName, hint: `uid ${m.uid} · ${m.region}`, href: `/network/miner-profiles?miner=${m.id}`, group: "Miners" }));
+    // Fixture entities are searchable only in an explicit demo workspace.
+    const projects = demoWorkspace
+      ? PROJECTS.map((p) => ({ id: `prj:${p.id}`, label: p.name, hint: `${p.environment} · ${p.slug}`, href: "/organization/projects", group: "Projects" }))
+      : [];
+    const miners = demoWorkspace
+      ? MINERS.slice(0, 8).map((m) => ({ id: `miner:${m.id}`, label: m.displayName, hint: `uid ${m.uid} · ${m.region}`, href: `/network/miner-profiles?miner=${m.id}`, group: "Miners" }))
+      : [];
     return [...nav, ...projects, ...miners];
-  }, [role]);
+  }, [role, demoWorkspace]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

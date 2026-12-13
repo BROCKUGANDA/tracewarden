@@ -133,7 +133,8 @@ Risks that stay after the pool exists:
 
 - [ ] Independent audit of `SamuraiToken.sol`, `SamuSwap.sol` and the deploy
       script. Unit tests are not an audit.
-- [ ] Owner key moved to a multisig; deploy key retired.
+- [ ] Owner key moved to a multisig; deploy key retired. See
+      "Getting a multisig on chain 964" in `contracts/evm/README.md`.
 - [ ] Funding: τ236.65 or more for a subnet, or TAO for a swap and a pool.
 - [ ] A written rate and treasury policy, published before anyone buys.
 - [ ] Legal review. Selling a token for TAO can be a regulated offering in

@@ -62,6 +62,11 @@ export default function AgentsPage() {
         description="Registered agents with declared identity and permissions, compared against tool use observed on linked traces. Declared metadata is self-asserted — observed tools come from trace records."
       />
       <OfflineBanner />
+      {agents.isError && (
+        <p className="mb-3 text-[11.5px] text-[color:var(--semantic-critical)]" role="alert">
+          Agents could not be loaded: {agents.error instanceof Error ? agents.error.message : "request failed"}
+        </p>
+      )}
 
       <div className="mb-3 flex items-center gap-2">
         <span role="status" className="text-[11.5px] text-muted">

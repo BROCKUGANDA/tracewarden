@@ -7,11 +7,14 @@ delivery for the enabled path (no network in tests).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 
-from tracewarden_api.config import get_settings
+from tracewarden_api.config import Settings, get_settings
+from tracewarden_api.models import EmailOutbox
 from tracewarden_api.services import email as email_service
 
 
@@ -33,7 +36,7 @@ def test_invoice_paid_template_contains_invoice_and_status() -> None:
     assert "Acme Security" in html_body
     assert "INV-2026-0042" in text
     # Plain-text alternative carries the same facts without markup.
-    assert "https://tracewarden.aiazimara.com/billing" in text
+    assert "http://localhost:3000/billing" in text
 
 
 def test_payment_failed_template_asks_for_action() -> None:
@@ -69,6 +72,20 @@ def test_credential_template_never_contains_the_secret() -> None:
     assert "twk__cXVb" in html_body
     assert "traces:read" in html_body
     assert "revoke" in text.lower()
+
+
+def test_provisioned_template_never_contains_the_api_key() -> None:
+    api_key = "twk_live_sensitive_value"
+    _subject, html_body, text = email_service.render(
+        "welcome_provisioned",
+        {
+            "organization_name": "Acme Security",
+            "plan_name": "Team",
+            "api_key": api_key,
+        },
+    )
+    assert api_key not in html_body
+    assert api_key not in text
 
 
 def test_unknown_kind_raises() -> None:
@@ -107,10 +124,11 @@ def test_send_async_delivers_via_resend_with_override_routing(
 
     class _OverrideSettings:
         resend_api_key = "re_test_key"
-        email_from = "SAMURAI - TRACEWARDEN <noreply@aiazimara.com>"
-        email_reply_to = "otemaach@gmail.com"
-        email_always_copy = "otemaach@gmail.com"
+        email_from = "TRACEWARDEN <noreply@tracewarden.test>"
+        email_reply_to = "support@tracewarden.test"
+        email_always_copy = "owner@tracewarden.test"
         email_override_recipient = "staging@tracewarden.test"
+        public_app_url = "https://tracewarden.test"
 
     monkeypatch.setattr(email_service, "get_settings", lambda: _OverrideSettings())
     # The email module also calls get_settings at import-adjacent sites via
@@ -155,12 +173,125 @@ def test_send_async_delivers_via_resend_with_override_routing(
         time.sleep(0.01)
     assert captured["url"] == email_service.RESEND_API_URL
     assert captured["json"]["to"] == ["staging@tracewarden.test"]
-    assert captured["json"]["from"] == "SAMURAI - TRACEWARDEN <noreply@aiazimara.com>"
-    # Replies reach the owner; the owner also gets a blind copy of every event.
-    assert captured["json"]["reply_to"] == "otemaach@gmail.com"
-    assert captured["json"]["bcc"] == ["otemaach@gmail.com"]
+    assert captured["json"]["from"] == "TRACEWARDEN <noreply@tracewarden.test>"
+    # Replies can reach the owner, but customer messages are never blind-copied.
+    assert captured["json"]["reply_to"] == "support@tracewarden.test"
+    assert "bcc" not in captured["json"]
     assert captured["headers"]["Authorization"] == "Bearer re_test_key"
     assert "INV-77" in captured["json"]["subject"]
+
+
+def test_email_addresses_are_not_hardcoded(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "TRACEWARDEN_EMAIL_FROM",
+        "TRACEWARDEN_EMAIL_REPLY_TO",
+        "TRACEWARDEN_EMAIL_ALWAYS_COPY",
+        "TRACEWARDEN_OWNER_NOTIFY_EMAIL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.email_from == ""
+    assert settings.email_reply_to == ""
+    assert settings.owner_notify_email == ""
+
+
+def test_resend_requires_a_configured_sender() -> None:
+    with pytest.raises(ValueError, match="TRACEWARDEN_EMAIL_FROM is required"):
+        Settings(_env_file=None, resend_api_key="re_test_key")
+
+
+def test_email_outbox_deduplicates_and_sends_with_provider_idempotency(
+    app, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        resend_api_key="re_test_key",
+        email_from="TRACEWARDEN <notifications@tracewarden.test>",
+    )
+    monkeypatch.setattr(email_service, "get_settings", lambda: settings)
+    delivered: list[dict[str, Any]] = []
+
+    class _Response:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, str]:
+            return {"id": "re_email_test"}
+
+    class _Client:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def __enter__(self) -> "_Client":
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def post(self, url: str, *, json: dict[str, Any], headers: dict[str, str]) -> _Response:
+            delivered.append({"url": url, "json": json, "headers": headers})
+            return _Response()
+
+    monkeypatch.setattr(email_service.httpx, "Client", _Client)
+    context = {"organization_name": "Acme", "api_key": "twk_do_not_persist"}
+    with app.state.session_factory() as session:
+        email_service.send_async("welcome_provisioned", ["owner@acme.test"], context, db=session)
+        email_service.send_async("welcome_provisioned", ["owner@acme.test"], context, db=session)
+        session.commit()
+        queued = session.scalars(select(EmailOutbox)).all()
+        assert len(queued) == 1
+        assert "twk_do_not_persist" not in queued[0].html_body
+        assert "twk_do_not_persist" not in queued[0].text_body
+
+    assert email_service.process_email_outbox_batch(app.state.session_factory, settings) == 1
+    assert len(delivered) == 1
+    assert delivered[0]["headers"]["Idempotency-Key"].startswith("tracewarden-")
+    with app.state.session_factory() as session:
+        row = session.scalar(select(EmailOutbox))
+        assert row is not None
+        assert row.status == "delivered"
+        assert row.attempt_count == 1
+        assert row.sent_at is not None
+
+
+def test_email_outbox_marks_permanent_provider_failure(
+    app, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = Settings(
+        _env_file=None,
+        resend_api_key="re_test_key",
+        email_from="TRACEWARDEN <notifications@tracewarden.test>",
+        email_outbox_max_attempts=1,
+    )
+    monkeypatch.setattr(email_service, "get_settings", lambda: settings)
+
+    class _Client:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def __enter__(self) -> "_Client":
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def post(self, url: str, *, json: dict[str, Any], headers: dict[str, str]):
+            request = email_service.httpx.Request("POST", url)
+            response = email_service.httpx.Response(400, request=request)
+            response.raise_for_status()
+
+    monkeypatch.setattr(email_service.httpx, "Client", _Client)
+    with app.state.session_factory() as session:
+        email_service.send_async("access_request_confirmation", ["user@acme.test"], {}, db=session)
+        session.commit()
+
+    assert email_service.process_email_outbox_batch(app.state.session_factory, settings) == 1
+    with app.state.session_factory() as session:
+        row = session.scalar(select(EmailOutbox))
+        assert row is not None
+        assert row.status == "dead_lettered"
+        assert row.attempt_count == 1
+        assert row.last_error == "Resend HTTP 400"
 
 
 def test_billing_recipients_returns_owner_and_admin_emails() -> None:

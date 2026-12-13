@@ -125,6 +125,31 @@ remediation 0.20, calibration 0.15, false-positive 0.10, latency/reliability
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) and
 [`docs/api/developer-onboarding.md`](docs/api/developer-onboarding.md).
 
+## Judging the demo
+
+The platform is live at <https://tracewarden.aiazimara.com> (workspace:
+`/overview/command-center`) with the API at
+<https://tracewarden-api.onrender.com> (OpenAPI: `/docs`).
+
+Judges use a shared demo workspace on a **free trial** of the Research plan:
+
+- Every metered action (trace ingestions, analyses, exports) is counted in
+  `usage_records` and visible under Organization → Usage & Billing.
+- The trial is time-boxed. When it ends the subscription moves to `expired`,
+  metered routes answer `402` with an upgrade URL, and an upgrade or paid plan
+  restores service. This is the real billing lifecycle, not a mock.
+- The demo credential is handed out separately: it is a live key and is not
+  committed to this repository. Ask the team for it, or request a workspace
+  at `/signup`.
+
+To seed or refresh the demo workspace against a database:
+
+```sh
+python -m tracewarden_api.commercial.seed --demo
+```
+
+It is idempotent and prints the API key only when it creates one.
+
 ## Security
 
 See [`SECURITY.md`](SECURITY.md). Do not open public issues for

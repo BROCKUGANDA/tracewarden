@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { probeApi } from "../src/lib/api-source";
+import { MOCK_API } from "../src/lib/api";
+import { demoDataAllowed, probeApi, sourceFor } from "../src/lib/api-source";
 
 function fakeFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -22,7 +23,7 @@ const identity = {
 };
 
 describe("probeApi", () => {
-  test("without an HttpOnly session it stays on labeled demo data", async () => {
+  test("without an HttpOnly session there is no live source", async () => {
     let seenUrl = "";
     const status = await probeApi(fakeFetch((url) => {
       seenUrl = url;
@@ -51,6 +52,7 @@ describe("probeApi", () => {
       role: "analyst",
       organizationSlug: "acme",
       userEmail: "ada@example.com",
+      scopes: ["traces:read"],
     });
   });
 
@@ -60,7 +62,7 @@ describe("probeApi", () => {
     expect(status.mode).toBe("simulated");
   });
 
-  test("server errors stay on demo data", async () => {
+  test("server errors are reported, not treated as live", async () => {
     const status = await probeApi(fakeFetch(() => json({}, 503)));
     expect(status.source).toBe("error");
     expect(status.mode).toBe("simulated");
@@ -72,5 +74,34 @@ describe("probeApi", () => {
     }));
     expect(status.source).toBe("error");
     expect(status.detail).toContain("proxy");
+  });
+
+  test("a normal session is never given the demo adapter", async () => {
+    const status = await probeApi(fakeFetch(() => json({ identity })));
+    expect(status.source).toBe("live");
+    expect(demoDataAllowed(status)).toBe(false);
+    expect(sourceFor(status)).not.toBe(MOCK_API);
+  });
+
+  test("only the explicit demo scope unlocks demo data", async () => {
+    const status = await probeApi(
+      fakeFetch(() => json({ identity: { ...identity, scopes: ["traces:read", "demo"] } })),
+    );
+    expect(demoDataAllowed(status)).toBe(true);
+    // A demo workspace still talks to the live API where an endpoint exists;
+    // the scope only permits fixtures for views without one.
+    expect(sourceFor(status)?.mode).toBe("live");
+  });
+
+  test("an error status has no data source at all", () => {
+    const status = {
+      source: "error" as const,
+      mode: "simulated" as const,
+      baseUrl: "/api/backend",
+      detail: "down",
+      checkedAt: new Date().toISOString(),
+    };
+    expect(demoDataAllowed(status)).toBe(false);
+    expect(sourceFor(status)).toBeNull();
   });
 });

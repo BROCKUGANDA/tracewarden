@@ -28,15 +28,21 @@ def test_webhook_secret_cipher_rejects_short_master_key() -> None:
 
 def test_production_settings_require_a_managed_webhook_encryption_key() -> None:
     with pytest.raises(ValidationError, match="must be set in production"):
-        Settings(_env_file=None, environment="production")
+        Settings(
+            _env_file=None,
+            environment="production",
+            public_app_url="https://tracewarden.test",
+        )
 
     configured = Settings(
         _env_file=None,
         environment="production",
+        public_app_url="https://tracewarden.test",
         rate_limit_backend="redis",
         redis_url="redis://:managed-test-password@127.0.0.1:6379/0",
         webhook_secret_encryption_key="managed-production-key-with-more-than-32-bytes",
         webhook_signing_secret="managed-test-signing-secret",
+        payment_provider="paystack",
     )
     assert configured.webhook_secret_encryption_key.startswith("managed-")
 
@@ -46,6 +52,7 @@ def test_production_settings_require_a_real_webhook_signing_secret() -> None:
         Settings(
             _env_file=None,
             environment="production",
+            public_app_url="https://tracewarden.test",
             rate_limit_backend="redis",
             redis_url="redis://:managed-test-password@127.0.0.1:6379/0",
             webhook_secret_encryption_key="managed-production-key-with-more-than-32-bytes",

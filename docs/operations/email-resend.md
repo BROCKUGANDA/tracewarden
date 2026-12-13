@@ -1,56 +1,62 @@
 # Email setup (Resend)
 
-All transactional email goes through Resend. The API renders branded SAMURAI /
-TRACEWARDEN templates and sends them from a worker thread, so an email outage
-never fails an API request.
+Transactional email uses Resend when the API key and verified sender are
+configured. Templates are branded TRACEWARDEN; confirmed events are stored in
+the database outbox and a background worker retries transient failures with
+bounded backoff and provider idempotency keys.
 
 ## What is already wired
 
-| Event | To user | To owner (client copy) |
+| Event | To user | Owner notice |
 |---|---|---|
-| `invoice_paid` | owner/admin recipients | `email_always_copy` |
-| `payment_failed` | owner/admin recipients | `email_always_copy` |
-| `credential_created` | workspace recipients | `email_always_copy` |
-| `credential_revoked` | workspace recipients | `email_always_copy` |
-| `member_invited` | invitee | `owner_notify_email` + copy |
-| `access_request_confirmation` | requester | `email_always_copy` |
+| `invoice_paid` | owner/admin recipients | redacted `owner_notify_email` notice |
+| `payment_failed` | owner/admin recipients | redacted `owner_notify_email` notice |
+| `credential_created` | workspace recipients | redacted `owner_notify_email` notice |
+| `credential_revoked` | workspace recipients | redacted `owner_notify_email` notice |
+| `member_invited` | invitee | redacted `owner_notify_email` notice |
+| `access_request_confirmation` | requester | none |
 | `access_request_received` | — | `owner_notify_email` |
-| `welcome_provisioned` | new workspace owner | `owner_notify_email` + copy |
+| `welcome_provisioned` | new workspace owner | separate `owner_notify_email` notice |
 | `provisioned_notice` | — | `owner_notify_email` |
-| `subscription_canceled` | owner/admin recipients | `owner_notify_email` + copy |
+| `subscription_canceled` | owner/admin recipients | redacted `owner_notify_email` notice |
 
-Every message sets `Reply-To: TRACEWARDEN_EMAIL_REPLY_TO` and a `Bcc` to
-`TRACEWARDEN_EMAIL_ALWAYS_COPY`, so the owner inbox receives a copy of every
-customer email. Set both variables to an empty string to turn that off.
+The owner does not receive blind copies of customer messages. Owner notices
+contain redacted operational details; user mail goes only to its intended
+account recipient. Per-user optional-category preferences are stored by the
+API; security and billing alerts remain enabled.
 
 ## Setup steps (about 10 minutes)
 
-1. Create a free Resend account at <https://resend.com>. The free plan sends
-   3,000 emails per month, 100 per day. That is enough for access requests,
-   billing notices and credentials.
+1. Create a Resend account at <https://resend.com> and check the provider's
+   current pricing and send limits; free-tier availability can change.
 2. Add your sending domain under **Domains** and add the DNS records Resend
    shows (SPF, DKIM, and DMARC if you have none). Wait for "Verified".
 3. Create an API key under **API keys** with **Sending access** only.
-4. Set the environment variables on the API host:
+4. Set these variables on the API host through its secret/configuration UI;
+   do not commit a real key, sender address, or owner inbox:
 
-   ```sh
-   TRACEWARDEN_RESEND_API_KEY=re_...
-   TRACEWARDEN_EMAIL_FROM="SAMURAI - TRACEWARDEN <noreply@aiazimara.com>"
-   TRACEWARDEN_EMAIL_REPLY_TO=otemaach@gmail.com
-   TRACEWARDEN_EMAIL_ALWAYS_COPY=otemaach@gmail.com
-   TRACEWARDEN_OWNER_NOTIFY_EMAIL=otemaach@gmail.com
+   ```text
+   TRACEWARDEN_RESEND_API_KEY=<Resend sending key>
+   TRACEWARDEN_EMAIL_FROM="TRACEWARDEN <notifications@your-verified-domain.example>"
+   TRACEWARDEN_EMAIL_REPLY_TO=<optional support inbox>
+   TRACEWARDEN_PUBLIC_APP_URL=https://your-tracewarden-domain.example
+   TRACEWARDEN_OWNER_NOTIFY_EMAIL=<your owner notification inbox>
    ```
 
-   `EMAIL_FROM` must be on the verified domain. A mismatch is rejected by
-   Resend with HTTP 403 and the send is logged as a warning.
-5. Restart the API. Submit one access request on the site and confirm two
-   messages arrive: the confirmation to the requester and the owner notice.
+   `TRACEWARDEN_EMAIL_FROM` must use the verified domain. Put the owner's
+   preferred inbox (including the address supplied for this deployment) in
+   `TRACEWARDEN_OWNER_NOTIFY_EMAIL`; it is intentionally not hardcoded here.
+5. Restart the API. Trigger a test event and verify the customer message
+   reaches only its intended user and a separate, redacted operational notice
+   reaches the owner inbox.
 
 ## Notes
 
-- The key is server-side only. It is never sent to the browser and never
-  stored in the database.
-- Credential secrets are sent once in `welcome_provisioned`. If that email is
-  forwarded, the key must be rotated.
-- Without a key the sender is a no-op: it logs at debug level and returns.
-  The database and audit log stay the source of truth.
+- The key is server-side only. It is never sent to the browser or stored in
+  the database. `TRACEWARDEN_EMAIL_FROM` is required when the key is configured.
+- A bootstrap API credential is returned once in the token-protected HTTPS
+  provisioning response, never in email; the response is marked `no-store`.
+- Without a key, events are still queued but the delivery worker does not send
+  until the key and verified `TRACEWARDEN_EMAIL_FROM` are configured. The
+  outbox records pending/sent/failed status; a queued or accepted request is
+  not proof that the recipient's mailbox received the message.

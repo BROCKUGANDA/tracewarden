@@ -21,6 +21,7 @@ class Settings(BaseSettings):
 
     service_name: str = "trace-ingestion"
     service_version: str = "0.1.0"
+    environment: str = "development"
     host: str = "127.0.0.1"
     port: int = 8095
 
@@ -29,6 +30,8 @@ class Settings(BaseSettings):
     redis_url: str = ""
     internal_auth_max_clock_skew_seconds: int = Field(default=60, ge=1, le=300)
     max_response_bytes: int = Field(default=16 * 1024 * 1024, ge=1024, le=64 * 1024 * 1024)
+    tls_cert_file: Path | None = None
+    tls_key_file: Path | None = None
 
     # Storage
     storage_root: Path = Field(default=Path(".tracewarden/ingestion"))
@@ -74,16 +77,15 @@ class Settings(BaseSettings):
     # Data classification ceiling for the deployment
     max_data_classification: str = "restricted"
 
-    @model_validator(mode="after")
-    def validate_private_service_settings(self) -> Settings:
+    def validate_bind_host(self, host: str) -> None:
         secret_length = len(self.internal_auth_secret.encode("utf-8"))
         if self.internal_auth_secret and secret_length < 32:
             raise ValueError("TW_INGESTION_INTERNAL_AUTH_SECRET must be at least 32 bytes")
 
         try:
-            is_loopback = ipaddress.ip_address(self.host).is_loopback
+            is_loopback = ipaddress.ip_address(host).is_loopback
         except ValueError:
-            is_loopback = self.host.casefold() == "localhost"
+            is_loopback = host.casefold() == "localhost"
 
         if not is_loopback:
             if not self.internal_auth_secret:
@@ -95,10 +97,24 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "TW_INGESTION_REDIS_URL must configure shared replay protection when binding beyond loopback"
                 )
+        if bool(self.tls_cert_file) != bool(self.tls_key_file):
+            raise ValueError("TW_INGESTION_TLS_CERT_FILE and TW_INGESTION_TLS_KEY_FILE must be set together")
+        if self.environment.casefold() == "production" and not is_loopback:
+            if not self.tls_cert_file or not self.tls_key_file:
+                raise ValueError(
+                    "TLS certificate and key are required for non-loopback production service binding"
+                )
+            if not self.tls_cert_file.is_file() or not self.tls_key_file.is_file():
+                raise ValueError("configured ingestion TLS certificate and key files must exist")
         elif self.redis_url:
             parsed_redis_url = urlsplit(self.redis_url)
             if parsed_redis_url.scheme not in {"redis", "rediss"} or not parsed_redis_url.hostname:
                 raise ValueError("TW_INGESTION_REDIS_URL must include a redis:// or rediss:// host")
+        return None
+
+    @model_validator(mode="after")
+    def validate_private_service_settings(self) -> Settings:
+        self.validate_bind_host(self.host)
         return self
 
     @property

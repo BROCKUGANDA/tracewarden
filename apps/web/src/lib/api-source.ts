@@ -1,6 +1,10 @@
 /**
  * Browser data source. Authenticated API traffic stays same-origin and is
  * forwarded by the Next.js server with the encrypted HttpOnly API session.
+ *
+ * Demo data is only ever served to an explicit demo workspace (the API marks
+ * those credentials with the `demo` scope). A normal authenticated session
+ * never receives simulated data: a failed request surfaces as an error.
  */
 import {
   MOCK_API,
@@ -17,6 +21,7 @@ export interface ApiIdentity {
   role: string;
   organizationSlug: string;
   userEmail: string;
+  scopes: string[];
 }
 
 export interface ApiStatus {
@@ -33,6 +38,11 @@ export const API_BASE_URL = "/api/backend";
 
 export function configuredApi(): TracewardenApi {
   return createHttpApi(API_BASE_URL);
+}
+
+/** True only for an explicit demo workspace; never inferred from an error. */
+export function demoDataAllowed(status: ApiStatus | undefined): boolean {
+  return status?.source === "live" && (status.identity?.scopes.includes("demo") ?? false);
 }
 
 /** Check the encrypted server session without reading or sending a browser key. */
@@ -78,13 +88,16 @@ export async function probeApi(fetchImpl: typeof fetch = fetch): Promise<ApiStat
         role: string;
         organization_slug: string;
         user_email: string;
+        scopes?: unknown;
       };
     };
     if (
       !payload.identity ||
       typeof payload.identity.role !== "string" ||
       typeof payload.identity.organization_slug !== "string" ||
-      typeof payload.identity.user_email !== "string"
+      typeof payload.identity.user_email !== "string" ||
+      !Array.isArray(payload.identity.scopes) ||
+      !payload.identity.scopes.every((scope) => typeof scope === "string")
     ) {
       return {
         source: "error",
@@ -109,6 +122,7 @@ export async function probeApi(fetchImpl: typeof fetch = fetch): Promise<ApiStat
         role: payload.identity.role,
         organizationSlug: payload.identity.organization_slug,
         userEmail: payload.identity.user_email,
+        scopes: payload.identity.scopes as string[],
       },
     };
   } catch {
@@ -116,15 +130,20 @@ export async function probeApi(fetchImpl: typeof fetch = fetch): Promise<ApiStat
       source: "error",
       mode: "simulated",
       baseUrl: API_BASE_URL,
-      detail: "The same-origin TRACEWARDEN API proxy is unreachable; showing clearly-labeled demo data.",
+      detail: "The same-origin TRACEWARDEN API proxy is unreachable.",
       checkedAt,
     };
   }
 }
 
-export function sourceFor(status: ApiStatus | undefined): TracewardenApi {
+/**
+ * The adapter for this session. `null` means there is no permitted data
+ * source: a normal session never falls back to demo data.
+ */
+export function sourceFor(status: ApiStatus | undefined): TracewardenApi | null {
   if (status?.source === "live") return createHttpApi(status.baseUrl);
-  return MOCK_API;
+  if (demoDataAllowed(status)) return MOCK_API;
+  return null;
 }
 
 export function metricSource(status: ApiStatus | undefined, label: string): MetricSource {
@@ -136,10 +155,18 @@ export function metricSource(status: ApiStatus | undefined, label: string): Metr
       observedTo: status.checkedAt,
     };
   }
+  if (demoDataAllowed(status)) {
+    return {
+      label: label + " (simulated)",
+      mode: "simulated",
+      observedFrom: OBSERVATION_WINDOW.from,
+      observedTo: OBSERVATION_WINDOW.to,
+    };
+  }
   return {
-    label: label + " (simulated" + (status?.source === "error" ? ", API offline" : "") + ")",
-    mode: "simulated",
-    observedFrom: OBSERVATION_WINDOW.from,
-    observedTo: OBSERVATION_WINDOW.to,
+    label: label + " (unavailable)",
+    mode: "unavailable",
+    observedFrom: status?.checkedAt ?? OBSERVATION_WINDOW.from,
+    observedTo: status?.checkedAt ?? OBSERVATION_WINDOW.to,
   };
 }

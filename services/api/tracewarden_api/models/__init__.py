@@ -31,6 +31,8 @@ from tracewarden_api.models.governance import (
     UsageRecord,
     WebhookSubscription,
 )
+from tracewarden_api.models.email_outbox import EmailOutbox
+from tracewarden_api.models.notifications import NotificationPreference
 from tracewarden_api.models.subnet import (
     BenchmarkDataset,
     BenchmarkVersion,
@@ -79,6 +81,7 @@ __all__ = [
     "EvaluationResult",
     "EvidenceReference",
     "FindingRecord",
+    "EmailOutbox",
     "GroundTruthLabel",
     "Incident",
     "Integration",
@@ -87,6 +90,7 @@ __all__ = [
     "MinerIdentity",
     "MinerResponseRecord",
     "MinerScoreHistory",
+    "NotificationPreference",
     "Organization",
     "Policy",
     "Project",

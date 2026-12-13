@@ -16,7 +16,12 @@ import pytest
 from conftest import T0, FakeFleet, honest_miner
 
 from tracewarden_validator.__main__ import main
-from tracewarden_validator.chain import MetagraphSnapshot, MinerEndpoint
+from tracewarden_validator.chain import (
+    MetagraphSnapshot,
+    MinerEndpoint,
+    RegistrationInfo,
+    WeightSubmission,
+)
 from tracewarden_validator.chain.bittensor_client import BittensorChainClient
 from tracewarden_validator.chain.local import LocalChainClient
 
@@ -146,7 +151,39 @@ def test_network_mode_warns_about_miners_without_secrets(
 
 def test_network_mode_round_scores_and_submits(monkeypatch, tmp_path, malicious_case, capsys):
     _fleet(monkeypatch)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "SUBMIT WEIGHTS test 1")
     chain = _fake_chain(
+        monkeypatch, [MinerEndpoint(hotkey=HONEST, uid=0, base_url="http://honest.local")]
+    )
+    code = main(
+        [
+            "--benchmark",
+            str(_case_file(tmp_path, malicious_case)),
+            "--miners",
+            str(_miners_file(tmp_path)),
+            "--records",
+            str(tmp_path / "records"),
+            "--netuid",
+            "1",
+            "--network",
+            "test",
+            "--submit",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr()
+    assert "chain=test netuid=1" in out.out
+    assert "warning" not in out.err
+    submissions = (tmp_path / "records" / "weight_submissions.jsonl").read_text(encoding="utf-8")
+    assert json.loads(submissions.splitlines()[0])["weights"] == {HONEST: 65535}
+    assert chain.last_weight_submission(1) is None  # monkeypatched read, not the fake write
+
+
+def test_network_mode_does_not_submit_weights_without_explicit_opt_in(
+    monkeypatch, tmp_path, malicious_case
+):
+    _fleet(monkeypatch)
+    _fake_chain(
         monkeypatch, [MinerEndpoint(hotkey=HONEST, uid=0, base_url="http://honest.local")]
     )
     code = main(
@@ -164,12 +201,79 @@ def test_network_mode_round_scores_and_submits(monkeypatch, tmp_path, malicious_
         ]
     )
     assert code == 0
-    out = capsys.readouterr()
-    assert "chain=test netuid=1" in out.out
-    assert "warning" not in out.err
-    submissions = (tmp_path / "records" / "weight_submissions.jsonl").read_text(encoding="utf-8")
-    assert json.loads(submissions.splitlines()[0])["weights"] == {HONEST: 65535}
-    assert chain.last_weight_submission(1) is None  # monkeypatched read, not the fake write
+    assert not (tmp_path / "records" / "weight_submissions.jsonl").exists()
+
+
+def test_network_mode_rejects_mismatched_submission_confirmation(
+    monkeypatch, tmp_path, malicious_case
+):
+    _fleet(monkeypatch)
+    _fake_chain(
+        monkeypatch, [MinerEndpoint(hotkey=HONEST, uid=0, base_url="http://honest.local")]
+    )
+    monkeypatch.setattr("builtins.input", lambda _prompt: "SUBMIT WEIGHTS mainnet 1")
+    code = main(
+        [
+            "--benchmark",
+            str(_case_file(tmp_path, malicious_case)),
+            "--miners",
+            str(_miners_file(tmp_path)),
+            "--records",
+            str(tmp_path / "records"),
+            "--netuid",
+            "1",
+            "--network",
+            "test",
+            "--submit",
+        ]
+    )
+    assert code == 2
+    assert not (tmp_path / "records" / "weight_submissions.jsonl").exists()
+
+
+def test_status_mode_reports_chain_state_without_benchmark_or_writes(monkeypatch, capsys):
+    snapshot = MetagraphSnapshot(
+        netuid=42,
+        block=12345,
+        captured_at=T0,
+        miners=(MinerEndpoint(hotkey=HONEST, uid=0, base_url="http://honest.local"),),
+        validator_hotkeys=("validator-a",),
+    )
+    chain = BittensorChainClient(network="mainnet")
+    monkeypatch.setattr(chain, "metagraph", lambda netuid: snapshot)
+    monkeypatch.setattr(chain, "own_hotkey_ss58", lambda: "validator-a")
+    monkeypatch.setattr(
+        chain,
+        "registration",
+        lambda hotkey, netuid: RegistrationInfo(hotkey, True, uid=1, stake=2.5),
+    )
+    monkeypatch.setattr(
+        chain,
+        "last_weight_submission",
+        lambda netuid: WeightSubmission(
+            netuid=netuid, weights={HONEST: 65535}, submitted_at=T0, block=12340
+        ),
+    )
+    monkeypatch.setattr(
+        chain,
+        "submit_weights",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("status must be read-only")),
+    )
+    monkeypatch.setattr(
+        "tracewarden_validator.__main__.BittensorChainClient", lambda **kwargs: chain
+    )
+
+    code = main(["--status", "--network", "mainnet", "--netuid", "42"])
+
+    assert code == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["status"] == "ok"
+    assert status["network"] == "mainnet"
+    assert status["netuid"] == 42
+    assert status["block"] == 12345
+    assert status["registration"]["registered"] is True
+    assert status["weights"]["state"] == "visible"
+    assert status["emissions"]["state"] == "not_supported_by_current_adapter"
 
 
 def test_network_mode_without_reachable_miners_exits_nonzero(

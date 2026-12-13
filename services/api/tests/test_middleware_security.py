@@ -45,6 +45,7 @@ class TestSecurityHeaders:
         assert "Strict-Transport-Security" not in client.get("/healthz").headers
         app = _app(
             environment="production",
+            public_app_url="https://tracewarden.test",
             rate_limit_backend="redis",
             redis_url="redis://:test-password@127.0.0.1:6379/0",
             webhook_secret_encryption_key="x" * 32,

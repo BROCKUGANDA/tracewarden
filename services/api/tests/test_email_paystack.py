@@ -22,7 +22,11 @@ from tracewarden_api.services import email
 
 
 def _settings(**overrides) -> Settings:
-    base = {"_env_file": None, "environment": "test"}
+    base = {
+        "_env_file": None,
+        "environment": "test",
+        "email_from": "TRACEWARDEN <noreply@tracewarden.test>",
+    }
     base.update(overrides)
     return Settings(**base)
 

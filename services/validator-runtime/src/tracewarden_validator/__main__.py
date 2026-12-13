@@ -11,7 +11,6 @@ deployment uses.
 """
 
 from __future__ import annotations
-import os
 
 import argparse
 import asyncio
@@ -23,7 +22,13 @@ from pathlib import Path
 from tracewarden_core.models import Trace
 
 from tracewarden_validator.challenge import BenchmarkCase, GroundTruth
-from tracewarden_validator.chain import BittensorChainClient, ChainClient, LocalChainClient
+from tracewarden_validator.chain import (
+    BittensorChainClient,
+    BittensorChainError,
+    ChainClient,
+    LocalChainClient,
+    WalletUnavailable,
+)
 from tracewarden_validator.config import ValidatorConfig
 from tracewarden_validator.dispatch import ChallengeDispatcher
 from tracewarden_validator.records import RecordStore
@@ -74,10 +79,110 @@ def load_secrets(path: Path) -> dict[str, bytes]:
     return {row["hotkey"]: bytes.fromhex(row["secret_hex"]) for row in rows}
 
 
+def _make_http_auth_signer():
+    """Build a Bittensor HTTP-auth signer when a validator wallet is configured."""
+    wallet_name = (
+        os.environ.get("TRACEWARDEN_WALLET_NAME") or os.environ.get("BT_WALLET_NAME", "")
+    ).strip()
+    hotkey_name = (
+        os.environ.get("TRACEWARDEN_HOTKEY_NAME") or os.environ.get("BT_WALLET_HOTKEY", "")
+    ).strip()
+    if not wallet_name or not hotkey_name:
+        return None
+
+    import bittensor as bt
+
+    cache: dict[str, object] = {}
+
+    def _sign(*, method: str, path: str, body: bytes, receiver_ss58: str) -> dict[str, str]:
+        if "wallet" not in cache:
+            cache["wallet"] = bt.Wallet(name=wallet_name, hotkey=hotkey_name)
+        return bt.http_auth.sign(
+            cache["wallet"], method=method, path=path, body=body, receiver_ss58=receiver_ss58
+        )
+
+    return _sign
+
+
+def _print_chain_status(network: str, netuid: int) -> int:
+    chain = BittensorChainClient(
+        network=network,
+        wallet_name=os.environ.get("TRACEWARDEN_WALLET_NAME") or os.environ.get("BT_WALLET_NAME"),
+        wallet_hotkey=os.environ.get("TRACEWARDEN_HOTKEY_NAME") or os.environ.get("BT_WALLET_HOTKEY"),
+    )
+    try:
+        snapshot = chain.metagraph(netuid)
+    except BittensorChainError:
+        print(
+            json.dumps(
+                {"status": "unavailable", "network": network, "netuid": netuid},
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return 1
+
+    own_hotkey = None
+    try:
+        own_hotkey = chain.own_hotkey_ss58()
+    except WalletUnavailable:
+        pass
+
+    registration = {"state": "not_checked"}
+    weights = {"state": "not_checked"}
+    if own_hotkey:
+        info = chain.registration(own_hotkey, netuid)
+        registration = {
+            "registered": info.registered,
+            "state": "registered" if info.registered else "not_registered",
+            "uid": info.uid,
+            "stake": info.stake,
+        }
+        try:
+            submission = chain.last_weight_submission(netuid)
+        except WalletUnavailable:
+            weights = {"state": "wallet_unavailable"}
+        else:
+            weights = (
+                {
+                    "state": "visible",
+                    "block": submission.block,
+                    "by_hotkey": submission.weights,
+                }
+                if submission is not None
+                else {"state": "not_visible_or_commit_reveal_pending"}
+            )
+
+    print(
+        json.dumps(
+            {
+                "status": "ok",
+                "network": network,
+                "netuid": netuid,
+                "block": snapshot.block,
+                "observed_at": snapshot.captured_at.isoformat(),
+                "metagraph": {
+                    "registered_nodes": len(snapshot.miners) + len(snapshot.validator_hotkeys),
+                    "miners": len(snapshot.miners),
+                    "validators": len(snapshot.validator_hotkeys),
+                },
+                "registration": registration,
+                "weights": weights,
+                "emissions": {"state": "not_supported_by_current_adapter"},
+                "alpha_market": {"state": "not_supported_by_current_adapter"},
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tracewarden-validator")
-    parser.add_argument("--benchmark", type=Path, required=True, help="JSONL benchmark cases")
-    parser.add_argument("--miners", type=Path, required=True, help="miner endpoints + secrets")
+    parser.add_argument("--status", action="store_true", help="read-only subnet status as JSON")
+    parser.add_argument("--benchmark", type=Path, help="JSONL benchmark cases")
+    parser.add_argument("--miners", type=Path, help="miner endpoints + secrets")
     parser.add_argument("--records", type=Path, default=Path(".tracewarden/records"))
     parser.add_argument(
         "--netuid",
@@ -94,8 +199,22 @@ def main(argv: list[str] | None = None) -> int:
             "(env TRACEWARDEN_NETWORK)"
         ),
     )
-    parser.add_argument("--no-submit", action="store_true", help="evaluate only, do not submit weights")
+    submit_group = parser.add_mutually_exclusive_group()
+    submit_group.add_argument(
+        "--submit",
+        action="store_true",
+        help="submit the evaluated weights (non-local networks require typed confirmation)",
+    )
+    submit_group.add_argument(
+        "--no-submit", action="store_true", help="evaluate only, do not submit weights"
+    )
     args = parser.parse_args(argv)
+    if args.status:
+        if args.netuid is None or args.netuid < 1:
+            parser.error("--status requires a positive --netuid")
+        return _print_chain_status(args.network, args.netuid)
+    if args.benchmark is None or args.miners is None:
+        parser.error("--benchmark and --miners are required unless --status is used")
     if args.network.strip().lower() != "local" and args.netuid is None:
         parser.error(
             "--netuid / TRACEWARDEN_NETUID is required for non-local networks "
@@ -138,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
             max_concurrency=vcfg.max_concurrency,
             timeout_s=vcfg.per_miner_timeout_s,
             signer_hotkey=validator_identity,
-            http_auth_signer=_make_http_auth_signer(validator_identity),
+            http_auth_signer=_make_http_auth_signer(),
         ),
         secrets=secrets,
         store=RecordStore(args.records),
@@ -147,10 +266,9 @@ def main(argv: list[str] | None = None) -> int:
     async def _run():
         rounds = [await runtime.run_round(case) for case in cases]
         aggregates = runtime.aggregate(rounds)
-        record = None if args.no_submit else runtime.submit_weights(aggregates)
-        return rounds, aggregates, record
+        return rounds, aggregates
 
-    rounds, aggregates, record = asyncio.run(_run())
+    rounds, aggregates = asyncio.run(_run())
 
     # Surface every dispatch failure: a silently empty result looks like success.
     failures: dict[str, int] = {}
@@ -169,6 +287,18 @@ def main(argv: list[str] | None = None) -> int:
             f"{agg.hotkey}: mean={agg.mean_composite:.4f} effective={agg.effective_score:.4f} "
             f"n={agg.evaluations} flags={','.join(agg.suspicion_flags) or '-'}"
         )
+    record = None
+    if args.submit and not args.no_submit:
+        if args.network.strip().lower() != "local":
+            expected = f"SUBMIT WEIGHTS {args.network.strip()} {args.netuid}"
+            try:
+                supplied = input(f"Type '{expected}' to confirm: ")
+            except EOFError:
+                supplied = ""
+            if supplied != expected:
+                print("weight submission cancelled; no weights were submitted", file=sys.stderr)
+                return 2
+        record = runtime.submit_weights(aggregates)
     if record is not None:
         print(f"weights submitted at block {record.block} ({len(record.weights)} miners)")
     return 0
@@ -176,28 +306,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
-
-def _make_http_auth_signer(hotkey_name: str):
-    """Build a bittensor.http_auth signer when TW_VALIDATOR_WALLET_NAME is set.
-
-    Returns None otherwise (shared-secret dispatch only). Wallet is built
-    lazily on first use so local/test runs never import bittensor.
-    """
-    wallet_name = os.environ.get("TW_VALIDATOR_WALLET_NAME", "").strip()
-    if not wallet_name:
-        return None
-    cache: dict[str, object] = {}
-
-    def _sign(*, method: str, path: str, body: bytes, receiver_ss58: str) -> dict[str, str]:
-        if "wallet" not in cache:
-            import bittensor as bt
-
-            cache["wallet"] = bt.Wallet(name=wallet_name, hotkey=hotkey_name)
-        import bittensor as bt
-
-        return bt.http_auth.sign(
-            cache["wallet"], method=method, path=path, body=body, receiver_ss58=receiver_ss58
-        )
-
-    return _sign

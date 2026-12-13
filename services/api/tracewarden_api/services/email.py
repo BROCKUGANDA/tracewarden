@@ -5,20 +5,23 @@ background, elevated card, signal-cyan accents, JetBrains-style mono for
 identifiers. All templates render table-based HTML with inline styles
 (email clients strip <style>), plus a plain-text alternative.
 
-Sending is fire-and-forget from a worker thread: an email outage must never
-fail the API request that triggered it. With TRACEWARDEN_RESEND_API_KEY unset
-(or a send failure) the event is logged and dropped — the source of truth
-remains the database and audit log, not the mailbox.
+Tenant and operational emails are stored in a transactional outbox and sent by
+the API lifespan worker. Provider errors are retried without replaying the
+domain event; non-transactional callers retain a best-effort fallback.
 """
 
 from __future__ import annotations
 
+import hashlib
 import html
+import json
 import logging
 import threading
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session as DbSession
 
 from tracewarden_api.config import get_settings
@@ -51,6 +54,7 @@ def _money(total: int, currency: str) -> str:
 
 
 def _layout(title: str, body_html: str, footer_note: str) -> str:
+    product_url = get_settings().public_app_url.rstrip("/")
     return f"""\
 <!DOCTYPE html>
 <html lang="en">
@@ -60,8 +64,8 @@ def _layout(title: str, body_html: str, footer_note: str) -> str:
 <tr><td align="center">
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
     <tr><td style="padding:0 4px 18px 4px;">
-      <span style="font-family:'Space Grotesk',Arial,sans-serif;font-size:16px;font-weight:700;letter-spacing:0.16em;color:{TEXT};">SAMURAI</span>
-      <span style="font-family:Arial,sans-serif;font-size:11px;color:{CYAN};letter-spacing:0.08em;">&#9679; TRACE&#8202;WARDEN SIGNAL</span>
+      <span style="font-family:'Space Grotesk',Arial,sans-serif;font-size:16px;font-weight:700;letter-spacing:0.16em;color:{TEXT};">TRACEWARDEN</span>
+      <span style="font-family:Arial,sans-serif;font-size:11px;color:{CYAN};letter-spacing:0.08em;">&#9679; SECURITY SIGNAL</span>
     </td></tr>
     <tr><td style="background:{CARD};border:1px solid {BORDER};border-radius:14px;padding:32px;">
       <h1 style="margin:0 0 16px 0;font-family:'Space Grotesk',Arial,sans-serif;font-size:21px;line-height:1.3;font-weight:600;color:{TEXT};">{_esc(title)}</h1>
@@ -70,13 +74,12 @@ def _layout(title: str, body_html: str, footer_note: str) -> str:
     <tr><td style="padding:18px 4px 0 4px;">
       <p style="margin:0;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.6;color:{MUTED};">{footer_note}</p>
       <p style="margin:6px 0 0 0;font-family:Arial,sans-serif;font-size:11.5px;color:{MUTED};">
-        <a href="https://tracewarden.aiazimara.com" style="color:{CYAN};text-decoration:none;">tracewarden.aiazimara.com</a>
-        &#183; SAMURAI subnet on Bittensor
+        <a href="{_esc(product_url)}" style="color:{CYAN};text-decoration:none;">TRACEWARDEN</a>
       </p>
       <p style="margin:8px 0 0 0;font-family:Arial,sans-serif;font-size:11.5px;color:{MUTED};">
-        <a href="https://tracewarden.aiazimara.com/developers/documentation" style="color:{CYAN};text-decoration:none;">API docs</a>
-        &#183; <a href="https://tracewarden.aiazimara.com/billing" style="color:{CYAN};text-decoration:none;">Billing</a>
-        &#183; <a href="https://tracewarden.aiazimara.com/developers/api-keys" style="color:{CYAN};text-decoration:none;">API keys</a>
+        <a href="{_esc(product_url)}/developers/documentation" style="color:{CYAN};text-decoration:none;">API docs</a>
+        &#183; <a href="{_esc(product_url)}/billing" style="color:{CYAN};text-decoration:none;">Billing</a>
+        &#183; <a href="{_esc(product_url)}/developers/api-keys" style="color:{CYAN};text-decoration:none;">API keys</a>
       </p>
     </td></tr>
   </table>
@@ -121,7 +124,7 @@ def _button(href: str, label: str) -> str:
 
 def render(kind: str, ctx: dict[str, Any]) -> tuple[str, str, str]:
     """Render an email. Returns (subject, html, text). Never raises for known kinds."""
-    product_url = "https://tracewarden.aiazimara.com"
+    product_url = get_settings().public_app_url.rstrip("/")
 
     if kind == "invoice_paid":
         number = ctx.get("invoice_number", "")
@@ -254,17 +257,14 @@ def render(kind: str, ctx: dict[str, Any]) -> tuple[str, str, str]:
             f"We received your TRACEWARDEN access request for {ctx.get('organization_name', '')}.\n"
             f"We will email {ctx.get('contact_email', '')} when your workspace is ready."
         )
-        footer = "You requested this from tracewarden.aiazimara.com. If it wasn't you, ignore this email."
+        footer = f"You requested this from {product_url}. If it wasn't you, ignore this email."
         return title, _layout(title, body, footer), text
 
     if kind == "welcome_provisioned":
-        # To the new owner: their workspace exists; here is the credential.
+        # To the new owner: their workspace exists and the credential is available securely.
         title = f"Your TRACEWARDEN workspace is ready — {ctx.get('organization_name', '')}"
         body = (
-            _paragraph(f"Welcome aboard. Your <strong style=\"color:{TEXT};\">{_esc(ctx.get('plan_name', 'Developer'))}</strong> workspace is provisioned and your owner API credential is below.")
-            + f"<div style=\"background:{CARD_2};border:1px solid {BORDER};border-radius:10px;padding:16px 18px;margin:0 0 18px 0;\">"
-            + f"<p style=\"margin:0 0 8px 0;font-family:Arial,sans-serif;font-size:11px;letter-spacing:0.1em;color:{MUTED};\">OWNER API CREDENTIAL — SHOWN ONCE</p>"
-            + f"<p style=\"margin:0;font-family:'JetBrains Mono',Consolas,monospace;font-size:13px;color:{CYAN};word-break:break-all;\">{_esc(ctx.get('api_key', ''))}</p></div>"
+            _paragraph(f"Welcome aboard. Your <strong style=\"color:{TEXT};\">{_esc(ctx.get('plan_name', 'Developer'))}</strong> workspace is ready. Sign in to retrieve or rotate your API credential securely.")
             + _kv_table(
                 [
                     ("Organization", ctx.get("organization_name", "")),
@@ -273,17 +273,15 @@ def render(kind: str, ctx: dict[str, Any]) -> tuple[str, str, str]:
                 ],
                 mono_keys=False,
             )
-            + _paragraph(f"Use it as <span style=\"font-family:'JetBrains Mono',Consolas,monospace;font-size:12px;color:{TEXT};\">Authorization: Bearer …</span> against the TRACEWARDEN API, or paste it at sign-in.")
             + _button(f"{product_url}/login", "Sign in to your workspace")
         )
         text = (
             f"Your TRACEWARDEN workspace is ready: {ctx.get('organization_name', '')}\n\n"
-            f"Owner API credential (shown once):\n{ctx.get('api_key', '')}\n\n"
             f"Sign in: {product_url}/login\n"
             f"Docs: {product_url}/developers/documentation\n"
-            "Store this credential now — it cannot be recovered, only re-issued."
+            "Retrieve or rotate your API credential securely after signing in."
         )
-        footer = "This email carries a live credential: store it in a secret manager and rotate it after first sign-in if it may have been forwarded."
+        footer = "This email contains no API credential. Never send wallet or API secrets by email."
         return title, _layout(title, body, footer), text
 
     if kind == "provisioned_notice":
@@ -365,24 +363,92 @@ def _resolve_recipients(recipients: list[str]) -> list[str]:
     return [r for r in (r.strip() for r in recipients) if r]
 
 
-def send_async(kind: str, recipients: list[str], ctx: dict[str, Any]) -> None:
-    """Render and send on a worker thread; never raises, never blocks.
+_PREFERENCE_BY_EMAIL_KIND = {
+    "credential_created": "security",
+    "credential_revoked": "security",
+    "welcome_provisioned": "security",
+    "invoice_paid": "billing",
+    "payment_failed": "billing",
+    "subscription_canceled": "billing",
+    "member_invited": "account_access",
+    "trace_report_completed": "trace_reports",
+    "subnet_registration": "subnet_operations",
+    "subnet_emission_changed": "subnet_operations",
+    "weights_submitted": "subnet_operations",
+    "alpha_market_update": "market_updates",
+    "samu_market_update": "market_updates",
+}
+_MANDATORY_PREFERENCE_TYPES = frozenset({"security", "billing"})
 
-    Disabled (no API key) and failure paths log at warning level and return.
-    """
+
+def filter_recipients_by_preference(
+    db: DbSession | None,
+    tenant_id: str | None,
+    kind: str,
+    recipients: list[str],
+) -> list[str]:
+    """Apply optional per-user notification preferences to tenant messages."""
+    event_type = _PREFERENCE_BY_EMAIL_KIND.get(kind)
+    if db is None or not tenant_id or not event_type or event_type in _MANDATORY_PREFERENCE_TYPES:
+        return recipients
+
+    from tracewarden_api.models import Membership, NotificationPreference, User
+
+    normalized = {recipient.casefold() for recipient in recipients}
+    preference_join = and_(
+        NotificationPreference.tenant_id == tenant_id,
+        NotificationPreference.user_id == User.id,
+        NotificationPreference.event_type == event_type,
+    )
+    rows = db.execute(
+        select(User.email, NotificationPreference.email_enabled)
+        .join(Membership, Membership.user_id == User.id)
+        .outerjoin(NotificationPreference, preference_join)
+        .where(
+            Membership.tenant_id == tenant_id,
+            Membership.status == "active",
+            User.is_active.is_(True),
+            func.lower(User.email).in_(normalized),
+        )
+    ).all()
+    configured = {
+        email.casefold(): enabled for email, enabled in rows if enabled is not None
+    }
+    return [recipient for recipient in recipients if configured.get(recipient.casefold(), True)]
+
+
+def send_async(
+    kind: str,
+    recipients: list[str],
+    ctx: dict[str, Any],
+    *,
+    db: DbSession | None = None,
+    tenant_id: str | None = None,
+) -> None:
+    """Queue durable email when a DB session is available; otherwise send best-effort."""
     settings = get_settings()
-    if not settings.resend_api_key:
-        logger.debug("email %s skipped: RESEND_API_KEY not configured", kind)
+    if str(getattr(settings, "environment", "")).casefold() == "production" and db is None:
+        raise RuntimeError("production email must use the database-backed outbox")
+    if db is not None:
+        queue_email(db, kind, recipients, ctx, tenant_id=tenant_id)
         return
-    targets = _resolve_recipients(recipients)
+    targets = _resolve_recipients(filter_recipients_by_preference(db, tenant_id, kind, recipients))
     if not targets:
         logger.debug("email %s skipped: no recipients", kind)
         return
 
     try:
-        subject, html_body, text_body = render(kind, ctx)
+        safe_ctx = _sanitize_email_context(ctx)
+        subject, html_body, text_body = render(kind, safe_ctx)
     except Exception:  # noqa: BLE001 — template bugs must not break callers
         logger.exception("email %s render failed", kind)
+        return
+
+    if not settings.resend_api_key:
+        logger.debug("email %s skipped: RESEND_API_KEY not configured", kind)
+        return
+    if not settings.email_from.strip():
+        logger.warning("email %s skipped: TRACEWARDEN_EMAIL_FROM not configured", kind)
         return
 
     payload = {
@@ -396,13 +462,12 @@ def send_async(kind: str, recipients: list[str], ctx: dict[str, Any]) -> None:
     reply_to = getattr(settings, "email_reply_to", "").strip()
     if reply_to:
         payload["reply_to"] = reply_to
-    # Every user-facing event is also copied to the platform owner (client
-    # copy), so both sides see the same message. Skipped when the copy address
-    # is already a recipient, and never duplicated in the To header.
-    copy = getattr(settings, "email_always_copy", "").strip()
-    if copy and copy.casefold() not in {t.casefold() for t in targets}:
-        payload["bcc"] = [copy]
-    headers = {"Authorization": f"Bearer {settings.resend_api_key}"}
+    headers = {
+        "Authorization": f"Bearer {settings.resend_api_key}",
+        "Idempotency-Key": _email_dedupe_key(
+            kind, ",".join(sorted(targets, key=str.casefold)), tenant_id, safe_ctx
+        ),
+    }
 
     def _deliver() -> None:
         try:
@@ -414,6 +479,140 @@ def send_async(kind: str, recipients: list[str], ctx: dict[str, Any]) -> None:
             logger.exception("email %s send error", kind)
 
     threading.Thread(target=_deliver, name=f"email-{kind}", daemon=True).start()
+
+
+_SENSITIVE_EMAIL_KEYS = frozenset(
+    {"api_key", "secret", "password", "token", "private_key", "mnemonic", "seed_phrase"}
+)
+
+
+def _sanitize_email_context(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _sanitize_email_context(item)
+            for key, item in value.items()
+            if str(key).casefold() not in _SENSITIVE_EMAIL_KEYS
+        }
+    if isinstance(value, list):
+        return [_sanitize_email_context(item) for item in value]
+    return value
+
+
+def _email_dedupe_key(
+    kind: str,
+    recipient: str,
+    tenant_id: str | None,
+    context: dict[str, Any],
+    event_key: str | None = None,
+) -> str:
+    canonical = json.dumps(
+        {
+            "kind": kind,
+            "recipient": recipient.casefold(),
+            "tenant_id": tenant_id,
+            "event_key": event_key,
+            "context": context if event_key is None else {},
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _enqueue_email(
+    db: DbSession,
+    *,
+    tenant_id: str | None,
+    kind: str,
+    recipients: list[str],
+    subject: str,
+    html_body: str,
+    text_body: str,
+    context: dict[str, Any],
+    idempotency_key: str | None = None,
+) -> int:
+    from tracewarden_api.models import EmailOutbox
+
+    queued_keys = {
+        row.dedupe_key for row in db.new if isinstance(row, EmailOutbox)
+    }
+    queued = 0
+    for recipient in dict.fromkeys(address.casefold() for address in recipients):
+        dedupe_key = _email_dedupe_key(kind, recipient, tenant_id, context, idempotency_key)
+        if dedupe_key in queued_keys:
+            continue
+        exists = db.scalar(select(EmailOutbox.id).where(EmailOutbox.dedupe_key == dedupe_key))
+        if exists:
+            continue
+        db.add(
+            EmailOutbox(
+                tenant_id=tenant_id,
+                kind=kind,
+                recipient=recipient,
+                subject=subject,
+                html_body=html_body,
+                text_body=text_body,
+                dedupe_key=dedupe_key,
+                idempotency_key=f"tracewarden-{dedupe_key}",
+                status="pending",
+                attempt_count=0,
+                available_at=datetime.now(UTC),
+            )
+        )
+        queued_keys.add(dedupe_key)
+        queued += 1
+    return queued
+
+
+def queue_email(
+    db: DbSession,
+    kind: str,
+    recipients: list[str],
+    ctx: dict[str, Any],
+    *,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
+) -> int:
+    """Render and queue messages in the caller's domain transaction."""
+    targets = _resolve_recipients(filter_recipients_by_preference(db, tenant_id, kind, recipients))
+    if not targets:
+        return 0
+    safe_context = _sanitize_email_context(ctx)
+    try:
+        subject, html_body, text_body = render(kind, safe_context)
+    except Exception:  # noqa: BLE001 - malformed templates must not break the event
+        logger.exception("email %s render failed", kind)
+        return 0
+    return _enqueue_email(
+        db,
+        tenant_id=tenant_id,
+        kind=kind,
+        recipients=targets,
+        subject=subject,
+        html_body=html_body,
+        text_body=text_body,
+        context=safe_context,
+        idempotency_key=idempotency_key,
+    )
+
+
+def process_email_outbox_batch(session_factory, settings=None) -> int:
+    """Claim and deliver a batch; retries are bounded and provider-idempotent."""
+    settings = settings or get_settings()
+    if not settings.resend_api_key or not settings.email_from.strip():
+        return 0
+    from tracewarden_api.services.email_outbox import ResendEmailTransport, process_due_emails
+
+    transport = ResendEmailTransport(settings.resend_api_key)
+    return process_due_emails(
+        session_factory,
+        transport=transport,
+        max_attempts=settings.email_outbox_max_attempts,
+        batch_size=settings.email_outbox_batch_size,
+        sender=settings.email_from,
+        reply_to=settings.email_reply_to,
+    )
 
 
 def billing_recipients(db: DbSession, tenant_id: str) -> list[str]:
@@ -436,12 +635,55 @@ def billing_recipients(db: DbSession, tenant_id: str) -> list[str]:
     return list(rows)
 
 
-def owner_notify(kind: str, ctx: dict[str, Any]) -> None:
-    """Send a platform-owner notification (access requests, provisioning,
-    security events). No-op when TRACEWARDEN_OWNER_NOTIFY_EMAIL is unset."""
+_OWNER_PRIVATE_KEYS = frozenset(
+    {"contact_email", "email", "actor_email", "intended_use", "user_id", "api_key", "secret", "password", "token"}
+)
+
+
+def _sanitize_owner_context(ctx: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: _sanitize_email_context(value)
+        for key, value in ctx.items()
+        if str(key).casefold() not in _OWNER_PRIVATE_KEYS
+    }
+
+
+def owner_notify(
+    kind_or_db: str | DbSession,
+    ctx_or_kind: dict[str, Any] | str,
+    payload: dict[str, Any] | None = None,
+    *,
+    db: DbSession | None = None,
+    tenant_id: str | None = None,
+    idempotency_key: str | None = None,
+) -> int:
+    """Queue a redacted platform-owner notice; no-op without an owner address."""
+    if isinstance(kind_or_db, DbSession):
+        db = kind_or_db
+        if not isinstance(ctx_or_kind, str) or payload is None:
+            raise TypeError("owner_notify(session, kind, context) requires a kind and context")
+        kind = ctx_or_kind
+        ctx = payload
+    else:
+        kind = kind_or_db
+        if not isinstance(ctx_or_kind, dict):
+            raise TypeError("owner_notify(kind, context) requires an email context")
+        ctx = ctx_or_kind
+
     settings = get_settings()
     target = settings.owner_notify_email.strip()
     if not target:
         logger.debug("owner_notify %s skipped: no owner email configured", kind)
-        return
-    send_async(kind, [target], ctx)
+        return 0
+    safe_context = _sanitize_owner_context(ctx)
+    if db is not None:
+        return queue_email(
+            db,
+            kind,
+            [target],
+            safe_context,
+            tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
+        )
+    send_async(kind, [target], safe_context)
+    return 1

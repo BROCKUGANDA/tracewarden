@@ -33,6 +33,16 @@ services:
         sync: false
       - key: TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY
         sync: false
+      - key: TRACEWARDEN_RESEND_API_KEY
+        sync: false
+      - key: TRACEWARDEN_EMAIL_FROM
+        sync: false
+      - key: TRACEWARDEN_EMAIL_REPLY_TO
+        sync: false
+      - key: TRACEWARDEN_OWNER_NOTIFY_EMAIL
+        sync: false
+      - key: TRACEWARDEN_PUBLIC_APP_URL
+        sync: false
   - type: web
     name: tracewarden-web
     runtime: node

@@ -108,8 +108,13 @@ def invite_member(
         "role": role.slug,
         "actor_email": principal.user.email,
     }
-    email_service.send_async("member_invited", [user.email], invite_ctx)
-    email_service.owner_notify("member_invited", invite_ctx)
+    email_service.send_async(
+        "member_invited", [user.email], invite_ctx, db=session, tenant_id=principal.tenant_id
+    )
+    email_service.owner_notify(
+        "member_invited", invite_ctx, db=session, tenant_id=principal.tenant_id
+    )
+    session.commit()
     return _member_out(membership, user, role)
 
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -89,3 +91,43 @@ def test_s3_seam_is_documented_failure(settings):
     with pytest.raises(IngestionFailure) as info:
         build_storage(settings)
     assert "seam" in info.value.detail
+
+
+def test_atomic_writes_use_unique_temp_files_across_replicas(tmp_path, monkeypatch):
+    import tracewarden_ingestion.storage as storage_module
+
+    storage = LocalFilesystemStorage(tmp_path)
+    open_barrier = threading.Barrier(2)
+    replace_barrier = threading.Barrier(2)
+    observed_temp_paths = []
+    observed_lock = threading.Lock()
+    real_open = open
+    real_replace = storage_module.os.replace
+
+    monkeypatch.setattr(storage, "_writer_identity", lambda: "101-202")
+
+    def synchronized_open(path, mode="r", *args, **kwargs):
+        if ".tmp-" in str(path):
+            with observed_lock:
+                observed_temp_paths.append(str(path))
+            open_barrier.wait(timeout=2)
+        return real_open(path, mode, *args, **kwargs)
+
+    def synchronized_replace(source, destination):
+        replace_barrier.wait(timeout=2)
+        return real_replace(source, destination)
+
+    monkeypatch.setattr(storage_module, "open", synchronized_open, raising=False)
+    monkeypatch.setattr(storage_module.os, "replace", synchronized_replace)
+    payloads = (b"same-content" * 512, b"same-content" * 512)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(
+            pool.map(lambda payload: storage.put("tenant/trace/artifact.json", payload), payloads)
+        )
+
+    assert len({path for path in observed_temp_paths}) == 2
+    assert {result.sha256 for result in results} == {
+        hashlib.sha256(payload).hexdigest() for payload in payloads
+    }
+    assert storage.get("tenant/trace/artifact.json") in payloads

@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import threading
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -83,17 +84,43 @@ class LocalFilesystemStorage:
             raise IngestionFailure(IngestionErrorCode.MALFORMED_EVENT, "empty storage key")
         return self.root.joinpath(*parts)
 
+    @staticmethod
+    def _writer_identity() -> str:
+        return f"{os.getpid()}-{threading.get_ident()}"
+
+    @staticmethod
+    def _matches_existing(path: Path, size: int, digest: str) -> bool:
+        try:
+            if path.stat().st_size != size:
+                return False
+            existing_digest = hashlib.sha256()
+            with path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(64 * 1024), b""):
+                    existing_digest.update(chunk)
+            return existing_digest.hexdigest() == digest
+        except OSError:
+            return False
+
     def put(self, key: str, data: bytes) -> StoredArtifact:
         path = self._path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}-{threading.get_ident()}")
+        tmp = path.with_name(
+            f".{path.name}.tmp-{self._writer_identity()}-{uuid.uuid4().hex}"
+        )
         digest = sha256_hex(data)
         try:
             with open(tmp, "wb") as handle:
                 handle.write(data)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(tmp, path)
+            try:
+                os.replace(tmp, path)
+            except PermissionError:
+                # Windows and some shared filesystems can reject concurrent
+                # renames to one content-addressed destination. Treat a
+                # byte-identical winner as the successful idempotent write.
+                if not self._matches_existing(path, len(data), digest):
+                    raise
         finally:
             if tmp.exists():
                 try:

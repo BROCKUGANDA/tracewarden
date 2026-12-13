@@ -77,7 +77,14 @@ def main(argv: list[str] | None = None) -> int:
 
     host = args.host if getattr(args, "host", None) else settings.host
     port = args.port if getattr(args, "port", None) else settings.port
-    uvicorn.run(create_app(settings), host=host, port=port)
+    settings.validate_bind_host(host)
+    tls_options = {}
+    if settings.tls_cert_file and settings.tls_key_file:
+        tls_options = {
+            "ssl_certfile": str(settings.tls_cert_file),
+            "ssl_keyfile": str(settings.tls_key_file),
+        }
+    uvicorn.run(create_app(settings), host=host, port=port, **tls_options)
     return 0
 
 

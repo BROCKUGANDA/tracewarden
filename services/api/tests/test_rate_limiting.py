@@ -59,6 +59,7 @@ def test_production_requires_authenticated_shared_redis_backend() -> None:
         Settings(
             _env_file=None,
             environment="production",
+            public_app_url="https://tracewarden.test",
             webhook_secret_encryption_key="x" * 32,
         )
 
@@ -66,6 +67,7 @@ def test_production_requires_authenticated_shared_redis_backend() -> None:
         Settings(
             _env_file=None,
             environment="production",
+            public_app_url="https://tracewarden.test",
             rate_limit_backend="redis",
             redis_url="redis://redis:6379/0",
             webhook_secret_encryption_key="x" * 32,
@@ -74,9 +76,11 @@ def test_production_requires_authenticated_shared_redis_backend() -> None:
     settings = Settings(
         _env_file=None,
         environment="production",
+        public_app_url="https://tracewarden.test",
         rate_limit_backend="redis",
         redis_url="redis://:secret@redis:6379/0",
         webhook_secret_encryption_key="x" * 32,
         webhook_signing_secret="managed-test-signing-secret",
+        payment_provider="paystack",
     )
     assert settings.rate_limit_backend == "redis"

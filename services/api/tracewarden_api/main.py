@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import FastAPI
@@ -60,6 +63,44 @@ def bootstrap_plans(factory: Any, settings: Settings) -> None:
         session.commit()
 
 
+logger = logging.getLogger(__name__)
+
+
+def expire_lapsed_subscriptions(factory: Any, now: datetime | None = None) -> int:
+    """Apply time-based expiries (ended trials, lapsed canceled periods).
+
+    Without this sweep a trial that has ended keeps ``status='trialing'`` and
+    therefore keeps serving: enforcement reads the stored status. Returns the
+    number of subscriptions that changed.
+    """
+    from tracewarden_api.commercial.subscriptions import expire_due
+
+    with factory() as session:
+        changed = expire_due(session, now or datetime.now(UTC))
+        session.commit()
+        return len(changed)
+
+
+async def _expiry_loop(factory: Any, interval_seconds: float) -> None:
+    while True:
+        await asyncio.sleep(interval_seconds)
+        try:
+            expire_lapsed_subscriptions(factory)
+        except Exception:  # noqa: BLE001 - the loop must survive a bad sweep
+            logger.exception("subscription expiry sweep failed")
+
+
+async def _email_outbox_loop(factory: Any, settings: Settings) -> None:
+    from tracewarden_api.services.email import process_email_outbox_batch
+
+    while True:
+        try:
+            await asyncio.to_thread(process_email_outbox_batch, factory, settings)
+        except Exception:  # noqa: BLE001 - delivery errors must not stop API serving
+            logger.exception("email outbox worker failed")
+        await asyncio.sleep(settings.email_outbox_interval_seconds)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     engine = create_db_engine(settings)
@@ -73,16 +114,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        expiry_task: asyncio.Task[None] | None = None
+        email_task: asyncio.Task[None] | None = None
         try:
             # Fail startup rather than serving production requests without the
             # shared quota backend.
             rate_limiter.ping()
             bootstrap_roles(session_factory)
             bootstrap_plans(session_factory, settings)
+            # Expire ended trials at startup, then keep sweeping while serving
+            # so a lapsed trial loses its entitlements without a restart.
+            expire_lapsed_subscriptions(session_factory)
+            if settings.subscription_expiry_interval_seconds > 0:
+                expiry_task = asyncio.create_task(
+                    _expiry_loop(session_factory, settings.subscription_expiry_interval_seconds)
+                )
+            if settings.resend_api_key and settings.email_from.strip():
+                email_task = asyncio.create_task(_email_outbox_loop(session_factory, settings))
             yield
         finally:
+            if email_task is not None:
+                email_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await email_task
+            if expiry_task is not None:
+                expiry_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await expiry_task
             rate_limiter.close()
             engine.dispose()
+
 
     app = FastAPI(
         title="TRACEWARDEN API",

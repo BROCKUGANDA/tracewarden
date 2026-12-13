@@ -23,7 +23,7 @@ import calendar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from tracewarden_api.commercial.plans import (
@@ -202,6 +202,45 @@ def change_plan(
     return subscription
 
 
+def resubscribe(
+    session: Session,
+    subscription: Subscription,
+    plan: SubscriptionPlan,
+    now: datetime,
+    *,
+    interval: str = "monthly",
+    seats: int = 1,
+) -> Subscription:
+    """Reopen an expired subscription in place after a new checkout.
+
+    ``expired`` is terminal for the state machine, so this deliberately resets
+    the row instead of transitioning: a tenant has exactly one subscription
+    row (unique ``tenant_id``), and a lapsed trial must be able to upgrade or
+    pay rather than dead-end. No new trial is granted.
+    """
+    if subscription.status != EXPIRED:
+        raise ProblemError(
+            409, "not-expired", "Conflict", detail="Only an expired subscription is re-subscribed."
+        )
+    if interval not in ("monthly", "annual"):
+        raise ProblemError(422, "invalid-interval", "Invalid interval", detail=interval)
+    subscription.plan_slug = plan.slug
+    subscription.plan_version = plan.version
+    subscription.status = ACTIVE
+    subscription.billing_interval = interval
+    subscription.seats = seats
+    subscription.trial_ends_at = None
+    subscription.current_period_start = now
+    subscription.current_period_end = next_period_end(now, interval)
+    subscription.cancel_at_period_end = False
+    subscription.canceled_at = None
+    subscription.ended_at = None
+    subscription.past_due_since = None
+    subscription.dunning_attempts = 0
+    subscription.updated_at = now
+    return subscription
+
+
 def mark_payment_succeeded(
     session: Session, subscription: Subscription, now: datetime
 ) -> Subscription:
@@ -281,10 +320,24 @@ def uncancel(subscription: Subscription, now: datetime) -> Subscription:
 def expire_due(session: Session, now: datetime) -> list[Subscription]:
     """Apply time-based expiries: ended trials and canceled periods that lapsed.
 
-    Returns the subscriptions that changed.
+    The time filters run in SQL so the sweep only loads rows that can actually
+    expire, however many live trials the table holds. Returns the
+    subscriptions that changed.
     """
     rows = session.scalars(
-        select(Subscription).where(Subscription.status.in_((TRIALING, CANCELED)))
+        select(Subscription).where(
+            or_(
+                and_(
+                    Subscription.status == TRIALING,
+                    Subscription.trial_ends_at.is_not(None),
+                    Subscription.trial_ends_at <= now,
+                ),
+                and_(
+                    Subscription.status == CANCELED,
+                    Subscription.current_period_end <= now,
+                ),
+            )
+        )
     ).all()
     changed: list[Subscription] = []
     for subscription in rows:
@@ -356,6 +409,7 @@ __all__ = [
     "mark_payment_succeeded",
     "next_period_end",
     "require_subscription",
+    "resubscribe",
     "snapshot",
     "start_subscription",
     "transition",

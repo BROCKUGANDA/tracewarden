@@ -93,6 +93,8 @@ def create_credential(
                 "organization_name": principal.org.name,
                 "actor_email": principal.user.email,
             },
+            db=session,
+            tenant_id=principal.tenant_id,
         )
     except Exception:  # noqa: BLE001 — email is best-effort
         pass
@@ -106,7 +108,10 @@ def create_credential(
             "organization_name": principal.org.name,
             "actor_email": principal.user.email,
         },
+        db=session,
+        tenant_id=principal.tenant_id,
     )
+    session.commit()
     base = ApiCredentialOut.model_validate(credential)
     return ApiCredentialCreated(**base.model_dump(), api_key=raw_key)
 
@@ -146,8 +151,13 @@ def revoke_credential(
     }
     try:
         recipients = email_service.billing_recipients(session, principal.tenant_id)
-        email_service.send_async("credential_revoked", recipients, ctx)
+        email_service.send_async(
+            "credential_revoked", recipients, ctx, db=session, tenant_id=principal.tenant_id
+        )
     except Exception:  # noqa: BLE001 — email is best-effort
         pass
-    email_service.owner_notify("credential_revoked", ctx)
+    email_service.owner_notify(
+        "credential_revoked", ctx, db=session, tenant_id=principal.tenant_id
+    )
+    session.commit()
     return ApiCredentialOut.model_validate(credential)

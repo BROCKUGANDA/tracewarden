@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -37,6 +38,8 @@ class Settings(BaseSettings):
 
     # Comma-separated origins for CORS. "*" is never honored (see cors_origin_list).
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
+    # Public web origin used for links in transactional email.
+    public_app_url: str = "http://localhost:3000"
 
     # Per-identity request limit (fixed one-minute window) on /api/* routes.
     # A tenant-wide bucket also applies after successful authentication. 0 disables.
@@ -55,6 +58,7 @@ class Settings(BaseSettings):
     trace_ingestion_max_response_bytes: int = Field(
         default=16 * 1024 * 1024, ge=1024, le=64 * 1024 * 1024
     )
+    trace_ingestion_ca_bundle: str = ""
 
     # API-key lifecycle
     api_key_prefix_length: int = 8
@@ -72,6 +76,10 @@ class Settings(BaseSettings):
 
     # Commercial platform
     default_plan_slug: str = "research"
+    # Seconds between subscription expiry sweeps (ended trials, lapsed
+    # cancellations). 0 disables the background loop; the sweep still runs at
+    # startup.
+    subscription_expiry_interval_seconds: float = Field(default=300.0, ge=0)
     # Path to the plan catalog; empty means the packaged config/plans.yaml.
     plan_catalog_path: str = ""
     # Secret used to sign/verify payment-provider webhooks (HMAC-SHA256).
@@ -105,29 +113,40 @@ class Settings(BaseSettings):
     # still render so tests can assert on content without network access.
     resend_api_key: str = Field(default="", repr=False)  # re_...; server-side only, never client
     # The From address must belong to a domain verified in Resend.
-    email_from: str = "SAMURAI - TRACEWARDEN <noreply@aiazimara.com>"
-    # Replies go to the platform owner's inbox, not to noreply.
-    email_reply_to: str = "otemaach@gmail.com"
-    # Blind copy of every transactional email (user + client copies). Set to
-    # empty to disable.
-    email_always_copy: str = "otemaach@gmail.com"
+    email_from: str = ""
+    # Optional support inbox; leave unset to use the verified sender address.
+    email_reply_to: str = ""
     # Comma-separated override for recipient routing in non-production (all
     # mail goes here when set, so staging never emails real users).
     email_override_recipient: str = ""
     # Platform-owner notifications (access requests, provisioning outcomes,
     # security events). Empty disables owner-notify sends.
-    owner_notify_email: str = "otemaach@gmail.com"
+    owner_notify_email: str = ""
+    email_outbox_interval_seconds: float = Field(default=5.0, ge=0.1, le=60.0)
+    email_outbox_batch_size: int = Field(default=20, ge=1, le=100)
+    email_outbox_max_attempts: int = Field(default=5, ge=1, le=10)
     # Shared secret for the access-request provisioning API. When unset the
     # provisioning endpoints answer 503 (provisioning disabled).
     provision_token: str = Field(default="", repr=False)
 
     @model_validator(mode="after")
     def validate_security_runtime_settings(self) -> Settings:
-        if self.environment == "production" and self.payment_provider == "local":
+        app_url = urlsplit(self.public_app_url)
+        if (
+            app_url.scheme not in {"http", "https"}
+            or not app_url.hostname
+            or app_url.username
+            or app_url.password
+            or app_url.query
+            or app_url.fragment
+        ):
             raise ValueError(
-                "payment_provider must not be 'local' in production; configure "
-                "a real provider (paystack/dodo) or disable billing"
+                "TRACEWARDEN_PUBLIC_APP_URL must be an HTTP(S) URL without credentials, query, or fragment."
             )
+        if self.environment.casefold() == "production" and app_url.scheme != "https":
+            raise ValueError("TRACEWARDEN_PUBLIC_APP_URL must use HTTPS in production.")
+        if self.resend_api_key and not self.email_from.strip():
+            raise ValueError("TRACEWARDEN_EMAIL_FROM is required when Resend is configured.")
         # PaaS URLs (Render etc.) use postgresql://, which SQLAlchemy maps to
         # the psycopg2 dialect; this deployment installs psycopg v3 via the
         # `postgres` extra, so pin the +psycopg dialect explicitly.
@@ -236,6 +255,25 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "TRACEWARDEN_TRACE_INGESTION_URL must be an origin without credentials or a path."
                 )
+            if (
+                self.environment.casefold() == "production"
+                and ingestion_url.scheme != "https"
+            ):
+                raise ValueError(
+                    "TRACEWARDEN_TRACE_INGESTION_URL must use HTTPS in production."
+                )
+            if self.environment.casefold() == "production":
+                if not self.trace_ingestion_ca_bundle or not Path(
+                    self.trace_ingestion_ca_bundle
+                ).is_file():
+                    raise ValueError(
+                        "TRACEWARDEN_TRACE_INGESTION_CA_BUNDLE must reference a mounted CA file in production."
+                    )
+        if self.environment.casefold() == "production" and self.payment_provider == "local":
+            raise ValueError(
+                "payment_provider must not be 'local' in production; configure "
+                "a real provider (paystack/dodo) or disable billing"
+            )
         return self
 
     @property

@@ -6,9 +6,9 @@ POST /api/v1/access-requests/{id}/provision
                                         owner-only: approve + provision
 
 Provisioning creates the organization, the owner user, the owner membership
-and the owner API credential, then emails a welcome containing the
-credential (shown once) and notifies the platform owner. The endpoints are
-guarded by a shared provisioning token (TRACEWARDEN_PROVISION_TOKEN) rather
+and the owner API credential. The bootstrap credential is returned once in
+the token-protected HTTPS response, never in email. The endpoints are guarded
+by a shared provisioning token (TRACEWARDEN_PROVISION_TOKEN) rather
 than a tenant API key: the requester has no workspace yet, and the platform
 owner is a person, not a tenant. When the token is unset provisioning is
 disabled (503) — the safe default.
@@ -19,7 +19,7 @@ from __future__ import annotations
 import secrets
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -89,7 +89,8 @@ class ProvisionOut(BaseModel):
     request: AccessRequestOut
     tenant_id: str
     credential_prefix: str
-    welcome_email_sent: bool
+    bootstrap_api_key: str = Field(repr=False)
+    welcome_email_queued: bool
 
 
 def _require_provision_token(
@@ -185,12 +186,15 @@ def submit_access_request(
             "intended_use": row.intended_use,
             "created_at": row.created_at.strftime("%d %b %Y %H:%M UTC"),
         },
+        db=session,
     )
     email_service.send_async(
         "access_request_confirmation",
         [row.contact_email],
         {"organization_name": row.organization_name, "contact_email": row.contact_email},
+        db=session,
     )
+    session.commit()
     return AccessRequestOut.of(row)
 
 
@@ -213,11 +217,14 @@ def list_access_requests(
 def provision_access_request(
     request_id: str,
     http_request: Request,
+    response: Response,
     x_provision_token: str | None = Header(default=None),
     settings: Settings = Depends(get_settings_dep),
     session: Session = Depends(get_db),
 ) -> ProvisionOut:
     _require_provision_token(settings, x_provision_token)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     row = session.get(AccessRequest, request_id)
     if row is None:
         raise ProblemError(404, "unknown-request", "Not Found", detail="No such access request.")
@@ -273,16 +280,17 @@ def provision_access_request(
     )
     session.commit()
 
-    # Welcome email carries the credential (shown once) — the bootstrap
-    # delivery path. Owner gets a provisioning notice.
+    # Email is a notification only; the secret is returned once to the
+    # authenticated provisioning operator below.
     email_service.send_async(
         "welcome_provisioned",
         [row.contact_email],
         {
             "organization_name": org.name,
             "plan_name": "Developer",
-            "api_key": raw_key,
         },
+        db=session,
+        tenant_id=org.id,
     )
     email_service.owner_notify(
         "provisioned_notice",
@@ -293,12 +301,16 @@ def provision_access_request(
             "prefix": credential.prefix,
             "tenant_id": org.id,
         },
+        db=session,
+        tenant_id=org.id,
     )
+    session.commit()
     return ProvisionOut(
         request=AccessRequestOut.of(row),
         tenant_id=org.id,
         credential_prefix=credential.prefix,
-        welcome_email_sent=bool(settings.resend_api_key),
+        bootstrap_api_key=raw_key,
+        welcome_email_queued=True,
     )
 
 

@@ -1,51 +1,125 @@
 "use client";
 
+import Link from "next/link";
+import { useMemo } from "react";
 import { SourceLabel } from "@/components/data/source-label";
 import { OfflineBanner } from "@/components/data/offline-banner";
 import { Chart } from "@/components/charts/chart";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { BILLING_SUMMARY } from "@/lib/api";
 import { metricSource } from "@/lib/api-source";
-import { useApiStatus, useUsage } from "@/lib/use-api";
+import { useApiStatus, useSubscription, useUsage } from "@/lib/use-api";
 import { formatNumber, utcStamp } from "@/lib/utils";
 import type { EChartsOption } from "echarts";
+
+/** Metrics with a plan quota, in the order the API meters them. */
+const QUOTA_METRICS = ["analyses", "ingestions", "exports"] as const;
+
+const INACTIVE_STATUSES = new Set(["expired", "canceled"]);
 
 export function UsageBillingView() {
   const apiStatus = useApiStatus();
   const usage = useUsage(apiStatus);
+  const subscription = useSubscription(apiStatus);
   const rows = usage.data?.items ?? [];
+  const live = subscription.data;
 
-  const usageOption: EChartsOption = {
-    grid: { left: 48, right: 50, top: 28, bottom: 24 },
-    tooltip: { trigger: "axis" },
-    legend: { top: 0, right: 0 },
-    xAxis: { type: "category", data: rows.map((u) => u.day.slice(5)) },
-    yAxis: [
-      { type: "value", name: "requests", nameTextStyle: { fontSize: 10 } },
-      { type: "value", name: "traces", nameTextStyle: { fontSize: 10 }, splitLine: { show: false } },
-    ],
-    series: [
-      { name: "API requests", type: "bar", data: rows.map((u) => u.apiRequests), itemStyle: { color: "#5798FF" }, barMaxWidth: 24 },
-      { name: "Traces ingested", type: "line", yAxisIndex: 1, smooth: true, data: rows.map((u) => u.tracesIngested), lineStyle: { color: "#37D9D0" }, itemStyle: { color: "#37D9D0" } },
-    ],
-  };
+  // The chart option is a fresh object each render; without memoizing, the
+  // ECharts wrapper re-initializes the chart on every keystroke of unrelated state.
+  const usageOption: EChartsOption = useMemo(
+    () => ({
+      grid: { left: 48, right: 50, top: 28, bottom: 24 },
+      tooltip: { trigger: "axis" },
+      legend: { top: 0, right: 0 },
+      xAxis: { type: "category", data: rows.map((u) => u.day.slice(5)) },
+      yAxis: [
+        { type: "value", name: "requests", nameTextStyle: { fontSize: 10 } },
+        { type: "value", name: "traces", nameTextStyle: { fontSize: 10 }, splitLine: { show: false } },
+      ],
+      series: [
+        { name: "API requests", type: "bar", data: rows.map((u) => u.apiRequests), itemStyle: { color: "#5798FF" }, barMaxWidth: 24 },
+        { name: "Traces ingested", type: "line", yAxisIndex: 1, smooth: true, data: rows.map((u) => u.tracesIngested), lineStyle: { color: "#37D9D0" }, itemStyle: { color: "#37D9D0" } },
+      ],
+    }),
+    [rows],
+  );
+
+  const summary: [string, string][] = live
+    ? [
+        ["Plan", live.plan],
+        ["Status", live.status],
+        ["Seats", String(live.seats)],
+        [
+          live.trialDaysLeft !== null ? "Trial ends" : "Period ends",
+          utcStamp(live.trialEndsAt ?? live.periodEnd).slice(0, 10),
+        ],
+      ]
+    : [
+        ["Plan", BILLING_SUMMARY.plan],
+        ["Seats", `${BILLING_SUMMARY.seats} / ${BILLING_SUMMARY.seatLimit}`],
+        ["Monthly base", formatNumber(BILLING_SUMMARY.monthlyUsd, "usd")],
+        ["Next invoice", formatNumber(BILLING_SUMMARY.nextInvoiceUsd, "usd")],
+      ];
+
+  const trialEnded = live !== undefined && INACTIVE_STATUSES.has(live.status);
+  const trialDaysLeft = live?.trialDaysLeft ?? null;
 
   return (
     <div>
       <OfflineBanner />
       <div className="mb-3 flex flex-wrap gap-2">
         <SourceLabel source={metricSource(apiStatus, "/api/v1/usage/summary")} />
-        <SourceLabel source={metricSource(undefined, "billing/summary")} />
+        <SourceLabel source={metricSource(apiStatus, "/api/v1/billing/subscription")} />
       </div>
 
+      {trialEnded && (
+        <div
+          className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-severity-high/50 bg-severity-high/5 px-4 py-3 text-[12px]"
+          role="alert"
+        >
+          <span className="font-medium text-severity-high">Your free trial has ended</span>
+          <span className="text-muted">
+            Analyses, trace ingestion and exports are paused until you upgrade to a paid plan.
+            Your data is kept.
+          </span>
+          <Link
+            href="/signup"
+            className="ml-auto rounded bg-signal/90 px-3 py-1.5 text-[11.5px] font-medium text-obsidian-950 hover:bg-signal"
+          >
+            Upgrade
+          </Link>
+        </div>
+      )}
+
+      {!trialEnded && trialDaysLeft !== null && (
+        <div
+          className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-signal/40 bg-signal/5 px-4 py-2.5 text-[12px]"
+          role="status"
+        >
+          <span className="font-medium text-signal">Free trial</span>
+          <span className="text-muted">
+            {trialDaysLeft === 0 ? "Ends today" : `${trialDaysLeft} day${trialDaysLeft === 1 ? "" : "s"} left`} ·
+            full platform access on the {live?.plan} plan
+          </span>
+          <Link
+            href="/signup"
+            className="ml-auto rounded border border-hairline px-2.5 py-1 text-[11.5px] text-secondary hover:bg-obsidian-800"
+          >
+            Upgrade
+          </Link>
+        </div>
+      )}
+
+      {subscription.isError && (
+        <p className="mb-4 text-[12px] text-severity-high" role="alert">
+          Could not read the subscription: {(subscription.error as Error).message}
+        </p>
+      )}
+
       <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          ["Plan", BILLING_SUMMARY.plan],
-          ["Seats", `${BILLING_SUMMARY.seats} / ${BILLING_SUMMARY.seatLimit}`],
-          ["Monthly base", formatNumber(BILLING_SUMMARY.monthlyUsd, "usd")],
-          ["Next invoice", formatNumber(BILLING_SUMMARY.nextInvoiceUsd, "usd")],
-        ].map(([k, v]) => (
+        {summary.map(([k, v]) => (
           <Card key={k}>
             <CardContent className="py-3">
               <p className="text-[10.5px] uppercase tracking-wider text-muted">{k}</p>
@@ -54,6 +128,42 @@ export function UsageBillingView() {
           </Card>
         ))}
       </div>
+
+      {live && (
+        <Card className="mb-4">
+          <CardHeader>
+            <div>
+              <CardTitle>Plan limits</CardTitle>
+              <CardDescription>
+                Metered against this billing period, from the API&rsquo;s entitlements.
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-3">
+            {QUOTA_METRICS.map((metric) => {
+              const limit = live.quotas[metric];
+              const used = live.usage[metric] ?? 0;
+              const pct = limit === null || limit === undefined || limit === 0 ? 0 : Math.min(100, Math.round((used / limit) * 100));
+              return (
+                <div key={metric}>
+                  <div className="flex items-baseline justify-between text-[11.5px]">
+                    <span className="capitalize text-muted">{metric}</span>
+                    <span className="tabular">
+                      {used.toLocaleString()} / {limit === null || limit === undefined ? "unlimited" : limit.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-obsidian-800" aria-hidden>
+                    <div
+                      className={pct >= 90 ? "h-full bg-severity-high" : "h-full bg-signal"}
+                      style={{ width: `${limit === null || limit === undefined ? 0 : pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="mb-4">
         <CardHeader>
@@ -73,7 +183,10 @@ export function UsageBillingView() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Usage records</CardTitle>
+          <div className="flex items-center gap-2">
+            <CardTitle>Usage records</CardTitle>
+            {usage.data?.isFallback ? <Badge variant="outline">demo data</Badge> : null}
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <Table className="rounded-none border-0">

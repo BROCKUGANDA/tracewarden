@@ -30,7 +30,7 @@ export { demoBenignTrace, demoSuspiciousEventIds, demoTrace };
 /* Provenance                                                          */
 /* ------------------------------------------------------------------ */
 
-export type DataMode = "simulated" | "live";
+export type DataMode = "simulated" | "live" | "unavailable";
 
 export interface MetricSource {
   /** Human readable source, e.g. "tracewarden-api/subnet/overview". */
@@ -1383,16 +1383,31 @@ export interface NotificationSetting {
   id: string;
   label: string;
   description: string;
-  channel: "email" | "slack" | "webhook";
+  channel: "email";
   enabled: boolean;
 }
 
+export interface NotificationPreferenceItem {
+  event_type: string;
+  label: string;
+  description: string;
+  email_enabled: boolean;
+  mandatory: boolean;
+}
+
+export interface NotificationPreferencesResponse {
+  recipient_email: string;
+  items: NotificationPreferenceItem[];
+}
+
 export const NOTIFICATION_SETTINGS: NotificationSetting[] = [
-  { id: "n_crit", label: "Critical findings", description: "Immediately when a critical finding is verified.", channel: "email", enabled: true },
-  { id: "n_incident", label: "Incident opened", description: "When an incident is opened or reassigned.", channel: "slack", enabled: true },
-  { id: "n_benchmark", label: "Benchmark completed", description: "When a benchmark run finishes.", channel: "email", enabled: false },
-  { id: "n_weights", label: "Weights set", description: "When a validator sets weights.", channel: "webhook", enabled: false },
-  { id: "n_weekly", label: "Weekly digest", description: "Summary of network and security activity.", channel: "email", enabled: true },
+  { id: "security", label: "Security alerts", description: "Account security and access-protection events.", channel: "email", enabled: true },
+  { id: "billing", label: "Billing and subscriptions", description: "Invoices, payment changes, and subscription status.", channel: "email", enabled: true },
+  { id: "account_access", label: "Account access", description: "Membership invitations and workspace access changes.", channel: "email", enabled: true },
+  { id: "trace_reports", label: "Trace and report activity", description: "When an analysis or requested report completes.", channel: "email", enabled: true },
+  { id: "subnet_operations", label: "Subnet operations", description: "Confirmed subnet registration, emission, and weight outcomes.", channel: "email", enabled: true },
+  { id: "market_updates", label: "Market status updates", description: "Verified Alpha and SAMU market-status changes.", channel: "email", enabled: true },
+  { id: "weekly_digest", label: "Weekly digest", description: "A summary of security and workspace activity.", channel: "email", enabled: true },
 ];
 
 export interface PrivacySetting {
@@ -1482,6 +1497,13 @@ export interface TracewardenApi {
   listWebhooks(): Promise<unknown[]>;
   listBenchmarkDatasets(): Promise<Page<unknown>>;
   getUsageSummary(): Promise<unknown>;
+  getSubscription(): Promise<unknown>;
+  getEntitlements(): Promise<unknown>;
+  getNotificationPreferences(): Promise<NotificationPreferencesResponse>;
+  updateNotificationPreference(
+    eventType: string,
+    emailEnabled: boolean,
+  ): Promise<NotificationPreferenceItem>;
 }
 
 export interface Page<T> {
@@ -1563,6 +1585,27 @@ export const MOCK_API: TracewardenApi = {
   listFindings: async () => DEMO_FINDINGS,
   listWebhooks: async () => WEBHOOKS,
   listBenchmarkDatasets: async () => ({ items: BENCHMARK_RUNS, total: BENCHMARK_RUNS.length, limit: BENCHMARK_RUNS.length, offset: 0 }),
+  getNotificationPreferences: async () => ({
+    recipient_email: "demo@example.test",
+    items: NOTIFICATION_SETTINGS.map((setting) => ({
+      event_type: setting.id,
+      label: setting.label,
+      description: setting.description,
+      email_enabled: setting.enabled,
+      mandatory: setting.id === "security" || setting.id === "billing",
+    })),
+  }),
+  updateNotificationPreference: async (eventType, emailEnabled) => {
+    const setting = NOTIFICATION_SETTINGS.find((item) => item.id === eventType);
+    if (!setting) throw new Error("Unknown notification event");
+    return {
+      event_type: setting.id,
+      label: setting.label,
+      description: setting.description,
+      email_enabled: emailEnabled || setting.id === "security" || setting.id === "billing",
+      mandatory: setting.id === "security" || setting.id === "billing",
+    };
+  },
   getUsageSummary: async () => ({
     period_start: OBSERVATION_WINDOW.from,
     period_end: OBSERVATION_WINDOW.to,
@@ -1572,6 +1615,28 @@ export const MOCK_API: TracewardenApi = {
       { metric: "analysis_runs", quantity: USAGE_HISTORY.reduce((a, u) => a + u.benchmarkRuns, 0), records: USAGE_HISTORY.length },
     ],
     total_records: USAGE_HISTORY.length,
+  }),
+  getSubscription: async () => ({
+    plan_slug: "enterprise",
+    status: "active",
+    effective_status: "active",
+    billing_interval: "monthly",
+    seats: 5,
+    trial_ends_at: null,
+    current_period_start: OBSERVATION_WINDOW.from,
+    current_period_end: OBSERVATION_WINDOW.to,
+  }),
+  getEntitlements: async () => ({
+    plan: "enterprise",
+    subscription_status: "active",
+    features: ["trace_analysis", "usage_analytics", "webhook_delivery", "incident_management", "policy_engine", "sso"],
+    quotas: { analyses: null, ingestions: null, exports: null, retention_days: 1095, seats: null },
+    usage: {
+      analyses: Math.round(USAGE_HISTORY.reduce((a, u) => a + u.benchmarkRuns, 0)),
+      ingestions: USAGE_HISTORY.reduce((a, u) => a + u.tracesIngested, 0),
+      exports: 0,
+    },
+    remaining: { analyses: null, ingestions: null, exports: null },
   }),
 };
 
@@ -1655,6 +1720,19 @@ export function createHttpApi(baseUrl = "/api/backend"): TracewardenApi {
     listWebhooks: () => request<unknown[]>("/api/v1/webhooks"),
     listBenchmarkDatasets: () => request<Page<unknown>>("/api/v1/benchmarks/datasets"),
     getUsageSummary: () => request<unknown>("/api/v1/usage/summary"),
+    getSubscription: () => request<unknown>("/api/v1/billing/subscription"),
+    getEntitlements: () => request<unknown>("/api/v1/billing/entitlements"),
+    getNotificationPreferences: () =>
+      request<NotificationPreferencesResponse>("/api/v1/notifications/preferences"),
+    updateNotificationPreference: (eventType, emailEnabled) =>
+      request<NotificationPreferenceItem>(
+        `/api/v1/notifications/preferences/${encodeURIComponent(eventType)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email_enabled: emailEnabled }),
+        },
+      ),
   };
 }
 

@@ -20,7 +20,6 @@ from tracewarden_api.commercial.entitlements import (
 )
 from tracewarden_api.commercial.subscriptions import (
     effective_status,
-    ensure_subscription,
     get_subscription,
 )
 from tracewarden_api.config import Settings
@@ -29,11 +28,11 @@ from tracewarden_api.config import Settings
 def tenant_context(
     session: Session, tenant_id: str, settings: Settings | None = None
 ) -> EntitlementContext:
-    """Ensure the tenant has a subscription, then build its entitlement context."""
+    """Build the tenant's entitlement context (provisioning its subscription)."""
     slug = settings.default_plan_slug if settings is not None else "research"
-    ensure_subscription(session, tenant_id, default_slug=slug)
+    ctx = build_context(session, tenant_id, default_plan_slug=slug)
     session.flush()
-    return build_context(session, tenant_id)
+    return ctx
 
 
 def enforce_quota(

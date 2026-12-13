@@ -128,13 +128,16 @@ describe("live trace detail adapter", () => {
       submitted_at: "2026-12-10T00:00:00.000Z",
       events: [],
     };
-    globalThis.fetch = async (input) => {
-      requestedUrl = String(input);
-      return new Response(JSON.stringify(detail), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
-    };
+    Object.defineProperty(globalThis, "fetch", {
+      configurable: true,
+      value: async (input: RequestInfo | URL) => {
+        requestedUrl = String(input);
+        return new Response(JSON.stringify(detail), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
 
     try {
       const trace = await createHttpApi("/api/backend").getTrace("record-1");
@@ -142,7 +145,10 @@ describe("live trace detail adapter", () => {
       expect(trace.trace_id).toBe("trace-live-1");
       expect(trace.events).toEqual([]);
     } finally {
-      globalThis.fetch = originalFetch;
+      Object.defineProperty(globalThis, "fetch", {
+        configurable: true,
+        value: originalFetch,
+      });
     }
   });
 });

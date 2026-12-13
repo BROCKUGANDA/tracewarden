@@ -99,6 +99,10 @@ class UsageRecord(IdMixin, TimestampMixin, TenantScopedMixin, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "event_key", name="uq_usage_records_tenant_event_key"),
         Index("ix_usage_tenant_metric_time", "tenant_id", "metric", "occurred_at"),
+        # Period aggregation filters tenant + an occurred_at range and groups by
+        # metric; with metric in the middle of the index above the range cannot
+        # be used, so keep a tenant/time index for that hot query.
+        Index("ix_usage_tenant_time", "tenant_id", "occurred_at"),
         Index("ix_usage_tenant_period", "tenant_id", "billing_period"),
     )
 

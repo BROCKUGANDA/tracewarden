@@ -25,7 +25,9 @@ export function OfflineBanner({ className }: { className?: string }) {
       )}
     >
       <WifiOff className="h-3.5 w-3.5" aria-hidden />
-      <span className="font-medium uppercase tracking-wide">{offline ? "API offline" : "Demo data"}</span>
+      <span className="font-medium uppercase tracking-wide">
+        {offline ? "API offline" : status.source === "denied" ? "Access denied" : "No API session"}
+      </span>
       <span className="text-muted">{status.detail}</span>
     </div>
   );
@@ -36,7 +38,15 @@ export function ApiSourceBadge({ className }: { className?: string }) {
   const status = useApiStatus();
   const source = status?.source ?? "checking";
   const label =
-    source === "live" ? "Live API" : source === "error" ? "API offline · demo data" : source === "mock" ? "Demo data" : "Checking API…";
+    source === "live"
+      ? "Live API"
+      : source === "error"
+        ? "API offline"
+        : source === "denied"
+          ? "Access denied"
+          : source === "mock"
+            ? "No session"
+            : "Checking API…";
   return (
     <span
       className={cn(
