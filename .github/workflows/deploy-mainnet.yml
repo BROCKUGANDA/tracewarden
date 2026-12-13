@@ -1,0 +1,144 @@
+name: Contracts (mainnet deploy)
+
+# Manual only. Nothing here runs on a push. A real chain-964 deploy needs:
+#   1. someone types MAINNET-964 in the box,
+#   2. a reviewer approves the `contracts-mainnet` environment,
+#   3. the repo secrets TW_MAINNET_RPC_URL and TW_DEPLOYER_PRIVATE_KEY exist.
+# Read contracts/evm/README.md first: an independent audit is still missing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type MAINNET-964 to confirm a real deploy on chain 964
+        required: true
+        type: string
+      samu_per_tao:
+        description: Swap rate in wei of SAMU per 1 TAO (1e24 = 1,000,000 SAMU per TAO)
+        required: true
+        default: "1000000000000000000000000"
+        type: string
+      funding_samu:
+        description: Whole SAMU moved into the swap at deploy (0 = fund later)
+        required: true
+        default: "0"
+        type: string
+      fee_bps:
+        description: Protocol fee in basis points, 0 to 500 (0 = fee off)
+        required: true
+        default: "0"
+        type: string
+
+concurrency:
+  group: contracts-mainnet
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Preflight (no key used)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the confirmation phrase
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "MAINNET-964" ]; then
+            echo "::error::Type MAINNET-964 to confirm. Nothing was deployed."
+            exit 1
+          fi
+
+      - name: Validate the numbers before any key is used
+        env:
+          FEE_BPS: ${{ inputs.fee_bps }}
+          SAMU_PER_TAO: ${{ inputs.samu_per_tao }}
+          FUNDING_SAMU: ${{ inputs.funding_samu }}
+        run: |
+          for name in FEE_BPS SAMU_PER_TAO FUNDING_SAMU; do
+            value="${!name}"
+            case "$value" in
+              ''|*[!0-9]*)
+                echo "::error::$name must be a whole number, got '$value'"
+                exit 1
+                ;;
+            esac
+          done
+          if [ "$FEE_BPS" -gt 500 ]; then
+            echo "::error::FEE_BPS must be 500 or less (5%), got $FEE_BPS"
+            exit 1
+          fi
+          if [ "$SAMU_PER_TAO" -eq 0 ]; then
+            echo "::error::SAMU_PER_TAO must be greater than zero"
+            exit 1
+          fi
+          echo "inputs ok: fee=$FEE_BPS bps, rate=$SAMU_PER_TAO, funding=$FUNDING_SAMU SAMU"
+
+  deploy:
+    name: Deploy to chain 964
+    needs: preflight
+    runs-on: ubuntu-latest
+    # Reviewer approval is configured on this environment in repo settings.
+    # Do not remove it: it is the last human check before real TAO is spent.
+    environment: contracts-mainnet
+    env:
+      TW_EXPECTED_CHAIN_ID: "964"
+      TW_SAMU_PER_TAO: ${{ inputs.samu_per_tao }}
+      TW_SWAP_FUNDING_SAMU: ${{ inputs.funding_samu }}
+      TW_PROTOCOL_FEE_BPS: ${{ inputs.fee_bps }}
+      BITTENSOR_EVM_RPC_URL: ${{ secrets.TW_MAINNET_RPC_URL }}
+      DEPLOYER_PRIVATE_KEY: ${{ secrets.TW_DEPLOYER_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Secrets are present
+        run: |
+          if [ -z "$BITTENSOR_EVM_RPC_URL" ]; then
+            echo "::error::Set the TW_MAINNET_RPC_URL secret"
+            exit 1
+          fi
+          if [ -z "$DEPLOYER_PRIVATE_KEY" ]; then
+            echo "::error::Set the TW_DEPLOYER_PRIVATE_KEY secret"
+            exit 1
+          fi
+
+      - name: Tests pass before a real deploy
+        working-directory: contracts/evm
+        run: |
+          forge build
+          forge test
+          forge fmt --check
+
+      - name: RPC is chain 964 and the key can pay for gas
+        run: |
+          chain_id="$(cast chain-id --rpc-url "$BITTENSOR_EVM_RPC_URL")"
+          if [ "$chain_id" != "964" ]; then
+            echo "::error::RPC is chain $chain_id, not mainnet 964. Stopping."
+            exit 1
+          fi
+          deployer="$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")"
+          balance="$(cast balance "$deployer" --rpc-url "$BITTENSOR_EVM_RPC_URL")"
+          echo "deployer $deployer on chain 964 has $balance wei of TAO"
+          if [ "$balance" = "0" ]; then
+            echo "::error::Deployer has no TAO for gas. Fund it first."
+            exit 1
+          fi
+
+      - name: Broadcast the deploy
+        working-directory: contracts/evm
+        run: |
+          forge script script/Deploy.s.sol \
+            --rpc-url "$BITTENSOR_EVM_RPC_URL" \
+            --private-key "$DEPLOYER_PRIVATE_KEY" \
+            --broadcast
+
+      - name: Keep the broadcast record
+        uses: actions/upload-artifact@v4
+        with:
+          name: mainnet-broadcast
+          path: contracts/evm/broadcast/
+          if-no-files-found: error
+          retention-days: 90

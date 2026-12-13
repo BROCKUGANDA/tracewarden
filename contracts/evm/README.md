@@ -71,6 +71,27 @@ chain is selected by `--rpc-url` and checked against `TW_EXPECTED_CHAIN_ID`.
 
 5. Verify the sources on the network explorer so buyers can read the code.
 
+### Deploy from GitHub Actions (mainnet, needs approval)
+
+`.github/workflows/deploy-mainnet.yml` runs only when someone starts it by
+hand. It cannot run on a push. Setup, once:
+
+1. Add the repository secrets `TW_MAINNET_RPC_URL` and
+   `TW_DEPLOYER_PRIVATE_KEY`.
+2. Create an environment named `contracts-mainnet` and add required
+   reviewers. This is the last human check before real TAO is spent.
+
+The workflow then:
+
+- stops unless the operator typed `MAINNET-964` and the inputs are sane
+  (fee <= 500 bps, rate > 0);
+- builds, tests and format-checks the contracts;
+- stops if the RPC is not chain 964, or if the deployer has no TAO for gas;
+- broadcasts, and keeps the broadcast record as a build artifact.
+
+The deploy script still does its own chain check, so a wrong RPC cannot
+deploy to the wrong network. No key, RPC or address lives in the sources.
+
 ## Ownership and control (read before mainnet)
 
 - The deployer key owns the token supply and is the `SamuSwap` owner. That is

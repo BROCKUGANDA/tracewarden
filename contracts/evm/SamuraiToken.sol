@@ -20,18 +20,21 @@ contract SamuraiToken {
 
     uint256 public totalSupply;
     address public owner;
+    address public pendingOwner;
 
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(address => uint256)) public allowance;
 
     event Transfer(address indexed from, address indexed to, uint256 value);
     event Approval(address indexed owner, address indexed spender, uint256 value);
+    event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
 
     error InsufficientBalance();
     error ZeroAddress();
     error InsufficientAllowance();
     error NotOwner();
+    error NotPendingOwner();
 
     constructor() {
         // 1,000,000,000 SAMU, all to the deployer.
