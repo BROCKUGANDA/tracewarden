@@ -52,6 +52,7 @@ from tracewarden_api.services.metering import record_usage
 from tracewarden_api.services.traces import (
     ingest_trace,
     validate_miner_response,
+    validate_trace_scope,
     validate_trace_document,
 )
 
@@ -183,6 +184,13 @@ def submit_adapter_trace(
             return replay
 
         enforce_quota(session, principal.tenant_id, "ingestions", settings=settings)
+        validate_trace_scope(
+            session,
+            tenant_id=principal.tenant_id,
+            project_id=body.project_id,
+            environment_id=body.environment_id,
+            agent_id=body.agent_id,
+        )
         submission_digest = hashlib.sha256(
             f"{principal.tenant_id}\0{idempotency_key}".encode("utf-8")
         ).hexdigest()[:32]
@@ -298,18 +306,7 @@ def get_trace(
     return TraceDetailOut(
         **base,
         events=[
-            TraceEventOut(
-                event_id=e.event_id,
-                parent_event_id=e.parent_event_id,
-                timestamp=e.timestamp,
-                actor=e.actor,
-                action=e.action,
-                tool=e.tool,
-                resource=e.resource,
-                execution_result=e.execution_result,
-                source_system=e.source_system,
-                data_classification=e.data_classification,
-            )
+            TraceEventOut.model_validate(e.payload)
             for e in events
         ],
     )

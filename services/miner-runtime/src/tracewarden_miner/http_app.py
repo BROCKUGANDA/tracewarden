@@ -15,7 +15,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from tracewarden_miner.auth import RequestAuthenticator
-from tracewarden_miner.errors import MinerError
+from tracewarden_miner.errors import AnalysisCapacityExceeded, MinerError
 from tracewarden_miner.limits import ResourceLimits
 from tracewarden_miner.service import MinerService
 
@@ -56,7 +56,8 @@ def create_app(
 
     @app.exception_handler(MinerError)
     async def _miner_error(_request: Request, exc: MinerError) -> JSONResponse:
-        return JSONResponse(exc.to_payload(), status_code=exc.status_code)
+        headers = {"Retry-After": "1"} if isinstance(exc, AnalysisCapacityExceeded) else None
+        return JSONResponse(exc.to_payload(), status_code=exc.status_code, headers=headers)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, object]:

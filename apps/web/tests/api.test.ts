@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ECONOMIC_METRICS, METRIC_GROUPS, MINERS, SUBNET_NODES, VALIDATORS, toolInvocations, weightedComposite, createHttpApi, MOCK_API, demoTrace } from "@/lib/api";
+import { toTraceSummary, toWebhook } from "@/lib/use-api";
 import { DEFAULT_SCORING_WEIGHTS } from "@tracewarden/shared-types";
 import { layoutNodes } from "@/components/subnet/subnet-layout";
 
@@ -81,5 +82,35 @@ describe("api adapters", () => {
     const http = createHttpApi();
     expect(http.baseUrl).toBe("/api/backend");
     expect(http.mode).toBe("live");
+  });
+});
+
+describe("tenant API mappers preserve missing data", () => {
+  test("trace analysis fields remain unavailable when the API omits them", () => {
+    const summary = toTraceSummary({
+      trace_id: "trace-live-1",
+      source_system: "otlp",
+      submitted_at: "2026-12-10T00:00:00.000Z",
+      event_count: 3,
+    });
+
+    expect(summary.suspiciousCount).toBeNull();
+    expect(summary.findings).toBeNull();
+    expect(summary.severity).toBeNull();
+    expect(summary.status).toBe("unknown");
+  });
+
+  test("webhook success rate remains unavailable without delivery totals", () => {
+    const webhook = toWebhook({
+      id: "wh-live",
+      url: "https://hooks.example.test/events",
+      events: ["finding.created"],
+      is_active: true,
+      failure_count: 1,
+      last_delivery_at: null,
+    });
+
+    expect(webhook.successRate).toBeNull();
+    expect(webhook.lastDelivery).toBeNull();
   });
 });

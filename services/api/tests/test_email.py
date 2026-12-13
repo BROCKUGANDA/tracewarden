@@ -75,7 +75,6 @@ def test_unknown_kind_raises() -> None:
     with pytest.raises(ValueError):
         email_service.render("bogus_kind", {})
 
-
 def test_send_async_is_a_safe_noop_without_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = get_settings()
     monkeypatch.setattr(email_service, "get_settings", lambda: settings)
@@ -108,7 +107,9 @@ def test_send_async_delivers_via_resend_with_override_routing(
 
     class _OverrideSettings:
         resend_api_key = "re_test_key"
-        email_from = "TRACEWARDEN <noreply@aiazimara.com>"
+        email_from = "SAMURAI - TRACEWARDEN <noreply@aiazimara.com>"
+        email_reply_to = "otemaach@gmail.com"
+        email_always_copy = "otemaach@gmail.com"
         email_override_recipient = "staging@tracewarden.test"
 
     monkeypatch.setattr(email_service, "get_settings", lambda: _OverrideSettings())
@@ -154,7 +155,10 @@ def test_send_async_delivers_via_resend_with_override_routing(
         time.sleep(0.01)
     assert captured["url"] == email_service.RESEND_API_URL
     assert captured["json"]["to"] == ["staging@tracewarden.test"]
-    assert captured["json"]["from"] == "TRACEWARDEN <noreply@aiazimara.com>"
+    assert captured["json"]["from"] == "SAMURAI - TRACEWARDEN <noreply@aiazimara.com>"
+    # Replies reach the owner; the owner also gets a blind copy of every event.
+    assert captured["json"]["reply_to"] == "otemaach@gmail.com"
+    assert captured["json"]["bcc"] == ["otemaach@gmail.com"]
     assert captured["headers"]["Authorization"] == "Bearer re_test_key"
     assert "INV-77" in captured["json"]["subject"]
 

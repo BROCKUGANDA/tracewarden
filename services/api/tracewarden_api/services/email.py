@@ -60,8 +60,8 @@ def _layout(title: str, body_html: str, footer_note: str) -> str:
 <tr><td align="center">
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
     <tr><td style="padding:0 4px 18px 4px;">
-      <span style="font-family:'Space Grotesk',Arial,sans-serif;font-size:15px;font-weight:700;letter-spacing:0.14em;color:{TEXT};">TRACE&#8202;WARDEN</span>
-      <span style="font-family:Arial,sans-serif;font-size:11px;color:{CYAN};letter-spacing:0.08em;">&#9679; SIGNAL</span>
+      <span style="font-family:'Space Grotesk',Arial,sans-serif;font-size:16px;font-weight:700;letter-spacing:0.16em;color:{TEXT};">SAMURAI</span>
+      <span style="font-family:Arial,sans-serif;font-size:11px;color:{CYAN};letter-spacing:0.08em;">&#9679; TRACE&#8202;WARDEN SIGNAL</span>
     </td></tr>
     <tr><td style="background:{CARD};border:1px solid {BORDER};border-radius:14px;padding:32px;">
       <h1 style="margin:0 0 16px 0;font-family:'Space Grotesk',Arial,sans-serif;font-size:21px;line-height:1.3;font-weight:600;color:{TEXT};">{_esc(title)}</h1>
@@ -72,6 +72,11 @@ def _layout(title: str, body_html: str, footer_note: str) -> str:
       <p style="margin:6px 0 0 0;font-family:Arial,sans-serif;font-size:11.5px;color:{MUTED};">
         <a href="https://tracewarden.aiazimara.com" style="color:{CYAN};text-decoration:none;">tracewarden.aiazimara.com</a>
         &#183; SAMURAI subnet on Bittensor
+      </p>
+      <p style="margin:8px 0 0 0;font-family:Arial,sans-serif;font-size:11.5px;color:{MUTED};">
+        <a href="https://tracewarden.aiazimara.com/developers/documentation" style="color:{CYAN};text-decoration:none;">API docs</a>
+        &#183; <a href="https://tracewarden.aiazimara.com/billing" style="color:{CYAN};text-decoration:none;">Billing</a>
+        &#183; <a href="https://tracewarden.aiazimara.com/developers/api-keys" style="color:{CYAN};text-decoration:none;">API keys</a>
       </p>
     </td></tr>
   </table>
@@ -387,6 +392,16 @@ def send_async(kind: str, recipients: list[str], ctx: dict[str, Any]) -> None:
         "html": html_body,
         "text": text_body,
     }
+    # Reply-To points at the owner inbox so a customer reply reaches a person.
+    reply_to = getattr(settings, "email_reply_to", "").strip()
+    if reply_to:
+        payload["reply_to"] = reply_to
+    # Every user-facing event is also copied to the platform owner (client
+    # copy), so both sides see the same message. Skipped when the copy address
+    # is already a recipient, and never duplicated in the To header.
+    copy = getattr(settings, "email_always_copy", "").strip()
+    if copy and copy.casefold() not in {t.casefold() for t in targets}:
+        payload["bcc"] = [copy]
     headers = {"Authorization": f"Bearer {settings.resend_api_key}"}
 
     def _deliver() -> None:

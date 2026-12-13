@@ -17,6 +17,11 @@ class ResourceLimits:
     max_deadline_ms: int = 60_000
     max_findings: int = 200
     max_string_field_chars: int = 4_096
+    max_concurrent_analyses: int = 8
+
+    def __post_init__(self) -> None:
+        if self.max_concurrent_analyses < 1:
+            raise ValueError("max_concurrent_analyses must be at least one")
 
     def check_body(self, body: bytes) -> None:
         if len(body) > self.max_body_bytes:

@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from tracewarden_core import TraceEvent as CoreTraceEvent
 
 from tracewarden_api.commercial.webhook_security import validate_webhook_destination
 from tracewarden_api.schemas.common import TimestampedModel
@@ -37,17 +38,8 @@ class AdapterTraceIngestRequest(BaseModel):
     agent_id: str | None = None
 
 
-class TraceEventOut(BaseModel):
-    event_id: str
-    parent_event_id: str | None
-    timestamp: datetime
-    actor: str
-    action: str
-    tool: str | None
-    resource: str | None
-    execution_result: str
-    source_system: str
-    data_classification: str
+class TraceEventOut(CoreTraceEvent):
+    pass
 
 
 class TraceOut(TimestampedModel):
@@ -56,7 +48,6 @@ class TraceOut(TimestampedModel):
     source_system: str
     project_id: str | None
     environment_id: str | None
-    agent_id: str | None = None
     agent_id: str | None = None
     submitted_at: datetime
     received_at: datetime

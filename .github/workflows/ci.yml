@@ -59,8 +59,35 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
       - run: forge build
         working-directory: contracts/evm
+      - run: forge fmt --check
+        working-directory: contracts/evm
       - run: forge test -vv
         working-directory: contracts/evm
+      - name: No hard-coded RPC endpoint, key or chain ID
+        working-directory: contracts/evm
+        run: |
+          if grep -rnE 'https?://(test\.|lite\.)?chain\.opentensor\.ai|0x[0-9a-fA-F]{64}' \
+              --include='*.sol' . ; then
+            echo "::error::Hard-coded endpoint or key in Solidity sources"
+            exit 1
+          fi
+          echo "no hard-coded endpoints or keys"
+
+  contract-analysis:
+    name: Contracts (slither)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Compile
+        run: forge build --sizes
+        working-directory: contracts/evm
+      - name: Slither static analysis
+        uses: crytic/slither-action@v0.4.0
+        with:
+          target: contracts/evm
+          # Report findings without blocking until the audit triage is done.
+          fail-on: none
 
   python:
     name: Python (${{ matrix.service }})

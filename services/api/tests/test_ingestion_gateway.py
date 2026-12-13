@@ -4,10 +4,15 @@ import json
 
 import httpx
 import pytest
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from tracewarden_api.config import Settings
 from tracewarden_api.problems import ProblemError
-from tracewarden_api.services.ingestion_gateway import call_internal_ingestion
+from tracewarden_api.services.ingestion_gateway import (
+    IdempotencyLockRegistry,
+    call_internal_ingestion,
+)
 from tracewarden_core.internal_auth import request_signature, response_signature
 
 SECRET = "tracewarden-test-ingestion-secret-with-more-than-32-bytes"
@@ -133,3 +138,34 @@ def test_internal_client_maps_upstream_timeout_to_gateway_timeout():
 
     assert error.value.code == "trace-ingestion-timeout"
     assert error.value.status_code == 504
+
+
+def test_idempotency_lock_registry_serializes_same_key_and_releases_reference():
+    registry = IdempotencyLockRegistry()
+    first_entered = threading.Event()
+    second_attempted = threading.Event()
+    second_entered = threading.Event()
+    release_first = threading.Event()
+
+    def first_request():
+        with registry.hold("tenant-a:key-1"):
+            first_entered.set()
+            assert release_first.wait(timeout=2)
+
+    def second_request():
+        second_attempted.set()
+        with registry.hold("tenant-a:key-1"):
+            second_entered.set()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(first_request)
+        assert first_entered.wait(timeout=1)
+        second = pool.submit(second_request)
+        assert second_attempted.wait(timeout=1)
+        assert not second_entered.wait(timeout=0.1)
+        release_first.set()
+        first.result(timeout=2)
+        second.result(timeout=2)
+
+    assert second_entered.is_set()
+    assert registry._locks == {}

@@ -1,0 +1,125 @@
+# SAMURAI contracts (Subtensor EVM)
+
+Solidity sources for the SAMURAI token and the fixed-rate SAMU/TAO swap.
+Build and test with Foundry; deploy to testnet (chain 945) or mainnet
+(chain 964) with the same script and a different RPC.
+
+> Status: **testnet only so far.** The code has unit tests but no independent
+> audit. Do not put real TAO at risk before an audit. See "Mainnet checklist".
+
+## Layout
+
+```
+SamuraiToken.sol        1,000,000,000 SAMU (18 decimals), fixed supply
+SamuSwap.sol            buy/sell SAMU at a bounded owner-set rate, plus an
+                        optional protocol fee (0% to 5%, off by default)
+test/Samurai.t.sol      Foundry unit tests
+script/Deploy.s.sol     chain-guarded deploy script (env driven)
+```
+
+## Build and test
+
+Install Foundry first with `foundryup` (https://getfoundry.sh). On Windows run
+it from Git Bash and add `~/.foundry/bin` to `PATH`. Solidity files are checked
+out with LF endings (see `.gitattributes`) so `forge fmt` gives the same result
+on Windows and Linux.
+
+```sh
+cd contracts/evm
+forge build
+forge test -vv
+forge fmt --check
+```
+
+CI runs the same commands (`.github/workflows/ci.yml`), plus a Slither pass.
+There is no hard-coded RPC, chain ID, key or address in the sources: the
+chain is selected by `--rpc-url` and checked against `TW_EXPECTED_CHAIN_ID`.
+
+## Deploy
+
+1. Copy `.env.example` to `.env` and fill it in. Do not commit it.
+2. Pick the network:
+
+   | Network | Chain ID | RPC (official, set it yourself)       |
+   |---------|----------|---------------------------------------|
+   | testnet | 945      | `https://test.chain.opentensor.ai`    |
+   | mainnet | 964      | `https://lite.chain.opentensor.ai`    |
+
+3. Export the values and run the script:
+
+   ```sh
+   export BITTENSOR_EVM_RPC_URL="..."
+   export TW_EXPECTED_CHAIN_ID=945
+   export TW_SAMU_PER_TAO=1000000000000000000000000
+   export TW_PROTOCOL_FEE_BPS=100   # optional: 100 = 1%, 0 = off
+   forge script script/Deploy.s.sol \
+     --rpc-url "$BITTENSOR_EVM_RPC_URL" \
+     --private-key "$DEPLOYER_PRIVATE_KEY" \
+     --broadcast
+   ```
+
+   The script refuses to run when the RPC chain differs from
+   `TW_EXPECTED_CHAIN_ID`. A wrong RPC cannot silently deploy to mainnet.
+
+4. Record the two addresses in a manifest (the Python tools read
+   `SWAP_MANIFEST`), then fund the swap:
+
+   ```sh
+   ~/twenv/bin/python fund_swap.py --amount 100000000
+   ~/twenv/bin/python swap_smoke_test.py --buy-tao 0.001
+   ```
+
+5. Verify the sources on the network explorer so buyers can read the code.
+
+## Ownership and control (read before mainnet)
+
+- The deployer key owns the token supply and is the `SamuSwap` owner. That is
+  a **single key that can reprice the swap and move the supply**. This is the
+  central risk a reviewer will flag.
+- Before mainnet, move ownership to a multisig (for example a Safe on chain
+  964) with `transferOwnership` and `acceptOwnership`. Do not keep the owner
+  role on a hot key.
+- `setRate` allows at most a +/-50% change per call. That limits one
+  transaction, not a sequence of them. Publish a rate policy.
+- The owner can switch on a protocol fee with `setFeeBps` and set the address
+  that collects it with `setFeeRecipient`. The fee is capped at 5% and is off
+  by default. `withdrawFees` can only take native TAO above the seller
+  reserve, the same limit as `withdrawProceeds`. Fees are counted in
+  `accruedFees` and each one emits `FeeAccrued`, so the total is auditable on
+  chain. Decide the fee before mainnet and publish it.
+- Native accounting has two claims only, and they never overlap:
+  - `sellerBacking()`: reserve that pays all sellers if every SAMU in
+    inventory comes back at the current rate. It is gross of the fee, so
+    setting the fee to 0 later cannot leave a seller unpaid.
+  - `accruedFees`: fee not yet withdrawn. `feeWithdrawable()` is the part the
+    balance can cover above the reserve.
+  - `withdrawableExcess()`: owner proceeds above both. The fee is subtracted
+    here, so `withdrawProceeds` and `withdrawFees` cannot take the same wei.
+  - After any owner withdrawal, balance >= `sellerBacking()`. A test
+    (`testSellerPaidAfterAllFeesWithdrawn`) withdraws every fee, then sells,
+    and checks the seller is paid in full.
+- `withdrawProceeds` can only take native TAO above the amount owed to
+  sellers. Do not withdraw below that line.
+
+## Mainnet checklist
+
+- [ ] Independent audit of `SamuraiToken.sol`, `SamuSwap.sol` and the deploy
+      script; findings fixed and re-reviewed.
+- [ ] Ownership moved to a multisig; deploy key retired.
+- [ ] Rate and treasury policy written down and published.
+- [ ] Monitoring on `RateUpdated`, `ProceedsWithdrawn`, `FeeUpdated`,
+      `FeeAccrued`, `FeesWithdrawn` and swap balances; alert when
+      `balance < sellerBacking() + accruedFees` or when
+      `withdrawableExcess()` falls below the fee ledger.
+- [ ] Addresses published with the audit report before any liquidity.
+- [ ] Legal review of the token: a sale of a token for TAO may be a regulated
+      offering in your jurisdiction. This repository is not legal advice.
+
+## About "listed on Gamma"
+
+A public listing is a platform decision, not a repository change. Gamma (and
+any other venue) lists an asset when the issuer applies, the contract is
+verified, and the listing terms are met. The code here can be made ready
+(verified source, multisig owner, audit, published address); it cannot make
+the listing happen. The API's Gamma integration only reads subnet service
+statistics.

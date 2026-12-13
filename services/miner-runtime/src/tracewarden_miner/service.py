@@ -8,6 +8,7 @@ without a server.
 from __future__ import annotations
 
 import time
+import threading
 import uuid
 from datetime import datetime, timezone
 
@@ -35,6 +36,9 @@ class MinerService:
         self._hotkey = miner_hotkey
         self._analyzer = analyzer
         self._limits = limits or ResourceLimits()
+        self._analysis_slots = threading.BoundedSemaphore(
+            self._limits.max_concurrent_analyses
+        )
 
     @property
     def hotkey(self) -> str:
@@ -69,7 +73,9 @@ class MinerService:
         def _run(_remaining: float) -> AnalysisResult:
             return analyzer.analyze(trace, context)
 
-        result = run_with_deadline(_run, context.timeout_seconds)
+        result = run_with_deadline(
+            _run, context.timeout_seconds, capacity=self._analysis_slots
+        )
 
         notes = result.notes
         findings = result.findings

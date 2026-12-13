@@ -127,6 +127,24 @@ def test_ingestion_does_not_mutate_input(client, tenants):
     assert trace == snapshot
 
 
+def test_trace_detail_returns_the_complete_core_event_shape(client, tenants):
+    tenant = tenants["alpha"]
+    created = _post(client, tenant, {"trace": sample_trace("detail-trace")})
+    record_id = created.json()["id"]
+
+    detail = client.get(
+        f"/api/v1/traces/{record_id}", headers=auth(tenant)
+    )
+
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["trace_id"] == "detail-trace"
+    assert detail.json()["events"]
+    for event in detail.json()["events"]:
+        assert event["trace_id"] == "detail-trace"
+        assert "integrity_hash" in event
+        assert "permission_context" in event
+
+
 def test_adapter_gateway_persists_normalized_trace_and_replays_idempotently(
     client, tenants, monkeypatch
 ):
@@ -201,3 +219,30 @@ def test_adapter_gateway_rejects_idempotency_key_payload_conflict(
     assert conflict.status_code == 409
     assert conflict.json()["code"] == "idempotency-conflict"
     assert len(calls) == 1
+
+
+def test_adapter_gateway_rejects_invalid_scope_before_calling_normalizer(
+    client, tenants, monkeypatch
+):
+    from tracewarden_api.routers import traces as trace_router
+
+    calls = []
+
+    def normalize(*args):
+        calls.append(args)
+        return {"trace": sample_trace("should-not-exist"), "normalization": {}}
+
+    monkeypatch.setattr(trace_router, "call_internal_ingestion", normalize)
+    response = client.post(
+        "/api/v1/traces/adapters",
+        json={
+            "adapter": "structured-json",
+            "payload": {"events": []},
+            "project_id": "unknown-project",
+        },
+        headers={**auth(tenants["alpha"]), "Idempotency-Key": "invalid-scope-1"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "project-not-found"
+    assert calls == []

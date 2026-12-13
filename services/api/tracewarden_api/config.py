@@ -104,13 +104,19 @@ class Settings(BaseSettings):
     # Transactional email (Resend). Empty key disables sending; templates
     # still render so tests can assert on content without network access.
     resend_api_key: str = Field(default="", repr=False)  # re_...; server-side only, never client
-    email_from: str = "TRACEWARDEN <noreply@aiazimara.com>"
+    # The From address must belong to a domain verified in Resend.
+    email_from: str = "SAMURAI - TRACEWARDEN <noreply@aiazimara.com>"
+    # Replies go to the platform owner's inbox, not to noreply.
+    email_reply_to: str = "otemaach@gmail.com"
+    # Blind copy of every transactional email (user + client copies). Set to
+    # empty to disable.
+    email_always_copy: str = "otemaach@gmail.com"
     # Comma-separated override for recipient routing in non-production (all
     # mail goes here when set, so staging never emails real users).
     email_override_recipient: str = ""
     # Platform-owner notifications (access requests, provisioning outcomes,
     # security events). Empty disables owner-notify sends.
-    owner_notify_email: str = ""
+    owner_notify_email: str = "otemaach@gmail.com"
     # Shared secret for the access-request provisioning API. When unset the
     # provisioning endpoints answer 503 (provisioning disabled).
     provision_token: str = Field(default="", repr=False)

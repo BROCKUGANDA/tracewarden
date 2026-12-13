@@ -105,6 +105,18 @@ def _check_scope(
             )
 
 
+def validate_trace_scope(
+    session: Session,
+    *,
+    tenant_id: str,
+    project_id: str | None,
+    environment_id: str | None,
+    agent_id: str | None = None,
+) -> None:
+    """Validate tenant-owned scope before doing expensive ingestion work."""
+    _check_scope(session, tenant_id, project_id, environment_id, agent_id)
+
+
 def ingest_trace(
     session: Session,
     *,

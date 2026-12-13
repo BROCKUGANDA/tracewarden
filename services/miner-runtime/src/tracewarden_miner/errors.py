@@ -70,3 +70,8 @@ class DeadlineExceeded(MinerError):
 class AnalysisTimeout(MinerError):
     status_code = 504
     code = "analysis_timeout"
+
+
+class AnalysisCapacityExceeded(MinerError):
+    status_code = 503
+    code = "analysis_capacity_exceeded"

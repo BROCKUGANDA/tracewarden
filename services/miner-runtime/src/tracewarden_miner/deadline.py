@@ -13,7 +13,11 @@ import threading
 import time
 from typing import Callable, Generic, TypeVar
 
-from tracewarden_miner.errors import AnalysisTimeout, DeadlineExceeded
+from tracewarden_miner.errors import (
+    AnalysisCapacityExceeded,
+    AnalysisTimeout,
+    DeadlineExceeded,
+)
 
 T = TypeVar("T")
 
@@ -33,21 +37,38 @@ class _Outcome(Generic[T]):
         self.error = error
 
 
-def run_with_deadline(fn: Callable[[float], T], timeout_seconds: float) -> T:
-    """Run ``fn(remaining_seconds)``; raise AnalysisTimeout past the budget."""
+def run_with_deadline(
+    fn: Callable[[float], T],
+    timeout_seconds: float,
+    *,
+    capacity: threading.BoundedSemaphore | None = None,
+) -> T:
+    """Run under a deadline and retain capacity until timed-out work exits."""
     if timeout_seconds <= 0:
         raise DeadlineExceeded("no time left before deadline")
+    if capacity is not None and not capacity.acquire(blocking=False):
+        raise AnalysisCapacityExceeded("analysis capacity is full; retry later")
     started = time.monotonic()
     results: queue.Queue[_Outcome[T]] = queue.Queue(maxsize=1)
 
     def _target() -> None:
         try:
-            results.put(_Outcome(value=fn(timeout_seconds)))
-        except BaseException as exc:  # surfaced on the waiting side
-            results.put(_Outcome(error=exc))
+            try:
+                outcome = _Outcome(value=fn(timeout_seconds))
+            except BaseException as exc:  # surfaced on the waiting side
+                outcome = _Outcome(error=exc)
+        finally:
+            if capacity is not None:
+                capacity.release()
+        results.put(outcome)
 
     worker = threading.Thread(target=_target, name="tracewarden-analyze", daemon=True)
-    worker.start()
+    try:
+        worker.start()
+    except BaseException:
+        if capacity is not None:
+            capacity.release()
+        raise
     try:
         outcome = results.get(timeout=timeout_seconds)
     except queue.Empty:

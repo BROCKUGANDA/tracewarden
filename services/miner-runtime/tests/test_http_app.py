@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -114,3 +116,39 @@ def test_invalid_challenge_returns_422_with_issues(client, benign_events):
     r = _post(client, payload)
     assert r.status_code == 422
     assert r.json()["error"]["issues"]
+
+
+def test_analysis_capacity_returns_retryable_overload(benign_events):
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingAnalyzer:
+        name = "blocking"
+        version = "0.1.0"
+
+        def analyze(self, trace, context):
+            started.set()
+            release.wait(timeout=2)
+            from tracewarden_miner.analyzers.base import AnalysisResult
+
+            return AnalysisResult(verdict="benign", confidence=0.5)
+
+    service = MinerService(
+        "miner-hk",
+        BlockingAnalyzer(),
+        limits=ResourceLimits(max_concurrent_analyses=1),
+    )
+    client = TestClient(create_app(service, RequestAuthenticator({HOTKEY: SECRET})))
+    payload = make_challenge(benign_events, deadline_ms=2000)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(_post, client, payload, nonce="capacity-first-0001")
+        try:
+            assert started.wait(timeout=1)
+            overloaded = _post(client, payload, nonce="capacity-second-0001")
+            assert overloaded.status_code == 503
+            assert overloaded.headers["Retry-After"] == "1"
+            assert overloaded.json()["error"]["code"] == "analysis_capacity_exceeded"
+        finally:
+            release.set()
+        assert first.result(timeout=2).status_code == 200
