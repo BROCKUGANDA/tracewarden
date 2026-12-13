@@ -13,9 +13,7 @@ from tests.conftest import Tenant, auth
 def _member_id(app, tenant: Tenant) -> str:
     factory = app.state.session_factory
     with factory() as session:
-        membership = session.scalar(
-            select(Membership).where(Membership.tenant_id == tenant.org.id)
-        )
+        membership = session.scalar(select(Membership).where(Membership.tenant_id == tenant.org.id))
         assert membership is not None
         return membership.id
 

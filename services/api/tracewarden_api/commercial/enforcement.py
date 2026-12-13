@@ -38,9 +38,7 @@ def tenant_context(
     default would silently grant (or deny) another role's entitlements.
     """
     slug = settings.default_plan_slug if settings is not None else "research"
-    ctx = build_context(
-        session, tenant_id, role_slug=role_slug, default_plan_slug=slug
-    )
+    ctx = build_context(session, tenant_id, role_slug=role_slug, default_plan_slug=slug)
     session.flush()
     return ctx
 

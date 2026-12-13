@@ -1026,7 +1026,11 @@ def _apply_provider_event(
             )
         return True, "payment failure recorded", invoice
     if event_type == "customer.subscription.deleted":
-        tenant_id = obj.get("tenant_id")
+        # Like invoice_id: providers carry tenant_id in different places
+        # (data.object, data.metadata, or the payload itself).
+        tenant_id = next(
+            (c.get("tenant_id") for c in candidates if c.get("tenant_id")), None
+        )
         subscription = get_subscription(session, tenant_id) if tenant_id else None
         if subscription is None:
             return False, "unknown subscription", None

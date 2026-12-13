@@ -64,6 +64,17 @@ export function WebhooksView() {
                   <TableCell className="whitespace-nowrap text-[10.5px] text-muted">{w.lastDelivery ? utcStamp(w.lastDelivery) : "—"}</TableCell>
                 </TableRow>
               ))}
+              {rows.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-8 text-center text-muted" role="status">
+                    {webhooks.isLoading
+                      ? "Loading webhook endpoints…"
+                      : apiStatus?.source === "live"
+                        ? "No webhook endpoints are configured."
+                        : "Webhook data is unavailable for this session."}
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </CardContent>

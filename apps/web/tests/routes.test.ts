@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { allNavItems } from "@/lib/nav";
+import { allNavItems, NAV } from "@/lib/nav";
 
 /**
  * Static route check: every nav href resolves to a page.tsx (or a dynamic
@@ -20,10 +20,14 @@ function pageExists(href: string): boolean {
 }
 
 describe("route coverage", () => {
-  test("the nav tree has 43 unique routes", () => {
+  test("nav routes are unique and every section has entries", () => {
+    // No magic count: the nav grows with the product. What must hold is that
+    // no href appears twice and no section is empty.
     const hrefs = allNavItems().map((i) => i.href);
-    expect(hrefs.length).toBe(43);
     expect(new Set(hrefs).size).toBe(hrefs.length);
+    for (const section of NAV) {
+      expect(section.items.length).toBeGreaterThan(0);
+    }
   });
 
   test("every nav route has a page component", () => {

@@ -191,11 +191,7 @@ def require_quota(ctx: EntitlementContext, metric: str, quantity: int = 1) -> No
     if used + quantity <= limit:
         return
     overage_price = (ctx.plan.metered_overage or {}).get(metric)
-    if (
-        not ctx.has_role_override(metric)
-        and ctx.plan.overage_allowed
-        and overage_price is not None
-    ):
+    if not ctx.has_role_override(metric) and ctx.plan.overage_allowed and overage_price is not None:
         return
     remaining = max(limit - used, 0)
     raise ProblemError(

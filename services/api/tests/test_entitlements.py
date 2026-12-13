@@ -136,7 +136,7 @@ def test_feature_not_entitled_is_rejected(client, app, tenants):
     _set_plan(app, tenant.org.id, "research")
     with app.state.session_factory() as session:
         with pytest.raises(ProblemError) as excinfo:
-            enforce_feature(session, tenant.org.id, "sso")
+            enforce_feature(session, tenant.org.id, "sso", role_slug="owner")
     assert excinfo.value.status == 402
     assert excinfo.value.code == "feature-not-entitled"
     assert excinfo.value.extra["feature"] == "sso"
@@ -144,4 +144,4 @@ def test_feature_not_entitled_is_rejected(client, app, tenants):
     # Business includes sso.
     _set_plan(app, tenant.org.id, "business")
     with app.state.session_factory() as session:
-        enforce_feature(session, tenant.org.id, "sso")
+        enforce_feature(session, tenant.org.id, "sso", role_slug="owner")

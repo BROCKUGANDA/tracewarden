@@ -80,6 +80,13 @@ export function TraceExplorerView() {
                   <TableCell className="whitespace-nowrap text-[11px] text-muted">{relativeTime(t.submittedAt)}</TableCell>
                 </TableRow>
               ))}
+              {traces.isLoading && rows.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={8} className="py-8 text-center text-muted" role="status">
+                    Loading traces…
+                  </TableCell>
+                </TableRow>
+              )}
               {!traces.isLoading && rows.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={8} className="py-8 text-center text-muted">

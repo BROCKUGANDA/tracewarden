@@ -122,9 +122,7 @@ class PlanDefinition(BaseModel):
 
     @field_validator("role_adjustments")
     @classmethod
-    def _known_roles(
-        cls, value: dict[str, PlanRoleAdjustment]
-    ) -> dict[str, PlanRoleAdjustment]:
+    def _known_roles(cls, value: dict[str, PlanRoleAdjustment]) -> dict[str, PlanRoleAdjustment]:
         unknown = sorted(set(value) - set(KNOWN_ROLE_SLUGS))
         if unknown:
             raise ValueError(f"role_adjustments keys must be known roles; unknown {unknown}")
@@ -270,7 +268,9 @@ def active_plan_row(session: Session, slug: str) -> SubscriptionPlan | None:
     ).first()
 
 
-def plan_row_for_subscription(session: Session, plan_slug: str, plan_version: int) -> SubscriptionPlan | None:
+def plan_row_for_subscription(
+    session: Session, plan_slug: str, plan_version: int
+) -> SubscriptionPlan | None:
     """The exact plan version a subscription was sold under, else the active one."""
     row = session.scalar(
         select(SubscriptionPlan).where(
