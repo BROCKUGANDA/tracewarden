@@ -89,6 +89,19 @@ def tenants(app, client) -> dict[str, Tenant]:
     return {"alpha": alpha, "beta": beta, "viewer": viewer}
 
 
+@pytest.fixture
+def roles(app, client) -> dict[str, Tenant]:
+    """One tenant per role, for access-control and entitlement matrices."""
+    factory = app.state.session_factory
+    with factory() as session:
+        return {
+            "owner": _make_tenant(session, "own-co", role_slug="owner"),
+            "admin": _make_tenant(session, "adm-co", role_slug="admin"),
+            "analyst": _make_tenant(session, "ana-co", role_slug="analyst"),
+            "viewer": _make_tenant(session, "vie-co", role_slug="viewer"),
+        }
+
+
 def auth(tenant: Tenant) -> dict[str, str]:
     return {"Authorization": f"Bearer {tenant.api_key}"}
 

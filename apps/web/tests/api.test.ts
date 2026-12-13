@@ -114,6 +114,32 @@ describe("tenant API mappers preserve missing data", () => {
     expect(webhook.successRate).toBeNull();
     expect(webhook.lastDelivery).toBeNull();
   });
+
+  test("webhook success rate uses valid attempted and successful totals only", () => {
+    const webhook = toWebhook({
+      id: "wh-live",
+      url: "https://hooks.example.test/events",
+      events: [],
+      is_active: true,
+      failure_count: 1,
+      last_delivery_at: null,
+      attempted_count: 4,
+      successful_count: 3,
+    });
+    const noAttempts = toWebhook({
+      id: "wh-empty",
+      url: "https://hooks.example.test/empty",
+      events: [],
+      is_active: true,
+      failure_count: 0,
+      last_delivery_at: null,
+      attempted_count: 0,
+      successful_count: 0,
+    });
+
+    expect(webhook.successRate).toBe(0.75);
+    expect(noAttempts.successRate).toBeNull();
+  });
 });
 
 describe("live trace detail adapter", () => {

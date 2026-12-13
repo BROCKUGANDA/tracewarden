@@ -153,7 +153,6 @@ def submit_access_request(
             # duplicate row.
             existing.intended_use = body.intended_use
             existing.organization_name = body.organization_name
-            session.commit()
             row = existing
         else:
             # A decided request exists: allow a fresh request from the same
@@ -165,7 +164,6 @@ def submit_access_request(
                 status="pending",
             )
             session.add(row)
-            session.commit()
     else:
         row = AccessRequest(
             organization_name=body.organization_name.strip(),
@@ -174,10 +172,9 @@ def submit_access_request(
             status="pending",
         )
         session.add(row)
-        session.commit()
 
-    # Notify the platform owner (matters to me) and confirm to the requester
-    # (matters to the customer). Both best-effort.
+    session.flush()
+    # Keep both notifications in the access-request transaction.
     email_service.owner_notify(
         "access_request_received",
         {
@@ -187,12 +184,14 @@ def submit_access_request(
             "created_at": row.created_at.strftime("%d %b %Y %H:%M UTC"),
         },
         db=session,
+        idempotency_key=f"access-request:{row.id}:owner",
     )
     email_service.send_async(
         "access_request_confirmation",
         [row.contact_email],
         {"organization_name": row.organization_name, "contact_email": row.contact_email},
         db=session,
+        idempotency_key=f"access-request:{row.id}:confirmation",
     )
     session.commit()
     return AccessRequestOut.of(row)
@@ -278,10 +277,9 @@ def provision_access_request(
         request_id=getattr(http_request.state, "request_id", None),
         detail={"owner_email": owner_user.email},
     )
-    session.commit()
-
     # Email is a notification only; the secret is returned once to the
-    # authenticated provisioning operator below.
+    # authenticated provisioning operator below. Queue both messages in the
+    # same transaction as the tenant and credential records.
     email_service.send_async(
         "welcome_provisioned",
         [row.contact_email],
@@ -291,6 +289,7 @@ def provision_access_request(
         },
         db=session,
         tenant_id=org.id,
+        idempotency_key=f"access-request:{row.id}:welcome",
     )
     email_service.owner_notify(
         "provisioned_notice",
@@ -303,6 +302,7 @@ def provision_access_request(
         },
         db=session,
         tenant_id=org.id,
+        idempotency_key=f"access-request:{row.id}:owner-provisioned",
     )
     session.commit()
     return ProvisionOut(

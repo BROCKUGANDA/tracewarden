@@ -60,6 +60,8 @@ def test_production_requires_authenticated_shared_redis_backend() -> None:
             _env_file=None,
             environment="production",
             public_app_url="https://tracewarden.test",
+            gamma_network="finney",
+            gamma_netuid=1,
             webhook_secret_encryption_key="x" * 32,
         )
 
@@ -68,6 +70,8 @@ def test_production_requires_authenticated_shared_redis_backend() -> None:
             _env_file=None,
             environment="production",
             public_app_url="https://tracewarden.test",
+            gamma_network="finney",
+            gamma_netuid=1,
             rate_limit_backend="redis",
             redis_url="redis://redis:6379/0",
             webhook_secret_encryption_key="x" * 32,
@@ -77,6 +81,8 @@ def test_production_requires_authenticated_shared_redis_backend() -> None:
         _env_file=None,
         environment="production",
         public_app_url="https://tracewarden.test",
+        gamma_network="finney",
+        gamma_netuid=1,
         rate_limit_backend="redis",
         redis_url="redis://:secret@redis:6379/0",
         webhook_secret_encryption_key="x" * 32,

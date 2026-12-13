@@ -5,11 +5,19 @@ namespace: tracewarden
 
 resources:
   - ../../base
+  - hpa.yaml
+  - ingestion-hpa.yaml
+  - web-hpa.yaml
+  - webhook-worker-hpa.yaml
+  - pod-disruption-budgets.yaml
+  - ingress.yaml
 
 images:
   - name: tracewarden/api
     newTag: 0.1.0
   - name: tracewarden/web
+    newTag: 0.1.0
+  - name: tracewarden/trace-ingestion
     newTag: 0.1.0
 
 replicas:
@@ -17,6 +25,7 @@ replicas:
     count: 4
   - name: tracewarden-web
     count: 3
-
-patches:
-  - path: hpa.yaml
+  - name: tracewarden-ingestion
+    count: 2
+  - name: tracewarden-webhook-worker
+    count: 2

@@ -97,7 +97,7 @@ tests cover it in this repository.
 | V-3 | Validator computes six components and a weighted composite | Implemented |
 | V-4 | Validator flags fabricated refs and cross-rotation duplicates | Implemented |
 | V-5 | Validator normalizes scores to u16 weights and respects the tempo interval | Implemented |
-| V-6 | Validator confirms weights on chain | Adapter seam - `BittensorChainClient` not implemented |
+| V-6 | Validator confirms weights on chain | Implemented for the Bittensor adapter; CLI writes require `--submit` and typed confirmation. Mainnet subnet creation/emission writes and Alpha reads are not implemented or verified. |
 | A-1 | API authenticates with hashed API keys and enforces tenant isolation | Implemented |
 | A-2 | API ingests traces and runs evidence-verified analysis | Implemented |
 | A-3 | API provides findings, benchmarks, policies, incidents, audit, usage, webhooks | Implemented (some modules read/record only) |

@@ -1,0 +1,64 @@
+# Run this Job and wait for completion before applying the application overlay.
+# Keep its image tag in sync with overlays/production/kustomization.yaml.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tracewarden-api-migrate
+  labels:
+    app.kubernetes.io/name: api-migrations
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api-migrations
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: migrate
+          image: tracewarden/api:0.1.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - uv
+            - run
+            - --project
+            - services/api
+            - alembic
+            - upgrade
+            - head
+          envFrom:
+            - secretRef:
+                name: tracewarden-api-secrets
+            - configMapRef:
+                name: tracewarden-api-config
+            - configMapRef:
+                name: tracewarden-ingestion-client-config
+          env:
+            - name: TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: tracewarden-ingestion-auth
+                  key: shared-secret
+          volumeMounts:
+            - name: ingestion-ca
+              mountPath: /etc/tracewarden/ingestion-certs
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1
+              memory: 512Mi
+      volumes:
+        - name: ingestion-ca
+          secret:
+            secretName: tracewarden-ingestion-tls
+            items:
+              - key: ca.crt
+                path: ca.crt

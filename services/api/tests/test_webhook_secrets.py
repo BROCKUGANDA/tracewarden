@@ -32,12 +32,16 @@ def test_production_settings_require_a_managed_webhook_encryption_key() -> None:
             _env_file=None,
             environment="production",
             public_app_url="https://tracewarden.test",
+            gamma_network="finney",
+            gamma_netuid=1,
         )
 
     configured = Settings(
         _env_file=None,
         environment="production",
         public_app_url="https://tracewarden.test",
+        gamma_network="finney",
+        gamma_netuid=1,
         rate_limit_backend="redis",
         redis_url="redis://:managed-test-password@127.0.0.1:6379/0",
         webhook_secret_encryption_key="managed-production-key-with-more-than-32-bytes",
@@ -53,6 +57,8 @@ def test_production_settings_require_a_real_webhook_signing_secret() -> None:
             _env_file=None,
             environment="production",
             public_app_url="https://tracewarden.test",
+            gamma_network="finney",
+            gamma_netuid=1,
             rate_limit_backend="redis",
             redis_url="redis://:managed-test-password@127.0.0.1:6379/0",
             webhook_secret_encryption_key="managed-production-key-with-more-than-32-bytes",

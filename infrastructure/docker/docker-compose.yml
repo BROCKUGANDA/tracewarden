@@ -83,11 +83,41 @@ services:
     build:
       context: ../..
       dockerfile: infrastructure/docker/api.Dockerfile
-    environment: *app-env
+    environment:
+      <<: *app-env
+      TRACEWARDEN_TRACE_INGESTION_URL: http://trace-ingestion:8095
+      TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET: ${TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET:?Set TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET in .env}
     ports: ["8000:8000"]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      trace-ingestion: { condition: service_healthy }
+
+  trace-ingestion:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/trace-ingestion.Dockerfile
+    environment:
+      TW_INGESTION_ENVIRONMENT: development
+      TW_INGESTION_HOST: 0.0.0.0
+      TW_INGESTION_PORT: "8095"
+      TW_INGESTION_INTERNAL_AUTH_SECRET: ${TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET:?Set TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET in .env}
+      TW_INGESTION_REDIS_URL: redis://:${REDIS_PASSWORD:-tracewarden-local}@redis:6379/1
+      TW_INGESTION_STORAGE_ROOT: /data
+      TW_INGESTION_STORAGE_BACKEND: local
+    expose: ["8095"]
+    volumes: ["ingestion-data:/data"]
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8095/health', timeout=2).read()"
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   web:
     build:
@@ -163,6 +193,7 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  ingestion-data:
   clickhouse-data:
   minio-data:
   prometheus-data:

@@ -12,20 +12,28 @@ fully committed disk owned by other services - do not write there).
 | Source       | `/mnt/data/tracewarden`                        |
 | Compose      | `infrastructure/deployment/host/docker-compose.prod.yml` |
 | Host env     | `/mnt/data/tracewarden/.env` (mode 600, never committed) |
-| Data         | named volumes `tracewarden_postgres-data`, `tracewarden_redis-data` |
+| Data         | named volumes `tracewarden_postgres-data`, `tracewarden_redis-data`, `tracewarden_ingestion-data` |
 
-Exposed ports (chosen to avoid the workloads already bound on the host):
+Loopback-bound ports (the host's existing TLS reverse proxy must be the only
+public entry point):
 
 | Service | Host port | Notes |
 | ------- | --------- | ----- |
-| API     | 8000      | `/healthz` reports the deployed version |
-| Web     | 3102      | Next.js dashboard; API proxy and encrypted session run server-side |
+| API     | 8000      | bound to `127.0.0.1`; `/healthz` reports the deployed version |
+| Web     | 3102      | bound to `127.0.0.1`; Next.js API proxy and encrypted session run server-side |
 
 Postgres and Redis are internal to the compose network (the host's 5432/6379
-belong to other stacks). ClickHouse, MinIO, the observability stack and the
-chain-facing miner/validator runtimes are intentionally absent here.
+belong to other stacks). The trace-ingestion HTTPS service is internal-only on
+the Compose network, uses authenticated Redis database 1 for replay protection,
+and stores artifacts in its own named volume. ClickHouse, MinIO, the
+observability stack and the chain-facing miner/validator runtimes are
+intentionally absent here. Configure the external reverse proxy for HTTPS and
+the configured `TRACEWARDEN_PUBLIC_APP_URL`/`TRACEWARDEN_CORS_ORIGINS`; this
+Compose file does not itself terminate public TLS.
 Redis requires the host-only `REDIS_PASSWORD` value; generate it as hex so it
-can be embedded safely in the internal connection URL. API liveness uses
+can be embedded safely in the internal connection URL. The external reverse
+proxy must target only the loopback-bound API and web ports; do not expose
+8000, 3102, or ingestion port 8095 directly. API liveness uses
 `/healthz`; readiness at `/readyz` also checks Redis.
 
 ## First deployment (manual, no git remote yet)
@@ -41,6 +49,11 @@ TRACEWARDEN_API_URL=http://api:8000
 TRACEWARDEN_WEB_SESSION_SECRET=<generate: openssl rand -hex 32>
 TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY=<generate: openssl rand -hex 32>
 TRACEWARDEN_WEBHOOK_SIGNING_SECRET=<generate: openssl rand -hex 32>
+TRACEWARDEN_PUBLIC_APP_URL=https://tracewarden.example.com
+TRACEWARDEN_CORS_ORIGINS=https://tracewarden.example.com
+TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET=<generate: openssl rand -hex 32>
+TRACEWARDEN_INGESTION_CA_FILE=/mnt/data/tracewarden/secrets/ingestion/ca.crt
+TRACEWARDEN_INGESTION_TLS_DIR=/mnt/data/tracewarden/secrets/ingestion
 TRACEWARDEN_VERSION=<version>
 ENV
 chmod 600 .env
@@ -54,11 +67,18 @@ docker compose -p tracewarden \
 loads `.env` and resolves build contexts against the compose file's own
 directory otherwise.
 
+Before starting the stack, provision the mounted TLS directory with a
+certificate/key whose certificate includes `DNS:trace-ingestion` and a
+matching `ca.crt`. The API trusts only that CA; the ingestion service binds
+to all container interfaces only with the HMAC secret, shared Redis replay
+store, and TLS files configured. Keep these files and `.env` outside the
+repository. Do not publish port 8095.
+
 Verify promotion:
 
 ```sh
-curl -s http://57.130.80.158:8000/healthz   # {"status":"ok","version":"<version>"}
-curl -sI http://57.130.80.158:3102          # 200
+curl -s http://127.0.0.1:8000/healthz       # {"status":"ok","version":"<version>"}
+curl -sI http://127.0.0.1:3102              # 200; public HTTPS is handled by the external proxy
 ```
 
 ### Host quirks baked into the images

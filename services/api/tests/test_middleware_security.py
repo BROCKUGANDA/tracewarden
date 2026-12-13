@@ -46,6 +46,8 @@ class TestSecurityHeaders:
         app = _app(
             environment="production",
             public_app_url="https://tracewarden.test",
+            gamma_network="finney",
+            gamma_netuid=1,
             rate_limit_backend="redis",
             redis_url="redis://:test-password@127.0.0.1:6379/0",
             webhook_secret_encryption_key="x" * 32,

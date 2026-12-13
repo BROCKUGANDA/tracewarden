@@ -127,6 +127,33 @@ def test_internal_auth_rejects_tampered_expired_and_replayed_requests():
         assert replay.json()["code"] == "internal-auth-replay"
 
 
+def test_internal_signature_covers_query_string():
+    timestamp = str(int(time.time()))
+    nonce = "nonce-query-target-0001"
+    signed_target = "/api/v1/submissions/missing"
+    headers = {
+        "X-Tracewarden-Tenant": "tenant-a",
+        "X-Tracewarden-Timestamp": timestamp,
+        "X-Tracewarden-Nonce": nonce,
+        "X-Tracewarden-Signature": request_signature(
+            SECRET,
+            method="GET",
+            path=signed_target,
+            tenant_id="tenant-a",
+            timestamp=timestamp,
+            nonce=nonce,
+            body=b"",
+        ),
+    }
+
+    with _client() as client:
+        response = client.get(
+            "/api/v1/submissions/missing?tenant=beta", headers=headers
+        )
+
+    assert response.status_code == 401
+
+
 def test_non_loopback_requires_long_secret_and_redis_replay_store():
     with pytest.raises(ValidationError):
         Settings(host="0.0.0.0")

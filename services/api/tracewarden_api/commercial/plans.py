@@ -22,6 +22,8 @@ DEFAULT_CATALOG_PATH = Path(__file__).resolve().parents[2] / "config" / "plans.y
 
 # Metric names metered against plan quotas, keyed by the usage_records.metric value.
 QUOTA_METRICS = ("analyses", "ingestions", "exports")
+# The fixed role catalog bootstrapped by the application (main.bootstrap_roles).
+KNOWN_ROLE_SLUGS = ("owner", "admin", "analyst", "viewer")
 USAGE_METRIC_TO_QUOTA = {
     "analysis_runs": "analyses",
     "traces_ingested": "ingestions",
@@ -70,6 +72,38 @@ class PlanEntitlements(BaseModel):
         return seen
 
 
+class PlanRoleAdjustment(BaseModel):
+    """What one role inside the tenant gets on top of (or instead of) the plan.
+
+    ``features_add``/``features_remove`` adjust the plan's feature list for
+    that role; ``quotas`` replaces the per-period limit for named metrics.
+    Tenant usage stays tenant-wide: only the limit the caller is checked
+    against changes.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    features_add: list[str] = Field(default_factory=list)
+    features_remove: list[str] = Field(default_factory=list)
+    quotas: dict[str, int | None] = Field(default_factory=dict)
+
+    @field_validator("quotas")
+    @classmethod
+    def _known_quota_keys(cls, value: dict[str, int | None]) -> dict[str, int | None]:
+        known = set(QUOTA_METRICS) | {"retention_days", "seats"}
+        unknown = sorted(set(value) - known)
+        if unknown:
+            raise ValueError(f"role adjustment quotas must be plan quota keys; unknown {unknown}")
+        return value
+
+    @model_validator(mode="after")
+    def _no_feature_conflict(self) -> PlanRoleAdjustment:
+        conflict = sorted(set(self.features_add) & set(self.features_remove))
+        if conflict:
+            raise ValueError(f"a feature cannot be both added and removed: {conflict}")
+        return self
+
+
 class PlanDefinition(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -84,6 +118,17 @@ class PlanDefinition(BaseModel):
     quotas: PlanQuotas
     overage_allowed: bool = False
     metered_overage: dict[str, int] = Field(default_factory=dict)
+    role_adjustments: dict[str, PlanRoleAdjustment] = Field(default_factory=dict)
+
+    @field_validator("role_adjustments")
+    @classmethod
+    def _known_roles(
+        cls, value: dict[str, PlanRoleAdjustment]
+    ) -> dict[str, PlanRoleAdjustment]:
+        unknown = sorted(set(value) - set(KNOWN_ROLE_SLUGS))
+        if unknown:
+            raise ValueError(f"role_adjustments keys must be known roles; unknown {unknown}")
+        return value
 
     @model_validator(mode="after")
     def _check_overage(self) -> PlanDefinition:
@@ -184,6 +229,11 @@ def _same_definition(row: SubscriptionPlan, definition: PlanDefinition, currency
         and row.quotas == definition.quotas.model_dump(mode="json")
         and row.metered_overage == definition.metered_overage
         and row.entitlements == definition.entitlements.model_dump(mode="json")
+        and (row.role_adjustments or {})
+        == {
+            role: adjustment.model_dump(mode="json")
+            for role, adjustment in definition.role_adjustments.items()
+        }
         and row.overage_allowed == definition.overage_allowed
         and row.currency == currency
     )
@@ -204,6 +254,10 @@ def _apply(
     row.quotas = definition.quotas.model_dump(mode="json")
     row.metered_overage = dict(definition.metered_overage)
     row.entitlements = definition.entitlements.model_dump(mode="json")
+    row.role_adjustments = {
+        role: adjustment.model_dump(mode="json")
+        for role, adjustment in definition.role_adjustments.items()
+    }
     row.is_active = True
 
 
@@ -228,11 +282,13 @@ def plan_row_for_subscription(session: Session, plan_slug: str, plan_version: in
 
 __all__ = [
     "DEFAULT_CATALOG_PATH",
+    "KNOWN_ROLE_SLUGS",
     "MetricDefinition",
     "PlanCatalog",
     "PlanDefinition",
     "PlanEntitlements",
     "PlanQuotas",
+    "PlanRoleAdjustment",
     "QUOTA_METRICS",
     "QUOTA_TO_USAGE_METRIC",
     "USAGE_METRIC_TO_QUOTA",

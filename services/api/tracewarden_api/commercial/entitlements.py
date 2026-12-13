@@ -32,23 +32,55 @@ SERVICE_STATUSES = frozenset({"trialing", "active", "past_due"})
 
 @dataclass(frozen=True)
 class EntitlementContext:
-    """The tenant's plan and metered usage for the current period."""
+    """The tenant's plan, the caller's role, and metered usage for the period.
+
+    The plan defines the baseline; ``role_adjustments`` on the plan version can
+    widen or narrow it per role. Usage is always tenant-wide - only the limit
+    and feature set the caller is checked against are role-aware.
+    """
 
     tenant_id: str
     subscription: Subscription
     plan: SubscriptionPlan
+    role_slug: str
     period_start: datetime
     period_end: datetime
     usage: dict[str, int]
 
+    def role_adjustment(self) -> dict:
+        return (self.plan.role_adjustments or {}).get(self.role_slug) or {}
+
+    def features(self) -> list[str]:
+        base = list(self.plan.entitlements.get("features") or [])
+        adjustment = self.role_adjustment()
+        removed = set(adjustment.get("features_remove") or [])
+        features = [f for f in base if f not in removed]
+        for feature in adjustment.get("features_add") or []:
+            if feature not in features:
+                features.append(feature)
+        return features
+
+    def quota_limit(self, metric: str) -> int | None:
+        """The caller's effective limit: a role override wins over the plan."""
+        override = (self.role_adjustment().get("quotas") or {}).get(metric, _UNSET)
+        if override is not _UNSET:
+            return override
+        return self.plan.quotas.get(metric)
+
+    def has_role_override(self, metric: str) -> bool:
+        return metric in (self.role_adjustment().get("quotas") or {})
+
     def remaining(self, metric: str) -> int | None:
-        limit = self.plan.quotas.get(metric)
+        limit = self.quota_limit(metric)
         if limit is None:
             return None
         return max(limit - self.usage.get(metric, 0), 0)
 
     def has_feature(self, feature: str) -> bool:
-        return feature in (self.plan.entitlements.get("features") or [])
+        return feature in self.features()
+
+
+_UNSET = object()
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -80,7 +112,11 @@ def period_usage(
 
 
 def build_context(
-    session: Session, tenant_id: str, *, default_plan_slug: str = "research"
+    session: Session,
+    tenant_id: str,
+    *,
+    role_slug: str = "owner",
+    default_plan_slug: str = "research",
 ) -> EntitlementContext:
     subscription = ensure_subscription(session, tenant_id, default_slug=default_plan_slug)
     # A request can build the context more than once (quota + feature
@@ -109,6 +145,7 @@ def build_context(
         tenant_id=tenant_id,
         subscription=subscription,
         plan=plan,
+        role_slug=role_slug,
         period_start=start,
         period_end=end,
         usage=period_usage(session, tenant_id=tenant_id, period_start=start, period_end=end),
@@ -119,8 +156,8 @@ def get_entitlements(
     principal: Principal = Depends(get_principal),
     session: Session = Depends(get_db),
 ) -> EntitlementContext:
-    """FastAPI dependency: the tenant's plan and current-period usage."""
-    return build_context(session, principal.tenant_id)
+    """FastAPI dependency: the tenant's plan, the caller's role and usage."""
+    return build_context(session, principal.tenant_id, role_slug=principal.role_slug)
 
 
 def require_service(ctx: EntitlementContext) -> None:
@@ -140,20 +177,25 @@ def require_service(ctx: EntitlementContext) -> None:
 
 
 def require_quota(ctx: EntitlementContext, metric: str, quantity: int = 1) -> None:
-    """Reject when ``quantity`` more of ``metric`` would exceed the plan quota.
+    """Reject when ``quantity`` more of ``metric`` would exceed the caller's quota.
 
     A plan with ``overage_allowed`` and a metered price for the metric passes;
-    the unit is then billed as overage at invoice time.
+    the unit is then billed as overage at invoice time. A role-specific quota
+    override is an absolute cap for that role, so overage does not apply to it.
     """
     require_service(ctx)
-    limit = ctx.plan.quotas.get(metric)
+    limit = ctx.quota_limit(metric)
     if limit is None:
         return
     used = ctx.usage.get(metric, 0)
     if used + quantity <= limit:
         return
     overage_price = (ctx.plan.metered_overage or {}).get(metric)
-    if ctx.plan.overage_allowed and overage_price is not None:
+    if (
+        not ctx.has_role_override(metric)
+        and ctx.plan.overage_allowed
+        and overage_price is not None
+    ):
         return
     remaining = max(limit - used, 0)
     raise ProblemError(
@@ -218,9 +260,9 @@ def feature_dependency(feature: str):
 
 def entitlement_headers(ctx: EntitlementContext, metric: str | None = None) -> dict[str, str]:
     """Response headers advertising plan limits, for the quota-bearing routes."""
-    headers = {"X-Plan": ctx.plan.slug}
+    headers = {"X-Plan": ctx.plan.slug, "X-Role": ctx.role_slug}
     if metric is not None:
-        limit = ctx.plan.quotas.get(metric)
+        limit = ctx.quota_limit(metric)
         headers["X-Quota-Metric"] = metric
         headers["X-Quota-Limit"] = "unlimited" if limit is None else str(limit)
         headers["X-Quota-Used"] = str(ctx.usage.get(metric, 0))

@@ -210,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if args.status:
+        if args.network.strip().casefold() == "local":
+            parser.error("--status requires an explicit non-local --network")
         if args.netuid is None or args.netuid < 1:
             parser.error("--status requires a positive --netuid")
         return _print_chain_status(args.network, args.netuid)

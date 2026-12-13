@@ -59,6 +59,7 @@ class Settings(BaseSettings):
         default=16 * 1024 * 1024, ge=1024, le=64 * 1024 * 1024
     )
     trace_ingestion_ca_bundle: str = ""
+    trace_ingestion_lease_seconds: int = Field(default=60, ge=30, le=600)
 
     # API-key lifecycle
     api_key_prefix_length: int = 8
@@ -90,6 +91,12 @@ class Settings(BaseSettings):
     gamma_network: str = "test"
     gamma_netuid: int = 693
     gamma_service_hotkey: str = "5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH"
+    # TAO EVM contracts (routers/tao.py): public RPC reads; tx building is
+    # unsigned (wallets sign), so no key material lives in the API.
+    tao_evm_rpc_url_test: str = "https://test.chain.opentensor.ai"
+    tao_evm_rpc_url_mainnet: str = "https://lite.chain.opentensor.ai"
+    tao_default_chain_id: int = 945
+    tao_default_netuid: int = 693
     webhook_secret_encryption_key: str = Field(
         default=_LOCAL_WEBHOOK_SECRET_KEY, min_length=32, max_length=512
     )
@@ -241,6 +248,10 @@ class Settings(BaseSettings):
             raise ValueError(
                 "TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET must be at least 32 bytes."
             )
+        if self.trace_ingestion_lease_seconds <= self.trace_ingestion_timeout_seconds + 5:
+            raise ValueError(
+                "TRACEWARDEN_TRACE_INGESTION_LEASE_SECONDS must exceed the service timeout by at least five seconds."
+            )
         if self.trace_ingestion_url:
             ingestion_url = urlsplit(self.trace_ingestion_url)
             if (
@@ -274,6 +285,19 @@ class Settings(BaseSettings):
                 "payment_provider must not be 'local' in production; configure "
                 "a real provider (paystack/dodo) or disable billing"
             )
+        if self.environment.casefold() == "production":
+            # The class defaults point at the Bittensor test network. A
+            # production deployment must name its network and subnet
+            # explicitly instead of silently reading testnet balances.
+            if self.gamma_network.strip().casefold() in {"", "test", "local"}:
+                raise ValueError(
+                    "TRACEWARDEN_GAMMA_NETWORK must name the mainnet network "
+                    "(finney) in production."
+                )
+            if "gamma_netuid" not in self.model_fields_set or self.gamma_netuid <= 0:
+                raise ValueError(
+                    "TRACEWARDEN_GAMMA_NETUID must be set explicitly in production."
+                )
         return self
 
     @property

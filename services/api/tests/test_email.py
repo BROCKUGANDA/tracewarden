@@ -235,8 +235,20 @@ def test_email_outbox_deduplicates_and_sends_with_provider_idempotency(
     monkeypatch.setattr(email_service.httpx, "Client", _Client)
     context = {"organization_name": "Acme", "api_key": "twk_do_not_persist"}
     with app.state.session_factory() as session:
-        email_service.send_async("welcome_provisioned", ["owner@acme.test"], context, db=session)
-        email_service.send_async("welcome_provisioned", ["owner@acme.test"], context, db=session)
+        email_service.send_async(
+            "welcome_provisioned",
+            ["owner@acme.test"],
+            context,
+            db=session,
+            idempotency_key="welcome:request-1:owner",
+        )
+        email_service.send_async(
+            "welcome_provisioned",
+            ["owner@acme.test"],
+            context,
+            db=session,
+            idempotency_key="welcome:request-1:owner",
+        )
         session.commit()
         queued = session.scalars(select(EmailOutbox)).all()
         assert len(queued) == 1
@@ -282,7 +294,13 @@ def test_email_outbox_marks_permanent_provider_failure(
 
     monkeypatch.setattr(email_service.httpx, "Client", _Client)
     with app.state.session_factory() as session:
-        email_service.send_async("access_request_confirmation", ["user@acme.test"], {}, db=session)
+        email_service.send_async(
+            "access_request_confirmation",
+            ["user@acme.test"],
+            {},
+            db=session,
+            idempotency_key="access-request:1:confirmation",
+        )
         session.commit()
 
     assert email_service.process_email_outbox_batch(app.state.session_factory, settings) == 1

@@ -110,6 +110,9 @@ export function TraceExplorerView() {
       {selected && detail.isError && (
         <Card className="mt-4"><CardContent className="py-8 text-center text-[12px] text-[color:var(--semantic-high)]" role="alert">Trace detail is unavailable. {detail.error instanceof Error ? detail.error.message : "The API returned an error."}</CardContent></Card>
       )}
+      {selected && !usingDemo && !selected.recordId && (
+        <Card className="mt-4"><CardContent className="py-8 text-center text-[12px] text-[color:var(--semantic-high)]" role="alert">This trace has no database record ID, so detail cannot be loaded.</CardContent></Card>
+      )}
       {detail.data && (
         <div className="mt-4">
           <SourceLabel

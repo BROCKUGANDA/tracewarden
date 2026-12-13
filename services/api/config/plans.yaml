@@ -50,6 +50,13 @@ plans:
       seats: 3
     overage_allowed: false
     metered_overage: {}
+    # Per-role refinements of the plan. A viewer is read-only, so it gets no
+    # write-metered credits; analysts keep the full plan.
+    role_adjustments:
+      viewer:
+        quotas:
+          analyses: 0
+          exports: 0
 
   - slug: developer
     name: Developer
@@ -77,6 +84,11 @@ plans:
     metered_overage:
       analyses: 1
       ingestions: 1
+    role_adjustments:
+      viewer:
+        quotas:
+          analyses: 0
+          exports: 0
 
   - slug: business
     name: Business
@@ -137,3 +149,9 @@ plans:
       seats: null
     overage_allowed: false
     metered_overage: {}
+    # Enterprise keeps unlimited quotas for every role; a viewer only loses
+    # the export feature (read-only role, no data leaving the tenant).
+    role_adjustments:
+      viewer:
+        features_remove:
+          - audit_export_streaming

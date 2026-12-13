@@ -12,7 +12,7 @@ import { ExecutionTimeline } from "@/components/trace/execution-timeline";
 import { AgentExecutionGraph } from "@/components/trace/agent-graph";
 import { buildTimeline } from "@/components/trace/trace-utils";
 import { SourceLabel } from "@/components/data/source-label";
-import { DEMO_FINDINGS, EVIDENCE_ITEMS, MINER_ASSESSMENTS, VALIDATOR_VERIFICATION, toolInvocations, OBSERVATION_WINDOW } from "@/lib/api";
+import { DEMO_FINDINGS, EVIDENCE_ITEMS, MINER_ASSESSMENTS, VALIDATOR_VERIFICATION, demoTrace, toolInvocations, OBSERVATION_WINDOW } from "@/lib/api";
 import { useTraceFilters } from "@/stores/trace";
 
 export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
@@ -36,7 +36,8 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
   const validation = useMemo(() => validateTrace(trace), [trace]);
   const tools = useMemo(() => toolInvocations(trace), [trace]);
   const selectedRow = rows.find((r) => r.event.event_id === selectedId) ?? null;
-  const evidenceForSelected = isDemo && selectedId
+  const hasDemoAnalysis = isDemo && trace.trace_id === demoTrace.trace_id;
+  const evidenceForSelected = hasDemoAnalysis && selectedId
     ? EVIDENCE_ITEMS.filter((e) => e.eventId === selectedId)
     : [];
 
@@ -145,8 +146,8 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
             <CardTitle>Evidence inspection</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-[11.5px]">
-            {!isDemo ? (
-              <p className="text-muted">Evidence records are not included in the live trace API response.</p>
+            {!hasDemoAnalysis ? (
+              <p className="text-muted">{isDemo ? "No evidence fixture exists for this demo trace." : "Evidence records are not included in the live trace API response."}</p>
             ) : selectedRow ? (
               evidenceForSelected.length > 0 ? (
                 evidenceForSelected.map((ev) => (
@@ -173,7 +174,7 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
             <CardTitle>Findings</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {isDemo ? (
+            {hasDemoAnalysis ? (
               DEMO_FINDINGS.map((f) => (
                 <div key={f.finding_id} className="rounded-md border border-hairline p-2 text-[11.5px]">
                   <div className="flex items-center justify-between gap-2">
@@ -198,7 +199,7 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
             <CardTitle>Miner assessment comparison</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {isDemo ? (
+            {hasDemoAnalysis ? (
               <>
                 {MINER_ASSESSMENTS.map((m) => (
                   <div key={m.minerHotkey} className="rounded-md border border-hairline p-2 text-[11.5px]">
@@ -227,7 +228,7 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
             <CardTitle>Validator verification</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5 text-[11.5px]">
-            {isDemo ? (
+            {hasDemoAnalysis ? (
               <>
                 <div className="flex items-center justify-between">
                   <span className="text-muted">Validator</span>

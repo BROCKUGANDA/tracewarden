@@ -80,6 +80,10 @@ def invite_member(
     role = session.scalar(select(Role).where(Role.slug == body.role))
     if role is None:
         raise ProblemError(422, "unknown-role", "Invalid role", detail=body.role)
+    # Same escalation guard as update_member_role: an admin must not mint an
+    # owner (which would outrank the inviter).
+    if role.slug == "owner" and principal.role_slug != "owner":
+        raise ProblemError(403, "insufficient-role", "Forbidden", detail="Only owners grant owner.")
     user = session.scalar(select(User).where(User.email == body.email))
     if user is None:
         user = User(email=body.email, display_name=body.display_name)
@@ -96,11 +100,11 @@ def invite_member(
         tenant_id=principal.tenant_id, user_id=user.id, role_id=role.id, status="active"
     )
     session.add(membership)
+    session.flush()
     audit(
         session, request, principal, action="membership.invite", resource_type="membership",
         resource_id=membership.id, detail={"email": user.email, "role": role.slug},
     )
-    session.commit()
     from tracewarden_api.services import email as email_service
 
     invite_ctx = {
@@ -109,10 +113,19 @@ def invite_member(
         "actor_email": principal.user.email,
     }
     email_service.send_async(
-        "member_invited", [user.email], invite_ctx, db=session, tenant_id=principal.tenant_id
+        "member_invited",
+        [user.email],
+        invite_ctx,
+        db=session,
+        tenant_id=principal.tenant_id,
+        idempotency_key=f"membership-invited:{membership.id}:member",
     )
     email_service.owner_notify(
-        "member_invited", invite_ctx, db=session, tenant_id=principal.tenant_id
+        "member_invited",
+        invite_ctx,
+        db=session,
+        tenant_id=principal.tenant_id,
+        idempotency_key=f"membership-invited:{membership.id}:owner",
     )
     session.commit()
     return _member_out(membership, user, role)

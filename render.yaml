@@ -1,7 +1,12 @@
-# Tracewarden on Render: API (FastAPI) + Web (Next.js) + Postgres.
+# Tracewarden on Render: API (FastAPI) + Web (Next.js) + Postgres + Key Value.
 # Secrets are sync:false — set them in the Render dashboard (or via API);
 # never commit values. Existing manually-created resources are adopted
 # by name on first blueprint sync (see docs/ for the full env inventory).
+#
+# This blueprint runs the API in production mode, which is fail-closed:
+# the API refuses to start unless the dashboard has HTTPS public app URL,
+# an authenticated Redis URL, a real payment provider, and non-default
+# webhook secrets. Fill every sync:false value before syncing.
 databases:
   - name: tracewarden-db
     plan: free
@@ -9,6 +14,15 @@ databases:
     databaseName: tracewarden
     user: tracewarden
 services:
+  # Rate-limit counters (shared across API instances). Enable "internal auth"
+  # for this instance in the Render dashboard: production refuses a Redis URL
+  # without a password.
+  - type: keyvalue
+    name: tracewarden-redis
+    plan: free
+    region: frankfurt
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
   - type: web
     name: tracewarden-api
     runtime: python
@@ -22,17 +36,28 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: TRACEWARDEN_ENVIRONMENT
-        value: staging
+        value: production
       - key: TRACEWARDEN_DATABASE_URL
         fromDatabase:
           name: tracewarden-db
           property: connectionString
+      - key: TRACEWARDEN_RATE_LIMIT_BACKEND
+        value: redis
+      - key: TRACEWARDEN_REDIS_URL
+        fromService:
+          type: keyvalue
+          name: tracewarden-redis
+          property: connectionString
       - key: TRACEWARDEN_CORS_ORIGINS
         sync: false
+      - key: TRACEWARDEN_PUBLIC_APP_URL
+        sync: false # must be https:// in production
       - key: TRACEWARDEN_WEBHOOK_SIGNING_SECRET
         sync: false
       - key: TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY
         sync: false
+      - key: TRACEWARDEN_PAYMENT_PROVIDER
+        sync: false # paystack or dodo in production; "local" is refused
       - key: TRACEWARDEN_RESEND_API_KEY
         sync: false
       - key: TRACEWARDEN_EMAIL_FROM
@@ -41,7 +66,14 @@ services:
         sync: false
       - key: TRACEWARDEN_OWNER_NOTIFY_EMAIL
         sync: false
-      - key: TRACEWARDEN_PUBLIC_APP_URL
+      # Gamma reads on mainnet. The netuid is the SAMURAI subnet's mainnet
+      # netuid; it does not exist until the subnet is registered, so it must
+      # be supplied explicitly (production refuses the testnet default).
+      - key: TRACEWARDEN_GAMMA_NETWORK
+        value: finney
+      - key: TRACEWARDEN_GAMMA_NETUID
+        sync: false
+      - key: TRACEWARDEN_GAMMA_SERVICE_HOTKEY
         sync: false
   - type: web
     name: tracewarden-web

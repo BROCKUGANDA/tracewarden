@@ -7,7 +7,8 @@ them and sets chain weights. The code is `services/validator-runtime`
 
 All commands in this guide were run in this repository on Windows with the
 service venv (`.venv/Scripts/python`); on Linux/macOS use `.venv/bin/python`.
-Anything that needs a live chain is marked **requires live testnet**.
+Live reads and writes must name the intended network. No mainnet write has been
+executed or verified by this guide.
 
 ## 1. What a validator does
 
@@ -62,7 +63,9 @@ Weights must sum to 1 (`ScoringWeights` validates this).
 
 ## 4. Wallet setup
 
-**requires live testnet.** See `docs/subnet/bittensor-setup.md` sections 3-5:
+**requires a configured target network and wallet.** The CLI does not create
+subnets or set owner emissions; use the official operator workflow for those
+actions. See `docs/subnet/bittensor-setup.md` sections 3-5:
 
 ```bash
 btcli wallet new_coldkey --wallet.name tw-test
@@ -134,9 +137,12 @@ miner-1: mean=0.6879 effective=0.6879 n=1 flags=-
 weights submitted at block 3 (1 miners)
 ```
 
-Flags: `--no-submit` evaluates only; `--netuid` selects the subnet. With no
-valid responses the CLI prints `no valid miner responses; nothing to score or
-submit` and exits 1.
+`--status --network <network> --netuid <netuid>` performs read-only status
+checks without benchmark or miner files. Normal evaluation is non-submitting
+by default; pass `--submit` to request weight submission. On non-local
+networks, the CLI requires interactive confirmation text matching the network
+and netuid. With no valid responses it prints `no valid miner responses;
+nothing to score or submit` and exits 1.
 
 ## 8. Weight submission with confirmation
 
@@ -151,12 +157,12 @@ submit` and exits 1.
    scoring/benchmark versions, participating miners).
 
 Under `LocalChainClient` this records a submission (`tx_hash`
-`local-00000003`) - **verified locally**. On the real chain
-**requires live testnet**: after submitting, read back the finalized
-weights (`last_weight_submission` / the metagraph) to confirm inclusion;
-do not treat an extrinsic receipt alone as confirmation. `BittensorChainClient`
-is currently an adapter seam that raises `NotImplementedError` rather than
-fabricating chain state (`chain/bittensor_client.py`).
+`local-00000003`) - **verified locally**. `BittensorChainClient` reads the
+metagraph, registration, and visible weight state, and submits weights through
+the pinned SDK policy/intent path. After a non-local submission, read back the
+finalized state; do not treat an extrinsic receipt alone as confirmation.
+Mainnet subnet registration, owner emission changes, and Alpha market reads
+are not currently exposed by this adapter and have not been verified here.
 
 ## 9. Monitoring
 
@@ -177,12 +183,14 @@ fabricating chain state (`chain/bittensor_client.py`).
 
 ## 10. Checklist
 
-1. Register and stake a validator hotkey (**testnet**).
+1. Register and stake a validator hotkey using the official operator workflow;
+   the TRACEWARDEN CLI does not register a subnet or stake funds.
 2. Provision benchmark splits; keep hidden test private.
 3. Share secrets with miners out of band; run them at reachable URLs.
 4. Run a local round against your miners and inspect the records.
-5. Implement/select the real `ChainClient` before submitting live weights.
-6. Confirm weights on chain, then monitor.
+5. Verify the configured network/netuid, live cost policy, and funded wallet.
+6. Submit weights only with explicit `--submit` and typed confirmation, then
+   verify finalized state before monitoring.
 
 Related: `docs/economics/incentive-mechanism.md`,
 `docs/subnet/bittensor-setup.md`, `docs/miner-integration-guide.md`,

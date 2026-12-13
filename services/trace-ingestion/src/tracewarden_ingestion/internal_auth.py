@@ -129,10 +129,16 @@ class InternalAuthMiddleware:
             await self._reject(send, 401, "internal-auth-expired", "Internal request has expired.")
             return
 
+        try:
+            request_target = self._request_target(scope)
+        except UnicodeDecodeError:
+            await self._reject(send, 400, "invalid-request-target", "Invalid request target.")
+            return
+
         expected = request_signature(
             self.settings.internal_auth_secret,
             method=scope.get("method", "GET"),
-            path=scope.get("path", "/"),
+            path=request_target,
             tenant_id=tenant_id,
             timestamp=timestamp,
             nonce=nonce,
@@ -255,6 +261,15 @@ class InternalAuthMiddleware:
             return value.decode("ascii")
         except UnicodeDecodeError:
             return None
+
+    @staticmethod
+    def _request_target(scope: dict[str, Any]) -> str:
+        raw_path = scope.get("raw_path")
+        path = raw_path.decode("ascii") if isinstance(raw_path, bytes) else scope.get("path", "/")
+        query = scope.get("query_string", b"")
+        if query:
+            path += "?" + query.decode("ascii")
+        return path
 
     async def _reject(self, send: Any, status: int, code: str, detail: str) -> None:
         body = json.dumps({"code": code, "detail": detail}, separators=(",", ":")).encode("utf-8")

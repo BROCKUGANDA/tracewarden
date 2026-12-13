@@ -17,6 +17,19 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: api
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: api
       containers:
         - name: api
           image: tracewarden/api:0.1.0
@@ -28,9 +41,21 @@ spec:
                 name: tracewarden-api-secrets
             - configMapRef:
                 name: tracewarden-api-config
+            - configMapRef:
+                name: tracewarden-ingestion-client-config
+          env:
+            - name: TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: tracewarden-ingestion-auth
+                  key: shared-secret
+          volumeMounts:
+            - name: tracewarden-ingestion-ca
+              mountPath: /etc/tracewarden/ingestion-certs
+              readOnly: true
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
@@ -50,3 +75,10 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: false
+      volumes:
+        - name: tracewarden-ingestion-ca
+          secret:
+            secretName: tracewarden-ingestion-tls
+            items:
+              - key: ca.crt
+                path: ca.crt

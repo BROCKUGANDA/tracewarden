@@ -24,7 +24,6 @@ from tracewarden_api.deps import (
 from tracewarden_api.models import (
     AnalysisTask,
     TraceEventRecord,
-    TraceIngestionIdempotency,
     TraceRecord,
 )
 from tracewarden_api.problems import ProblemError
@@ -46,7 +45,13 @@ from tracewarden_api.services.ingestion_gateway import (
     call_internal_ingestion,
     idempotency_locks,
 )
-from tracewarden_api.services.analytics import get_analytics
+from tracewarden_api.services.trace_ingestion_idempotency import (
+    IngestionReservation,
+    complete_adapter_ingestion,
+    extend_adapter_ingestion_lease,
+    fail_adapter_ingestion,
+    reserve_adapter_ingestion,
+)
 from tracewarden_api.services.analytics import get_analytics
 from tracewarden_api.services.metering import record_usage
 from tracewarden_api.services.traces import (
@@ -74,48 +79,6 @@ def _record_analytics(settings: Settings, tenant_id: str) -> None:
     except ProblemError:
         pass
 
-def _existing_adapter_result(
-    session: Session,
-    *,
-    tenant_id: str,
-    idempotency_key: str,
-    request_fingerprint: str,
-) -> AdapterTraceIngestOut | None:
-    existing = session.scalar(
-        select(TraceIngestionIdempotency).where(
-            TraceIngestionIdempotency.tenant_id == tenant_id,
-            TraceIngestionIdempotency.idempotency_key == idempotency_key,
-        )
-    )
-    if existing is None:
-        return None
-    if existing.request_fingerprint != request_fingerprint:
-        raise ProblemError(
-            409,
-            "idempotency-conflict",
-            "Conflict",
-            detail="The idempotency key was already used with a different request.",
-        )
-    trace_record = session.scalar(
-        select(TraceRecord).where(
-            TraceRecord.id == existing.trace_record_id,
-            TraceRecord.tenant_id == tenant_id,
-        )
-    )
-    if trace_record is None:
-        raise ProblemError(
-            409,
-            "idempotency-result-missing",
-            "Conflict",
-            detail="The previous adapter-ingestion result is no longer available.",
-        )
-    return AdapterTraceIngestOut(
-        trace=TraceOut.model_validate(trace_record),
-        normalization=existing.normalization_metadata,
-        replayed=True,
-    )
-
-
 @router.post("", response_model=TraceOut, status_code=201)
 def submit_trace(
     body: TraceIngestRequest,
@@ -124,7 +87,7 @@ def submit_trace(
     session: Session = Depends(get_db),
     settings: Settings = Depends(get_settings_dep),
 ) -> TraceOut:
-    enforce_quota(session, principal.tenant_id, "ingestions", settings=settings)
+    enforce_quota(session, principal.tenant_id, "ingestions", role_slug=principal.role_slug, settings=settings)
     trace = validate_trace_document(body.trace)
     response = validate_miner_response(body.miner_response) if body.miner_response else None
     record, _ = ingest_trace(
@@ -172,25 +135,27 @@ def submit_adapter_trace(
 
     request_data = body.model_dump(mode="json", exclude_none=True)
     request_fingerprint = adapter_request_fingerprint(request_data)
+    enforce_quota(session, principal.tenant_id, "ingestions", role_slug=principal.role_slug, settings=settings)
+    validate_trace_scope(
+        session,
+        tenant_id=principal.tenant_id,
+        project_id=body.project_id,
+        environment_id=body.environment_id,
+        agent_id=body.agent_id,
+    )
     lock_key = f"{principal.tenant_id}:{idempotency_key}"
     with idempotency_locks.hold(lock_key):
-        replay = _existing_adapter_result(
+        reservation_or_result = reserve_adapter_ingestion(
             session,
             tenant_id=principal.tenant_id,
             idempotency_key=idempotency_key,
             request_fingerprint=request_fingerprint,
+            lease_seconds=settings.trace_ingestion_lease_seconds,
         )
-        if replay is not None:
-            return replay
+        if isinstance(reservation_or_result, AdapterTraceIngestOut):
+            return reservation_or_result
+        reservation: IngestionReservation = reservation_or_result
 
-        enforce_quota(session, principal.tenant_id, "ingestions", settings=settings)
-        validate_trace_scope(
-            session,
-            tenant_id=principal.tenant_id,
-            project_id=body.project_id,
-            environment_id=body.environment_id,
-            agent_id=body.agent_id,
-        )
         submission_digest = hashlib.sha256(
             f"{principal.tenant_id}\0{idempotency_key}".encode("utf-8")
         ).hexdigest()[:32]
@@ -204,10 +169,21 @@ def submit_adapter_trace(
             },
             "idempotency_key": idempotency_key,
             "submission_id": f"sub_{submission_digest}",
+            "submitted_at": reservation.created_at.isoformat(),
         }
-        normalized = call_internal_ingestion(settings, principal.tenant_id, envelope)
-        trace = validate_trace_document(normalized["trace"])
         try:
+            normalized = call_internal_ingestion(settings, principal.tenant_id, envelope)
+            trace = validate_trace_document(normalized["trace"])
+            if not extend_adapter_ingestion_lease(
+                session, reservation, settings.trace_ingestion_lease_seconds
+            ):
+                session.rollback()
+                raise ProblemError(
+                    409,
+                    "idempotency-lease-lost",
+                    "Conflict",
+                    detail="This request no longer owns the ingestion reservation; retry with the same idempotency key.",
+                )
             record, _ = ingest_trace(
                 session,
                 tenant_id=principal.tenant_id,
@@ -217,19 +193,22 @@ def submit_adapter_trace(
                 environment_id=body.environment_id,
                 agent_id=body.agent_id,
             )
-            idempotency_record = TraceIngestionIdempotency(
-                tenant_id=principal.tenant_id,
-                idempotency_key=idempotency_key,
-                request_fingerprint=request_fingerprint,
+            if not complete_adapter_ingestion(
+                session,
+                reservation,
                 trace_record_id=record.id,
                 normalization_metadata=normalized["normalization"],
-            )
-            session.add(idempotency_record)
-            session.flush()
+            ):
+                raise ProblemError(
+                    409,
+                    "idempotency-lease-lost",
+                    "Conflict",
+                    detail="This request no longer owns the ingestion reservation; retry with the same idempotency key.",
+                )
             record_usage(
                 session,
                 tenant_id=principal.tenant_id,
-                event_key=f"trace.ingest-adapter:{idempotency_record.id}",
+                event_key=f"trace.ingest-adapter:{reservation.id}",
                 metric="traces_ingested",
                 resource_type="trace",
                 resource_id=record.id,
@@ -244,24 +223,23 @@ def submit_adapter_trace(
                 detail={"adapter": body.adapter, "event_count": record.event_count},
             )
             session.commit()
-            _record_analytics(settings, principal.tenant_id)
         except IntegrityError as exc:
             session.rollback()
-            replay = _existing_adapter_result(
-                session,
-                tenant_id=principal.tenant_id,
-                idempotency_key=idempotency_key,
-                request_fingerprint=request_fingerprint,
-            )
-            if replay is not None:
-                return replay
+            fail_adapter_ingestion(session, reservation, "duplicate-trace")
             raise ProblemError(
                 409,
                 "duplicate-trace",
                 "Conflict",
                 detail="A trace with this trace_id already exists for the tenant.",
             ) from exc
+        except ProblemError as exc:
+            fail_adapter_ingestion(session, reservation, exc.code)
+            raise
+        except Exception:
+            fail_adapter_ingestion(session, reservation, "internal-error")
+            raise
 
+    _record_analytics(settings, principal.tenant_id)
     return AdapterTraceIngestOut(
         trace=TraceOut.model_validate(record),
         normalization=normalized["normalization"],
@@ -320,7 +298,7 @@ def start_analysis(
     session: Session = Depends(get_db),
     settings: Settings = Depends(get_settings_dep),
 ) -> AnalysisTaskOut:
-    enforce_quota(session, principal.tenant_id, "analyses", settings=settings)
+    enforce_quota(session, principal.tenant_id, "analyses", role_slug=principal.role_slug, settings=settings)
     task = create_task(
         session,
         tenant_id=principal.tenant_id,

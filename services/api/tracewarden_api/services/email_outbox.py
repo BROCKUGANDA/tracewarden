@@ -27,7 +27,11 @@ class ResendEmailTransport:
 
     def send(self, payload: dict[str, Any], idempotency_key: str) -> str:
         try:
-            with httpx.Client(timeout=self._timeout_seconds) as client:
+            with httpx.Client(
+                timeout=self._timeout_seconds,
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
                 response = client.post(
                     "https://api.resend.com/emails",
                     json=payload,
@@ -45,9 +49,17 @@ class ResendEmailTransport:
         except httpx.TransportError as exc:
             raise EmailDeliveryError(type(exc).__name__, retryable=True) from exc
         try:
-            return str(response.json().get("id", ""))
-        except (ValueError, AttributeError):
-            return ""
+            body = response.json()
+        except ValueError as exc:
+            raise EmailDeliveryError(
+                "Resend returned invalid JSON", retryable=True
+            ) from exc
+        email_id = body.get("id") if isinstance(body, dict) else None
+        if not isinstance(email_id, str) or not email_id.strip():
+            raise EmailDeliveryError(
+                "Resend response did not include an email identifier", retryable=True
+            )
+        return email_id
 
 
 def process_due_emails(

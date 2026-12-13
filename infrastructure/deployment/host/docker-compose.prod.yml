@@ -25,16 +25,24 @@ x-api-build: &api-build
   context: .
   dockerfile: infrastructure/docker/api.Dockerfile
 x-api-image: &api-image ghcr.io/${GHCR_OWNER:-local}/tracewarden-api:${TRACEWARDEN_VERSION:-dev}
+x-ingestion-build: &ingestion-build
+  context: .
+  dockerfile: infrastructure/docker/trace-ingestion.Dockerfile
+x-ingestion-image: &ingestion-image ghcr.io/${GHCR_OWNER:-local}/tracewarden-ingestion:${TRACEWARDEN_VERSION:-dev}
 
 x-api-env: &api-env
   TRACEWARDEN_ENVIRONMENT: production
   TRACEWARDEN_DATABASE_URL: postgresql+psycopg://tracewarden:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/tracewarden
   TRACEWARDEN_RATE_LIMIT_BACKEND: redis
   TRACEWARDEN_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
+  TRACEWARDEN_TRACE_INGESTION_URL: https://trace-ingestion:8095
+  TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET: ${TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET:?set TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET}
+  TRACEWARDEN_TRACE_INGESTION_CA_BUNDLE: /etc/tracewarden/ingestion-ca/ca.crt
+  TRACEWARDEN_PUBLIC_APP_URL: ${TRACEWARDEN_PUBLIC_APP_URL:?set HTTPS TRACEWARDEN_PUBLIC_APP_URL}
   TRACEWARDEN_API_KEY: ${TRACEWARDEN_API_KEY:?set TRACEWARDEN_API_KEY}
   TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY: ${TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY:?set TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY}
   TRACEWARDEN_WEBHOOK_SIGNING_SECRET: ${TRACEWARDEN_WEBHOOK_SIGNING_SECRET:?set TRACEWARDEN_WEBHOOK_SIGNING_SECRET}
-  TRACEWARDEN_CORS_ORIGINS: ${TRACEWARDEN_CORS_ORIGINS:-http://57.130.80.158:3102}
+  TRACEWARDEN_CORS_ORIGINS: ${TRACEWARDEN_CORS_ORIGINS:?set HTTPS TRACEWARDEN_CORS_ORIGINS}
   TRACEWARDEN_VERSION: ${TRACEWARDEN_VERSION:-dev}
   TRACEWARDEN_PAYMENT_PROVIDER: ${TRACEWARDEN_PAYMENT_PROVIDER:-paystack}
   TRACEWARDEN_PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
@@ -44,8 +52,8 @@ x-api-env: &api-env
   TRACEWARDEN_RESEND_API_KEY: ${TRACEWARDEN_RESEND_API_KEY:-}
   TRACEWARDEN_EMAIL_FROM: ${TRACEWARDEN_EMAIL_FROM:-SAMURAI - TRACEWARDEN <noreply@aiazimara.com>}
   TRACEWARDEN_EMAIL_REPLY_TO: ${TRACEWARDEN_EMAIL_REPLY_TO:-otemaach@gmail.com}
-  # Client copy of every customer email.
-  TRACEWARDEN_EMAIL_ALWAYS_COPY: ${TRACEWARDEN_EMAIL_ALWAYS_COPY:-otemaach@gmail.com}
+  # Optional non-PII delivery copy; disabled by default.
+  TRACEWARDEN_EMAIL_ALWAYS_COPY: ${TRACEWARDEN_EMAIL_ALWAYS_COPY:-}
   TRACEWARDEN_EMAIL_OVERRIDE_RECIPIENT: ${TRACEWARDEN_EMAIL_OVERRIDE_RECIPIENT:-}
   TRACEWARDEN_OWNER_NOTIFY_EMAIL: ${TRACEWARDEN_OWNER_NOTIFY_EMAIL:-otemaach@gmail.com}
   TRACEWARDEN_PROVISION_TOKEN: ${TRACEWARDEN_PROVISION_TOKEN:-}
@@ -95,19 +103,54 @@ services:
     image: *api-image
     command: ["sh", "-c", "cd services/api && uv run alembic upgrade head"]
     environment: *api-env
+    volumes:
+      - ${TRACEWARDEN_INGESTION_CA_FILE:?set TRACEWARDEN_INGESTION_CA_FILE}:/etc/tracewarden/ingestion-ca/ca.crt:ro
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
+
+  trace-ingestion:
+    build: *ingestion-build
+    image: *ingestion-image
+    restart: unless-stopped
+    environment:
+      TW_INGESTION_ENVIRONMENT: production
+      TW_INGESTION_HOST: 0.0.0.0
+      TW_INGESTION_PORT: "8095"
+      TW_INGESTION_INTERNAL_AUTH_SECRET: ${TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET:?set TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET}
+      TW_INGESTION_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/1
+      TW_INGESTION_STORAGE_BACKEND: local
+      TW_INGESTION_STORAGE_ROOT: /data
+      TW_INGESTION_TLS_CERT_FILE: /etc/tracewarden/ingestion-tls/tls.crt
+      TW_INGESTION_TLS_KEY_FILE: /etc/tracewarden/ingestion-tls/tls.key
+    expose: ["8095"]
+    volumes:
+      - ingestion-data:/data
+      - ${TRACEWARDEN_INGESTION_TLS_DIR:?set TRACEWARDEN_INGESTION_TLS_DIR}:/etc/tracewarden/ingestion-tls:ro
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import ssl,urllib.request; urllib.request.urlopen('https://127.0.0.1:8095/health', context=ssl._create_unverified_context(), timeout=2).read()"
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   api:
     build: *api-build
     image: *api-image
     restart: unless-stopped
     environment: *api-env
-    ports: ["8000:8000"]
+    volumes:
+      - ${TRACEWARDEN_INGESTION_CA_FILE:?set TRACEWARDEN_INGESTION_CA_FILE}:/etc/tracewarden/ingestion-ca/ca.crt:ro
+    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+      trace-ingestion: { condition: service_healthy }
     labels:
       org.opencontainers.image.version: ${TRACEWARDEN_VERSION:-dev}
 
@@ -130,7 +173,7 @@ services:
     environment:
       TRACEWARDEN_API_URL: ${TRACEWARDEN_API_URL:-http://api:8000}
       TRACEWARDEN_WEB_SESSION_SECRET: ${TRACEWARDEN_WEB_SESSION_SECRET:?Set TRACEWARDEN_WEB_SESSION_SECRET}
-    ports: ["3102:3000"]
+    ports: ["127.0.0.1:3102:3000"]
     depends_on: ["api"]
     labels:
       org.opencontainers.image.version: ${TRACEWARDEN_VERSION:-dev}
@@ -138,3 +181,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  ingestion-data:

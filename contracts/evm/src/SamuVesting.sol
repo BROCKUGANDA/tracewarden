@@ -78,18 +78,20 @@ contract SamuVesting is Ownable2Step {
     }
 
     /// @notice Owner revocation: vested share stays, remainder returns.
+    /// @dev Checks-effects-interactions: `revoked` and `released` are final
+    ///      before any transfer, so a callback token cannot reenter release.
     function revoke() external onlyOwner {
         if (!revocable) revert NotRevocable();
         if (revoked) revert AlreadyRevoked();
         uint256 vested = vestedAmount();
         uint256 releasable = vested - released;
+        uint256 remainder = token.balanceOf(address(this)) - releasable;
+        revoked = true;
+        released = vested;
         if (releasable > 0) {
-            released = vested;
             if (!token.transfer(beneficiary, releasable)) revert TransferFailed();
             emit Released(beneficiary, releasable);
         }
-        revoked = true;
-        uint256 remainder = token.balanceOf(address(this));
         if (remainder > 0 && !token.transfer(owner, remainder)) revert TransferFailed();
         emit Revoked(owner, remainder);
     }

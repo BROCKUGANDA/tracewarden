@@ -174,6 +174,13 @@ class Normalizer:
 
         source_system = envelope_source_system or result.source_system or "unknown"
         submitted = submitted_at or datetime.now(tz=timezone.utc)
+        if submitted.tzinfo is None or submitted.utcoffset() is None:
+            raise IngestionFailure(
+                IngestionErrorCode.INVALID_ENVELOPE,
+                "submitted_at must include a timezone",
+                pointer="/submitted_at",
+            )
+        submitted = submitted.astimezone(timezone.utc)
 
         events: list[CanonicalEvent] = []
         redaction_records: list[RedactionRecord] = []

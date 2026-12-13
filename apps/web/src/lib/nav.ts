@@ -49,6 +49,7 @@ export const NAV: NavSection[] = [
       { title: "Validator Console", href: "/network/validator-console" },
       { title: "Weight Analytics", href: "/network/weight-analytics" },
       { title: "Emissions & Rewards", href: "/network/emissions-rewards" },
+      { title: "TAO Contracts", href: "/network/tao-contracts" },
     ],
   },
   {

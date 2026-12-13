@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: tracewarden-ingestion
+  labels:
+    app.kubernetes.io/name: trace-ingestion
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: trace-ingestion
+  ports:
+    - name: https
+      port: 8095
+      targetPort: https
+      protocol: TCP

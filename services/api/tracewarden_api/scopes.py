@@ -31,6 +31,8 @@ ApiScope = Literal[
     "webhooks:write",
     "billing:read",
     "billing:write",
+    "tao:read",
+    "tao:write",
 ]
 
 SUPPORTED_API_SCOPES = frozenset(ApiScope.__args__)
@@ -56,6 +58,7 @@ _SCOPE_RESOURCE_BY_PATH = {
     "usage": "usage",
     "webhooks": "webhooks",
     "billing": "billing",
+    "tao": "tao",
 }
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 

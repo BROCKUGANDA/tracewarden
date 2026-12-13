@@ -6,6 +6,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     JSON,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -51,15 +52,23 @@ class TraceIngestionIdempotency(IdMixin, TimestampMixin, TenantScopedMixin, Base
         UniqueConstraint(
             "tenant_id", "idempotency_key", name="uq_trace_ingestion_idempotency_tenant_key"
         ),
+        CheckConstraint(
+            "status IN ('pending', 'completed', 'failed')",
+            name="ck_trace_ingestion_idempotency_status",
+        ),
         Index("ix_trace_ingestion_idempotency_trace_record_id", "trace_record_id"),
     )
 
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
     request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
-    trace_record_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("traces.id", ondelete="CASCADE"), nullable=False
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    lease_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    trace_record_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("traces.id", ondelete="CASCADE"), nullable=True
     )
-    normalization_metadata: Mapped[dict] = mapped_column(JSON, nullable=False)
+    normalization_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class TraceEventRecord(IdMixin, TimestampMixin, TenantScopedMixin, Base):

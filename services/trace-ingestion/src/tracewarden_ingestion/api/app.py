@@ -7,6 +7,7 @@ import contextlib
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Any
 
 from fastapi import FastAPI, Header, Query, Request, Response
@@ -280,6 +281,15 @@ def _install_routes(app: FastAPI) -> None:
     def health() -> dict[str, Any]:
         return {"status": "ok", "service": settings.service_name, "version": settings.service_version}
 
+    @app.get("/ready", tags=["ops"], response_class=JSONResponse)
+    async def readiness() -> JSONResponse:
+        if isinstance(app.state.replay_guard, RedisReplayGuard):
+            try:
+                await app.state.replay_guard.ping()
+            except Exception:
+                return JSONResponse({"status": "not_ready"}, status_code=503)
+        return JSONResponse({"status": "ready"})
+
     @app.get("/metrics", response_class=PlainTextResponse, tags=["ops"])
     def metrics() -> str:
         return app.state.metrics.render()
@@ -354,7 +364,7 @@ def _install_routes(app: FastAPI) -> None:
             for key, value in envelope.items():
                 if key in {
                     "adapter", "payload", "idempotency_key", "submission_id", "trace_id",
-                    "source_system", "schema_version", "data_classification",
+                    "source_system", "schema_version", "data_classification", "submitted_at",
                 }:
                     continue
                 raise IngestionFailure(
@@ -367,9 +377,30 @@ def _install_routes(app: FastAPI) -> None:
             data_classification = envelope.get("data_classification", data_classification)
             idempotency_key = envelope.get("idempotency_key", idempotency_key)
             submission_id = envelope.get("submission_id")
+            submitted_at_value = envelope.get("submitted_at")
+            if submitted_at_value is None:
+                submitted_at = None
+            elif isinstance(submitted_at_value, str):
+                try:
+                    submitted_at = datetime.fromisoformat(
+                        submitted_at_value.replace("Z", "+00:00")
+                    )
+                except ValueError as exc:
+                    raise IngestionFailure(
+                        IngestionErrorCode.INVALID_ENVELOPE,
+                        "submitted_at must be an ISO-8601 timestamp",
+                        pointer="/submitted_at",
+                    ) from exc
+            else:
+                raise IngestionFailure(
+                    IngestionErrorCode.INVALID_ENVELOPE,
+                    "submitted_at must be an ISO-8601 timestamp",
+                    pointer="/submitted_at",
+                )
             source_system = envelope.get("source_system")
         else:
             submission_id = None
+            submitted_at = None
             source_system = None
 
         record, replayed = app.state.service.submit(
@@ -384,6 +415,7 @@ def _install_routes(app: FastAPI) -> None:
             ),
             idempotency_key=idempotency_key,
             submission_id=submission_id if isinstance(submission_id, str) else None,
+            submitted_at=submitted_at,
         )
         app.state.metrics.inc(
             "tracewarden_ingestion_submissions_total",

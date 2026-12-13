@@ -3,11 +3,22 @@
 from __future__ import annotations
 
 import copy
+from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 from tracewarden_core import TraceEvent
 from tracewarden_core.integrity import verify_event_integrity_hash
-from tracewarden_api.models import TraceEventRecord
+from tracewarden_api.models import (
+    TraceEventRecord,
+    TraceIngestionIdempotency,
+    TraceRecord,
+)
+from tracewarden_api.problems import ProblemError
+from tracewarden_api.services.trace_ingestion_idempotency import (
+    IngestionReservation,
+    reserve_adapter_ingestion,
+)
 
 from .conftest import auth, sample_response, sample_trace
 
@@ -145,6 +156,57 @@ def test_trace_detail_returns_the_complete_core_event_shape(client, tenants):
         assert "permission_context" in event
 
 
+def test_adapter_reservation_blocks_other_workers_and_reclaims_expired_lease(
+    app, tenants
+):
+    tenant_id = tenants["alpha"].org.id
+    fingerprint = "a" * 64
+    with app.state.session_factory() as session:
+        first = reserve_adapter_ingestion(
+            session,
+            tenant_id=tenant_id,
+            idempotency_key="shared-reservation",
+            request_fingerprint=fingerprint,
+            lease_seconds=60,
+        )
+    assert isinstance(first, IngestionReservation)
+
+    with app.state.session_factory() as session:
+        with pytest.raises(ProblemError) as error:
+            reserve_adapter_ingestion(
+                session,
+                tenant_id=tenant_id,
+                idempotency_key="shared-reservation",
+                request_fingerprint=fingerprint,
+                lease_seconds=60,
+            )
+    assert error.value.code == "ingestion-in-progress"
+
+    with app.state.session_factory() as session:
+        row = session.scalar(
+            select(TraceIngestionIdempotency).where(
+                TraceIngestionIdempotency.tenant_id == tenant_id,
+                TraceIngestionIdempotency.idempotency_key == "shared-reservation",
+            )
+        )
+        assert row is not None
+        row.lease_until = datetime.now(UTC) - timedelta(seconds=1)
+        session.commit()
+
+    with app.state.session_factory() as session:
+        reclaimed = reserve_adapter_ingestion(
+            session,
+            tenant_id=tenant_id,
+            idempotency_key="shared-reservation",
+            request_fingerprint=fingerprint,
+            lease_seconds=60,
+        )
+
+    assert isinstance(reclaimed, IngestionReservation)
+    assert reclaimed.lease_token != first.lease_token
+    assert reclaimed.created_at == first.created_at
+
+
 def test_adapter_gateway_persists_normalized_trace_and_replays_idempotently(
     client, tenants, monkeypatch
 ):
@@ -246,3 +308,46 @@ def test_adapter_gateway_rejects_invalid_scope_before_calling_normalizer(
     assert response.status_code == 404
     assert response.json()["code"] == "project-not-found"
     assert calls == []
+
+
+def test_adapter_gateway_retries_after_upstream_failure_without_partial_trace(
+    client, app, tenants, monkeypatch
+):
+    from tracewarden_api.routers import traces as trace_router
+
+    calls = 0
+
+    def normalize(*_args):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise ProblemError(
+                504,
+                "trace-ingestion-timeout",
+                "Gateway Timeout",
+                detail="retry safely",
+            )
+        return {"trace": sample_trace("retry-adapter-trace"), "normalization": {"status": "accepted"}}
+
+    monkeypatch.setattr(trace_router, "call_internal_ingestion", normalize)
+    tenant = tenants["alpha"]
+    headers = {**auth(tenant), "Idempotency-Key": "retry-adapter-key"}
+    body = {"adapter": "structured-json", "payload": {"events": []}}
+
+    failed = client.post("/api/v1/traces/adapters", json=body, headers=headers)
+    retried = client.post("/api/v1/traces/adapters", json=body, headers=headers)
+
+    assert failed.status_code == 504
+    assert retried.status_code == 201, retried.text
+    assert retried.json()["replayed"] is False
+    assert calls == 2
+    with app.state.session_factory() as session:
+        assert session.scalar(select(TraceRecord).where(TraceRecord.trace_id == "retry-adapter-trace"))
+        reservation = session.scalar(
+            select(TraceIngestionIdempotency).where(
+                TraceIngestionIdempotency.tenant_id == tenant.org.id,
+                TraceIngestionIdempotency.idempotency_key == "retry-adapter-key",
+            )
+        )
+        assert reservation is not None
+        assert reservation.status == "completed"

@@ -23,8 +23,12 @@ def upgrade() -> None:
         "trace_ingestion_idempotency",
         sa.Column("idempotency_key", sa.String(length=128), nullable=False),
         sa.Column("request_fingerprint", sa.String(length=64), nullable=False),
-        sa.Column("trace_record_id", sa.String(length=36), nullable=False),
-        sa.Column("normalization_metadata", sa.JSON(), nullable=False),
+        sa.Column("status", sa.String(length=16), nullable=False),
+        sa.Column("lease_token", sa.String(length=64), nullable=True),
+        sa.Column("lease_until", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_error", sa.String(length=256), nullable=True),
+        sa.Column("trace_record_id", sa.String(length=36), nullable=True),
+        sa.Column("normalization_metadata", sa.JSON(), nullable=True),
         sa.Column("id", sa.String(length=36), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
@@ -36,6 +40,10 @@ def upgrade() -> None:
             ["trace_record_id"], ["traces.id"], name="fk_trace_ingestion_idempotency_trace_record_id_traces", ondelete="CASCADE"
         ),
         sa.PrimaryKeyConstraint("id", name="pk_trace_ingestion_idempotency"),
+        sa.CheckConstraint(
+            "status IN ('pending', 'completed', 'failed')",
+            name="ck_trace_ingestion_idempotency_status",
+        ),
         sa.UniqueConstraint(
             "tenant_id", "idempotency_key", name="uq_trace_ingestion_idempotency_tenant_key"
         ),

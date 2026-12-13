@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tracewarden-ingestion-client-config
+data:
+  TRACEWARDEN_TRACE_INGESTION_URL: https://tracewarden-ingestion:8095
+  TRACEWARDEN_TRACE_INGESTION_CA_BUNDLE: /etc/tracewarden/ingestion-certs/ca.crt
+  TRACEWARDEN_TRACE_INGESTION_LEASE_SECONDS: "60"

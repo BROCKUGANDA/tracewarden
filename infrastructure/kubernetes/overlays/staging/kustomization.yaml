@@ -11,11 +11,15 @@ images:
     newTag: 0.1.0-staging
   - name: tracewarden/web
     newTag: 0.1.0-staging
+  - name: tracewarden/trace-ingestion
+    newTag: 0.1.0-staging
 
 replicas:
   - name: tracewarden-api
     count: 1
   - name: tracewarden-web
+    count: 1
+  - name: tracewarden-ingestion
     count: 1
 
 patches:

@@ -26,7 +26,7 @@ contract TaoSubnetOps is Ownable2Step {
     event WeightsSet(uint16 indexed netuid, uint256 destCount);
     event WeightsCommitted(uint16 indexed netuid, bytes32 indexed commitHash);
     event WeightsRevealed(uint16 indexed netuid, uint256 uidCount);
-    event CrowdloanCreated(uint32 indexed crowdloanId, uint64 indexed depositRao, uint256 weiSent);
+    event CrowdloanCreated(uint64 indexed depositRao, address indexed targetAddress, uint256 weiSent);
     event CrowdloanContributed(uint32 indexed crowdloanId, uint256 weiAmount, uint64 raoAmount);
     event CrowdloanSettled(uint32 indexed crowdloanId, address indexed operation);
 
@@ -96,7 +96,7 @@ contract TaoSubnetOps is Ownable2Step {
         uint64 depositRao, uint64 minContributionRao, uint64 capRao, uint32 endBlock, address targetAddress
     ) external payable onlyOwner {
         crowdloan.create{value: msg.value}(depositRao, minContributionRao, capRao, endBlock, targetAddress);
-        emit CrowdloanCreated(0, depositRao, msg.value);
+        emit CrowdloanCreated(depositRao, targetAddress, msg.value);
     }
 
     /// @notice Contribute wei value to a crowdloan (converted to rao).

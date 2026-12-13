@@ -71,33 +71,32 @@ def create_credential(
         expires_at=body.expires_at,
     )
     session.add(credential)
+    session.flush()
     audit(
         session, request, principal, action="api_credential.create", resource_type="api_credential",
         resource_id=credential.id,
         detail={"name": body.name, "scopes": list(body.scopes)},
     )
-    session.commit()
-    # Security notice to the tenant's owners/admins (never contains the secret).
+    # Security notice and credential creation share one transaction; the key
+    # itself is never included in the outbox payload.
     from tracewarden_api.services import email as email_service
 
-    try:
-        recipients = email_service.billing_recipients(session, principal.tenant_id)
-        email_service.send_async(
-            "credential_created",
-            recipients,
-            {
-                "name": body.name,
-                "prefix": credential.prefix,
-                "scopes": list(body.scopes),
-                "expires_at": body.expires_at.isoformat() if body.expires_at else "never",
-                "organization_name": principal.org.name,
-                "actor_email": principal.user.email,
-            },
-            db=session,
-            tenant_id=principal.tenant_id,
-        )
-    except Exception:  # noqa: BLE001 — email is best-effort
-        pass
+    recipients = email_service.billing_recipients(session, principal.tenant_id)
+    email_service.send_async(
+        "credential_created",
+        recipients,
+        {
+            "name": body.name,
+            "prefix": credential.prefix,
+            "scopes": list(body.scopes),
+            "expires_at": body.expires_at.isoformat() if body.expires_at else "never",
+            "organization_name": principal.org.name,
+            "actor_email": principal.user.email,
+        },
+        db=session,
+        tenant_id=principal.tenant_id,
+        idempotency_key=f"credential-created:{credential.id}:member",
+    )
     email_service.owner_notify(
         "credential_created",
         {
@@ -110,6 +109,7 @@ def create_credential(
         },
         db=session,
         tenant_id=principal.tenant_id,
+        idempotency_key=f"credential-created:{credential.id}:owner",
     )
     session.commit()
     base = ApiCredentialOut.model_validate(credential)
@@ -136,7 +136,6 @@ def revoke_credential(
         session, request, principal, action="api_credential.revoke", resource_type="api_credential",
         resource_id=credential.id,
     )
-    session.commit()
     # Security notice to owners/admins + the platform owner.
     from tracewarden_api.services import email as email_service
 
@@ -149,15 +148,22 @@ def revoke_credential(
         "organization_name": principal.org.name,
         "actor_email": principal.user.email,
     }
-    try:
-        recipients = email_service.billing_recipients(session, principal.tenant_id)
-        email_service.send_async(
-            "credential_revoked", recipients, ctx, db=session, tenant_id=principal.tenant_id
-        )
-    except Exception:  # noqa: BLE001 — email is best-effort
-        pass
+    recipients = email_service.billing_recipients(session, principal.tenant_id)
+    revoke_key = f"credential-revoked:{credential.id}:{credential.revoked_at.isoformat()}"
+    email_service.send_async(
+        "credential_revoked",
+        recipients,
+        ctx,
+        db=session,
+        tenant_id=principal.tenant_id,
+        idempotency_key=f"{revoke_key}:member",
+    )
     email_service.owner_notify(
-        "credential_revoked", ctx, db=session, tenant_id=principal.tenant_id
+        "credential_revoked",
+        ctx,
+        db=session,
+        tenant_id=principal.tenant_id,
+        idempotency_key=f"{revoke_key}:owner",
     )
     session.commit()
     return ApiCredentialOut.model_validate(credential)

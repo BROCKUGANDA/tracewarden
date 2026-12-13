@@ -18,6 +18,7 @@ from tracewarden_api.routers import (
     organizations,
     policies,
     reports,
+    tao,
     traces,
     usage,
     webhooks,
@@ -28,6 +29,7 @@ from tracewarden_api.routers import (
 API_ROUTERS = (
     access_requests.router,
     gamma.router,
+    tao.router,
     oidc.router,
     organizations.router,
     me.router,

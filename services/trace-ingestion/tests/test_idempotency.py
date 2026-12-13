@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 
+from datetime import UTC, datetime
+
 import pytest
 
 from tracewarden_ingestion.codes import IngestionErrorCode, IngestionFailure
+from tracewarden_ingestion.service import IngestionService
 
 from .conftest import event, structured_payload
 
@@ -114,3 +117,34 @@ def test_eviction_cleans_tenant_indexes_and_per_key_locks(service):
 
     assert service.stats() == {"submissions": 1, "traces": 1, "idempotency_keys": 1}
     assert service._key_locks == {}
+
+
+def test_submission_timestamp_is_stable_across_ingestion_instances(service, storage):
+    submitted_at = datetime(2026, 12, 10, 12, 30, tzinfo=UTC)
+    payload = structured_payload(event("stable-event"), trace_id="stable-trace")
+    first_service = service
+    second_service = IngestionService(service.settings, storage=storage)
+
+    first, _ = first_service.submit(
+        payload,
+        tenant_id="tenant-a",
+        idempotency_key="stable-key",
+        submission_id="sub_stable",
+        submitted_at=submitted_at,
+    )
+    first_manifest = storage.get("tenant-a/_submissions/sub_stable.json")
+    second, _ = second_service.submit(
+        payload,
+        tenant_id="tenant-a",
+        idempotency_key="stable-key",
+        submission_id="sub_stable",
+        submitted_at=submitted_at,
+    )
+    second_manifest = storage.get("tenant-a/_submissions/sub_stable.json")
+
+    assert first.created_at == second.created_at == submitted_at.isoformat()
+    normalized_time = datetime.fromisoformat(
+        first.result.core_trace()["submitted_at"].replace("Z", "+00:00")
+    )
+    assert normalized_time == submitted_at
+    assert first_manifest == second_manifest

@@ -58,5 +58,5 @@ API; security and billing alerts remain enabled.
   provisioning response, never in email; the response is marked `no-store`.
 - Without a key, events are still queued but the delivery worker does not send
   until the key and verified `TRACEWARDEN_EMAIL_FROM` are configured. The
-  outbox records pending/sent/failed status; a queued or accepted request is
-  not proof that the recipient's mailbox received the message.
+  outbox records pending, delivering, delivered, suppressed, or dead-lettered
+  status; a queued or accepted request is not proof of mailbox delivery.

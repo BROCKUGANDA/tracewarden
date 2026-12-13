@@ -5,6 +5,12 @@ namespace: tracewarden
 
 resources:
   - api-deployment.yaml
+  - trace-ingestion-deployment.yaml
+  - trace-ingestion-service.yaml
+  - trace-ingestion-configmap.yaml
+  - trace-ingestion-pvc.yaml
+  - ingestion-network-policy.yaml
+  - api-ingestion-network-policy.yaml
   - webhook-worker-deployment.yaml
   - webhook-worker-configmap.yaml
   - api-service.yaml

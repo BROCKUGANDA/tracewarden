@@ -35,6 +35,22 @@ explicitly. Unauthenticated local instances may allow anonymous access; never
 assume that in production. 401/403 responses map to `TracewardenAuthError` in
 both SDKs.
 
+## Roles
+
+Every credential belongs to a user with one role in the tenant. Roles are
+ranked; a check for a minimum role passes for that role and every higher one.
+
+| Role | Rank | May |
+| --- | --- | --- |
+| `owner` | 3 | Everything, including subscription/billing management and granting `owner` |
+| `admin` | 2 | Members (except owners), API credentials, policies, webhooks, benchmarks, audit export, billing webhook endpoints |
+| `analyst` | 1 | Ingest and analyze traces, create/update incidents and agents |
+| `viewer` | 0 | Read tenant data, including its own plan, entitlements and usage |
+
+Owners cannot be removed or have their role changed by anyone, including
+other owners (`409`); only an owner may grant `owner` (`403` otherwise). The
+role matrix is pinned by `services/api/tests/test_rbac_roles.py`.
+
 ## Credential scopes
 
 The API checks both the caller's role and the credential's scope. A role

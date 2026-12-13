@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { metricSource } from "@/lib/api-source";
 import { useApiStatus, useBenchmarks } from "@/lib/use-api";
 
-/** Benchmark datasets registered with the API (falls back to demo data). */
+/** Benchmark datasets registered with the API (demo data only in a demo workspace). */
 export function BenchmarkDatasetsView() {
   const apiStatus = useApiStatus();
   const datasets = useBenchmarks(apiStatus);
@@ -18,6 +18,11 @@ export function BenchmarkDatasetsView() {
       <div className="mb-3">
         <SourceLabel source={metricSource(apiStatus, "/api/v1/benchmarks/datasets")} />
       </div>
+      {datasets.isError && (
+        <p className="mb-3 text-[11.5px] text-[color:var(--semantic-critical)]" role="alert">
+          Benchmark datasets could not be loaded: {datasets.error instanceof Error ? datasets.error.message : "request failed"}
+        </p>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>Dataset versions</CardTitle>

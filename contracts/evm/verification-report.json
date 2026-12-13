@@ -1,0 +1,113 @@
+{
+  "chain_id": 945,
+  "explorer": "https://evm-testscan.dev.opentensor.ai",
+  "explorer_reachable": false,
+  "generated_at_unix": 1797132325,
+  "contracts": [
+    {
+      "name": "WrappedTAO",
+      "address": "0xcBeBdA696f915Cd9E656b4E3FCB087B40303e2cF",
+      "present": true,
+      "compiler": "solc 0.8.24 via_ir optimizer200 (forge)",
+      "onchain_code_bytes": 1709,
+      "onchain_code_hash": "3e7316328f4c23f3bb30d6b0af72ff94720595fa9fefb1bdba97db962a853ed4",
+      "expected_template_hash": "3e7316328f4c23f3bb30d6b0af72ff94720595fa9fefb1bdba97db962a853ed4",
+      "immutable_groups": 0,
+      "rest_match": true,
+      "immutables_match": true,
+      "bytecode_match": true,
+      "blockscout": {
+        "attempted": false,
+        "reason": "explorer API unreachable from build environment"
+      }
+    },
+    {
+      "name": "TaoStakingVault",
+      "address": "0x7A994699fd4b772921996841b5e618c879F5DC2d",
+      "present": true,
+      "compiler": "solc 0.8.24 via_ir optimizer200 (forge)",
+      "onchain_code_bytes": 2520,
+      "onchain_code_hash": "d71c24177e269f54a82a9a1976a56ba0b15a36b91b86bd301062fc217abd370a",
+      "expected_template_hash": "4a4879b98591b528ba64a9eb0adb9218657932e9e24529506f382622089563a7",
+      "immutable_groups": 1,
+      "rest_match": true,
+      "immutables_match": true,
+      "bytecode_match": true,
+      "blockscout": {
+        "attempted": false,
+        "reason": "explorer API unreachable from build environment"
+      }
+    },
+    {
+      "name": "TaoBridge",
+      "address": "0x341C512a79EDf33D17fE27bD80aaAC7d4b838892",
+      "present": true,
+      "compiler": "solc 0.8.24 via_ir optimizer200 (forge)",
+      "onchain_code_bytes": 1638,
+      "onchain_code_hash": "86097cc6b384baa9f79d80e49cc760855d0e60554b79f7b1545af987fc8e8944",
+      "expected_template_hash": "8f2218a387d498b6e5475979b83b6d74d8f95962e735c4a4da288f7f1f4e9397",
+      "immutable_groups": 2,
+      "rest_match": true,
+      "immutables_match": true,
+      "bytecode_match": true,
+      "blockscout": {
+        "attempted": false,
+        "reason": "explorer API unreachable from build environment"
+      }
+    },
+    {
+      "name": "TaoSubnetOps",
+      "address": "0x236aDBeEe2A83ffd3aD41a16Aa35F04D5cBDe29A",
+      "present": true,
+      "compiler": "solc 0.8.24 via_ir optimizer200 (forge)",
+      "onchain_code_bytes": 4833,
+      "onchain_code_hash": "e2cf0bfa30b2c44b3907cdcb857c72bb475e472ab6b17b603e761d48a7cee9c1",
+      "expected_template_hash": "40eba7e66088563d1c7f2752da9d7b6b0e16b739d8c221b62384b4106b68b34a",
+      "immutable_groups": 3,
+      "rest_match": true,
+      "immutables_match": true,
+      "bytecode_match": true,
+      "blockscout": {
+        "attempted": false,
+        "reason": "explorer API unreachable from build environment"
+      }
+    },
+    {
+      "name": "TaoSubscriptions",
+      "address": "0x837995d63fF77B7f7DF5818Ef7d2791987435B01",
+      "present": true,
+      "compiler": "solc 0.8.24 via_ir optimizer200 (forge)",
+      "onchain_code_bytes": 2404,
+      "onchain_code_hash": "18ddf623ad28d373393b816b10529729a0b0d899d4efef44f00740955fec7a86",
+      "expected_template_hash": "18ddf623ad28d373393b816b10529729a0b0d899d4efef44f00740955fec7a86",
+      "immutable_groups": 0,
+      "rest_match": true,
+      "immutables_match": true,
+      "bytecode_match": true,
+      "blockscout": {
+        "attempted": false,
+        "reason": "explorer API unreachable from build environment"
+      }
+    },
+    {
+      "name": "SamuraiToken",
+      "address": "0x4a9B3Ac30cE2d7Da963010Cdb6A2d55e58D14BF7",
+      "present": true,
+      "onchain_code_hash": "8f799a1b21fef1ea1d0e3be7c96522c38a1a90105feab8cadc220b2dfdabf6cc",
+      "bytecode_match": false,
+      "matching_settings": null
+    },
+    {
+      "name": "SamuSwap",
+      "address": null,
+      "present": false,
+      "discovery": "not found in samurai nonces 0..40"
+    }
+  ],
+  "dex_probes": {
+    "wtao_name": "0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000d5772617070656420457468657200000000000000000000000000000000000000",
+    "pair": "0x01F8DF97bAA431641729549bEd577D2AD4Fa098C",
+    "note": "identities probed at deploy time (WTAO/Factory/Router wiring, pair exists); see dex-manifest.json"
+  },
+  "samu_swap_discovery": null
+}

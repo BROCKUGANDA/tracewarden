@@ -47,6 +47,8 @@ class SubscriptionPlan(IdMixin, TimestampMixin, Base):
     metered_overage: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     # {"features": [...], "support_level": "...", "sla_uptime": 0.99}
     entitlements: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    # {"<role>": {"features_add": [...], "features_remove": [...], "quotas": {...}}}
+    role_adjustments: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
 
 
 class Subscription(IdMixin, TimestampMixin, TenantScopedMixin, Base):

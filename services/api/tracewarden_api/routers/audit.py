@@ -71,7 +71,7 @@ def export_audit(
     until: datetime | None = None,
     settings: Settings = Depends(get_settings_dep),
 ) -> Response:
-    enforce_quota(session, principal.tenant_id, "exports", settings=settings)
+    enforce_quota(session, principal.tenant_id, "exports", role_slug=principal.role_slug, settings=settings)
     record_usage(
         session,
         tenant_id=principal.tenant_id,

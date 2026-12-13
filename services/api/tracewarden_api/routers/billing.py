@@ -99,6 +99,7 @@ class PlanOut(BaseModel):
     quotas: dict
     metered_overage: dict
     entitlements: dict
+    role_adjustments: dict
 
 
 def _plan_out(plan: SubscriptionPlan) -> PlanOut:
@@ -116,6 +117,7 @@ def _plan_out(plan: SubscriptionPlan) -> PlanOut:
         quotas=plan.quotas,
         metered_overage=plan.metered_overage,
         entitlements=plan.entitlements,
+        role_adjustments=plan.role_adjustments or {},
     )
 
 
@@ -349,6 +351,7 @@ def renew_subscription(
 class EntitlementsOut(BaseModel):
     plan: str
     plan_version: int
+    role: str
     subscription_status: str
     period_start: datetime
     period_end: datetime
@@ -365,12 +368,16 @@ def entitlements(
     return EntitlementsOut(
         plan=ctx.plan.slug,
         plan_version=ctx.plan.version,
+        role=ctx.role_slug,
         subscription_status=ctx.subscription.status,
         period_start=ctx.period_start,
         period_end=ctx.period_end,
-        features=list(ctx.plan.entitlements.get("features") or []),
-        quotas={metric: ctx.plan.quotas.get(metric) for metric in QUOTA_METRICS}
-        | {"retention_days": ctx.plan.quotas.get("retention_days"), "seats": ctx.plan.quotas.get("seats")},
+        features=ctx.features(),
+        quotas={metric: ctx.quota_limit(metric) for metric in QUOTA_METRICS}
+        | {
+            "retention_days": ctx.quota_limit("retention_days"),
+            "seats": ctx.quota_limit("seats"),
+        },
         usage=ctx.usage,
         remaining={metric: ctx.remaining(metric) for metric in QUOTA_METRICS},
     )
@@ -931,6 +938,7 @@ async def provider_webhook(
         verified.payload,
         _now(),
         max_dunning_attempts=settings.dunning_max_attempts,
+        provider_event_id=verified.event_id,
     )
     from tracewarden_api.services.audit import record_audit
 
@@ -943,12 +951,15 @@ async def provider_webhook(
         request_id=getattr(request.state, "request_id", None),
         detail={"type": verified.event_type},
     )
-    session.commit()
-    # Transactional email goes out only after the state change is committed,
-    # and only for a *fresh* transition (the apply step reports "already
-    # paid" for replays without re-emailing).
+    # Queue email in the same transaction as the provider event. The worker
+    # can deliver it only after this state transition commits.
     if handled and invoice is not None and detail in ("invoice paid", "payment failure recorded"):
-        _send_invoice_email(session, invoice, failed=verified.event_type == "invoice.payment_failed")
+        _send_invoice_email(
+            session,
+            invoice,
+            failed=verified.event_type == "invoice.payment_failed",
+        )
+    session.commit()
     return ProviderEventOut(
         event_id=verified.event_id,
         event_type=verified.event_type,
@@ -964,6 +975,7 @@ def _apply_provider_event(
     now: datetime,
     *,
     max_dunning_attempts: int = subscriptions.DEFAULT_MAX_DUNNING_ATTEMPTS,
+    provider_event_id: str | None = None,
 ) -> tuple[bool, str, Invoice | None]:
     """Apply a verified provider event to billing state; idempotent per invoice.
 
@@ -1028,19 +1040,22 @@ def _apply_provider_event(
                 "reason": "canceled at the payment provider",
                 "ended_at": now.strftime("%d %b %Y"),
             }
-            try:
-                recipients = email_service.billing_recipients(session, tenant_id)
-                email_service.send_async(
-                    "subscription_canceled",
-                    recipients,
-                    cancel_ctx,
-                    db=session,
-                    tenant_id=tenant_id,
-                )
-            except Exception:  # noqa: BLE001 — email is best-effort
-                pass
+            cancel_event_id = provider_event_id or f"subscription-{subscription.id}"
+            recipients = email_service.billing_recipients(session, tenant_id)
+            email_service.send_async(
+                "subscription_canceled",
+                recipients,
+                cancel_ctx,
+                db=session,
+                tenant_id=tenant_id,
+                idempotency_key=f"{cancel_event_id}:subscription-canceled:member",
+            )
             email_service.owner_notify(
-                "subscription_canceled", cancel_ctx, db=session, tenant_id=tenant_id
+                "subscription_canceled",
+                cancel_ctx,
+                db=session,
+                tenant_id=tenant_id,
+                idempotency_key=f"{cancel_event_id}:subscription-canceled:owner",
             )
         return True, "subscription canceled", None
     return False, f"unhandled event type: {event_type}", None
@@ -1072,20 +1087,18 @@ def _send_invoice_email(session: Session, invoice: Invoice | None, *, failed: bo
         return
     from tracewarden_api.services import email as email_service
 
-    try:
-        recipients = email_service.billing_recipients(session, invoice.tenant_id)
-        if recipients:
-            email_service.send_async(
-                "payment_failed" if failed else "invoice_paid",
-                recipients,
-                _billing_email_ctx(session, invoice),
-                db=session,
-                tenant_id=invoice.tenant_id,
-            )
-        session.commit()
-    except Exception:  # noqa: BLE001 — email is best-effort
-        session.rollback()
-        logger.warning("invoice email dispatch failed", exc_info=True)
+    recipients = email_service.billing_recipients(session, invoice.tenant_id)
+    if not recipients:
+        return
+    status = "failed" if failed else "paid"
+    email_service.send_async(
+        "payment_failed" if failed else "invoice_paid",
+        recipients,
+        _billing_email_ctx(session, invoice),
+        db=session,
+        tenant_id=invoice.tenant_id,
+        idempotency_key=f"invoice:{invoice.id}:{status}",
+    )
 
 
 __all__ = ["METERED_ROUTES", "router"]

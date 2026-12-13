@@ -86,6 +86,7 @@ class IngestionService:
         source_system: str | None = None,
         schema_version: str | None = None,
         data_classification: str | None = None,
+        submitted_at: datetime | None = None,
         idempotency_key: str | None = None,
         submission_id: str | None = None,
     ) -> tuple[SubmissionRecord, bool]:
@@ -109,12 +110,21 @@ class IngestionService:
                 f"supported: {', '.join(sorted(adapter_impl.supported_versions))}",
                 pointer="/schema_version",
             )
+        if submitted_at is not None:
+            if submitted_at.tzinfo is None or submitted_at.utcoffset() is None:
+                raise IngestionFailure(
+                    IngestionErrorCode.INVALID_ENVELOPE,
+                    "submitted_at must include a timezone",
+                    pointer="/submitted_at",
+                )
+            submitted_at = submitted_at.astimezone(timezone.utc)
 
         fp = fingerprint(adapter, payload, {
             "trace_id": trace_id,
             "source_system": source_system,
             "schema_version": schema_version,
             "data_classification": data_classification,
+            "submitted_at": submitted_at.isoformat() if submitted_at else None,
         })
 
         if idempotency_key is None:
@@ -122,7 +132,8 @@ class IngestionService:
                 adapter_impl, payload, tenant_id=tenant_id, trace_id=trace_id,
                 source_system=source_system, schema_version=schema_version,
                 data_classification=data_classification, idempotency_key=None,
-                submission_id=submission_id, fingerprint_value=fp,
+                submission_id=submission_id, submitted_at=submitted_at,
+                fingerprint_value=fp,
             )
             return record, False
 
@@ -139,7 +150,8 @@ class IngestionService:
                 adapter_impl, payload, tenant_id=tenant_id, trace_id=trace_id,
                 source_system=source_system, schema_version=schema_version,
                 data_classification=data_classification, idempotency_key=idempotency_key,
-                submission_id=submission_id, fingerprint_value=fp,
+                submission_id=submission_id, submitted_at=submitted_at,
+                fingerprint_value=fp,
             )
             return record, False
 
@@ -180,12 +192,13 @@ class IngestionService:
         data_classification: str | None,
         idempotency_key: str | None,
         submission_id: str | None,
+        submitted_at: datetime | None,
         fingerprint_value: str,
     ) -> SubmissionRecord:
         result = adapter_impl.adapt(payload) if not _accepts_schema(adapter_impl) else (
             adapter_impl.adapt(payload, schema_version=schema_version)
         )
-        now = datetime.now(tz=timezone.utc)
+        now = submitted_at or datetime.now(tz=timezone.utc)
         sub_id = submission_id or "sub_" + hashlib.sha256(
             (fingerprint_value + (idempotency_key or "") + now.isoformat()).encode()
         ).hexdigest()[:24]

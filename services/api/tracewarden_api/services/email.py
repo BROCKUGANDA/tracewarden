@@ -424,13 +424,23 @@ def send_async(
     *,
     db: DbSession | None = None,
     tenant_id: str | None = None,
+    idempotency_key: str | None = None,
 ) -> None:
     """Queue durable email when a DB session is available; otherwise send best-effort."""
     settings = get_settings()
     if str(getattr(settings, "environment", "")).casefold() == "production" and db is None:
         raise RuntimeError("production email must use the database-backed outbox")
     if db is not None:
-        queue_email(db, kind, recipients, ctx, tenant_id=tenant_id)
+        if not idempotency_key:
+            raise ValueError("database-backed email requires a stable idempotency_key")
+        queue_email(
+            db,
+            kind,
+            recipients,
+            ctx,
+            tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
+        )
         return
     targets = _resolve_recipients(filter_recipients_by_preference(db, tenant_id, kind, recipients))
     if not targets:
@@ -575,6 +585,8 @@ def queue_email(
     idempotency_key: str | None = None,
 ) -> int:
     """Render and queue messages in the caller's domain transaction."""
+    if not idempotency_key:
+        raise ValueError("database-backed email requires a stable idempotency_key")
     targets = _resolve_recipients(filter_recipients_by_preference(db, tenant_id, kind, recipients))
     if not targets:
         return 0
@@ -677,6 +689,8 @@ def owner_notify(
         return 0
     safe_context = _sanitize_owner_context(ctx)
     if db is not None:
+        if not idempotency_key:
+            raise ValueError("database-backed owner email requires a stable idempotency_key")
         return queue_email(
             db,
             kind,

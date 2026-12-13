@@ -67,10 +67,21 @@ flags multiply the composite by `config.suspicion_penalty`.
 ```bash
 uv venv .venv && uv pip install -e ".[test]"
 .venv/Scripts/python -m pytest
+# Read-only JSON status (no benchmark file or transaction)
+.venv/Scripts/python -m tracewarden_validator --status --network mainnet --netuid 1
+# Evaluation only by default; submitting weights requires explicit opt-in
 .venv/Scripts/python -m tracewarden_validator --benchmark cases.jsonl --miners miners.json
+.venv/Scripts/python -m tracewarden_validator --benchmark cases.jsonl --miners miners.json --network mainnet --netuid 1 --submit
 ```
 
-## Acceptance criteria (verified by `pytest`; 53 on Windows + SDK skips, 56 in WSL)
+Network-mode weight submission prompts for the exact text `SUBMIT WEIGHTS <network> <netuid>`;
+without a matching interactive confirmation no transaction is submitted. The
+status command currently reports registration and weight readback only; subnet
+emissions and Alpha market fields are explicitly marked unsupported by the
+adapter. Bittensor registration/emission changes are chain extrinsics, not
+Solidity contracts, and are not exposed by this CLI.
+
+## Acceptance criteria (verified by `pytest`)
 
 - A fabricated event reference in a miner response is flagged
   (`fabricated_event_ref`) and lowers the miner's composite.
@@ -79,6 +90,10 @@ uv venv .venv && uv pip install -e ".[test]"
 - Normalized weights are u16 ints summing to 65535, and a failed submission
   is recorded, never silently dropped.
 - `LocalChainClient` returns only data explicitly registered with it.
+- Network evaluation does not submit weights unless `--submit` is provided and
+  a non-local transaction is confirmed interactively.
+- Read-only status output includes network, netuid, block, registration and
+  visible weight state without invoking transaction methods.
 - In WSL/Linux, live tests read the testnet metagraph and gamma state, and a
   weight submission is planned then refused for the unfunded wallet without
   spending anything.

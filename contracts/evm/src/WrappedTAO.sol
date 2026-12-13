@@ -10,9 +10,9 @@ pragma solidity ^0.8.24;
 ///      the testnet-945 deployment still reports "Wrapped Ether"/"WETH"
 ///      (see dex-manifest.json notes) — deploy this contract for mainnet.
 contract WrappedTAO {
-    string public name = "Wrapped TAO";
-    string public symbol = "WTAO";
-    uint8 public decimals = 18;
+    string public constant name = "Wrapped TAO";
+    string public constant symbol = "WTAO";
+    uint8 public constant decimals = 18;
 
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(address => uint256)) public allowance;
@@ -25,6 +25,7 @@ contract WrappedTAO {
 
     error InsufficientBalance(uint256 available, uint256 requested);
     error InsufficientAllowance(uint256 available, uint256 requested);
+    error TransferFailed();
 
     receive() external payable {
         deposit();
@@ -42,7 +43,7 @@ contract WrappedTAO {
         balanceOf[msg.sender] -= wad;
         totalSupply -= wad;
         (bool ok,) = msg.sender.call{value: wad}("");
-        if (!ok) revert InsufficientBalance(0, wad);
+        if (!ok) revert TransferFailed();
         emit Withdrawal(msg.sender, wad);
         emit Transfer(msg.sender, address(0), wad);
     }
