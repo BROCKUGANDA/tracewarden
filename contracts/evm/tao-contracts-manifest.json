@@ -1,0 +1,15 @@
+{
+  "chain_id": 945,
+  "deployer": "0x968eFd71a543f1e9a8e3D428Cab69AE353a51561",
+  "wrappedtao": "0x704E357E1D7Ee5f26a8BD3c2fDedA8A50102139B",
+  "wrappedTao": "0x704E357E1D7Ee5f26a8BD3c2fDedA8A50102139B",
+  "taostakingvault": "0x7A994699fd4b772921996841b5e618c879F5DC2d",
+  "taoStakingVault": "0x7A994699fd4b772921996841b5e618c879F5DC2d",
+  "taobridge": "0x341C512a79EDf33D17fE27bD80aaAC7d4b838892",
+  "taoBridge": "0x341C512a79EDf33D17fE27bD80aaAC7d4b838892",
+  "taosubnetops": "0x03F39Db793944b07F664eD85e8f45Fdac9c54c4E",
+  "taoSubnetOps": "0x03F39Db793944b07F664eD85e8f45Fdac9c54c4E",
+  "taosubscriptions": "0x837995d63fF77B7f7DF5818Ef7d2791987435B01",
+  "taoSubscriptions": "0x837995d63fF77B7f7DF5818Ef7d2791987435B01",
+  "notes": "TaoStakingVault redeployed after alpha-denomination fix (unstake/move/transfer now alpha passthrough). Previous vault 0x90706e1121588D7F0cCfdE1fd4Fc14825fa8178d superseded."
+}

@@ -456,3 +456,29 @@ dynamic per subnet (`btcli subnets burn-cost <netuid>`; root currently
 `btcli subnets register --pow` at zero TAO cost), plus validator stake to
 permit. The subnet lock itself (~τ236.65 at last query) remains the gate
 for launching Tracewarden's own subnet — see the funding paths in §11.
+
+### TAO smart contracts & transactions (added 2026-12-13)
+
+Full inventory in `contracts/evm/README.md` (TAO contracts & transactions
+section): 9 own contracts in `contracts/evm/src/` (WrappedTAO,
+TaoStakingVault, TaoBridge, TaoSubnetOps, TaoSubscriptions, SamuVesting,
+SamuAirdrop, SamuraiToken, SamuSwap-testnet-only), the vendored Uniswap V2
+DEX stack, generated Solidity interfaces + vendored ABIs for **all 22**
+Bittensor precompiles (`contracts/evm/abi/`, `src/precompiles/`), and one
+env-driven transaction CLI (`contracts/evm/tao_ops.py`: transfer, wrap/
+unwrap, bridge, stake/unstake/move/show, register-burn/subnet, set-weights,
+crowdloan, swap, add/remove liquidity, subscriptions, airdrop, vesting).
+Forge suite: 33/33 (`forge test` in `contracts/evm`, includes etched-mock
+precompile tests).
+
+Denomination rules (verified live on testnet 945): staking-v2 `addStake`
+takes TAO rao with msg.value; `removeStake`/`moveStake`/`transferStake` and
+`getStake` are **alpha-denominated** (1 alpha = 1e9 units). Live smoke:
+wrap/unwrap, bridge-amount 0.001 TAO to the miner1 ss58 account, stake
+0.01 TAO to netuid 693 (~865 alpha) then unstake back to 0, subscription
+deposit — all status 1 (hashes in the contracts README). Swap/liquidity
+paths are implemented and chain-guarded but await pool seeding (SAMU sits
+in the samurai deployer account; needs its keystore password via
+`contracts/evm/.samurai-pw`). Mainnet (964) sequence when funded: deploy
+SAMU + DEX + these wrappers (`deploy_dex.py`, `deploy_tao_contracts.py` at
+chain 964), seed SAMU/WTAO liquidity, then trade via `tao_ops.py swap`.

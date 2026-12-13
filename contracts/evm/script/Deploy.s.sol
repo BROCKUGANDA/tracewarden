@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {SamuraiToken} from "../SamuraiToken.sol";
-import {SamuSwap} from "../SamuSwap.sol";
+import {SamuraiToken} from "../src/SamuraiToken.sol";
+import {SamuSwap} from "../src/SamuSwap.sol";
 
 /// @dev Minimal cheatcode surface, so the script needs no forge-std checkout.
 interface Vm {

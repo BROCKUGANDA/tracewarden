@@ -182,3 +182,85 @@ uv run --with web3 python deploy_dex.py
 ```
 
 Testnet (945) deployment recovered in `dex-manifest.json` (pool not yet seeded).
+
+## TAO contracts & transactions (complete set)
+
+Own contracts live in `src/` (solc 0.8.24, Foundry: `forge test`, 33 tests).
+Vendored Uniswap V2 sources stay under `lib/` (build via `out-dex/` flow
+above). Precompile ABIs for **all 22** Bittensor precompiles are vendored in
+`abi/*.json` (from the installed SDK); Solidity interfaces are generated —
+never hand-edit — by `python3 gen_precompile_interfaces.py` into
+`src/precompiles/PrecompileInterfaces.sol` (includes `PrecompileAddresses`).
+
+### Contracts
+
+| Contract | Purpose | Testnet 945 |
+|---|---|---|
+| `src/WrappedTAO.sol` | WETH9-style native TAO wrapper (DEX pair asset) | `0x704E357E1D7Ee5f26a8BD3c2fDedA8A50102139B` |
+| `src/TaoStakingVault.sol` | staking-v2 wrapper: stake (TAO rao) / unstake+move+transfer (alpha) | `0x7A994699fd4b772921996841b5e618c879F5DC2d` |
+| `src/TaoBridge.sol` | balance-transfer wrapper EVM<->ss58 (owner dispatch) | `0x341C512a79EDf33D17fE27bD80aaAC7d4b838892` |
+| `src/TaoSubnetOps.sol` | subnet registration, burned register, weights, crowdloans | `0x03F39Db793944b07F664eD85e8f45Fdac9c54c4E` |
+| `src/TaoSubscriptions.sol` | recurring native-TAO subscriptions (escrow + merchant pull) | `0x837995d63fF77B7f7DF5818Ef7d2791987435B01` |
+| `src/SamuVesting.sol` | linear+cliff ERC20 vesting (SAMU allocations) | source only (deploy via env, below) |
+| `src/SamuAirdrop.sol` | Merkle-proof SAMU claims + post-deadline sweep | source only (deploy via env, below) |
+| `src/SamuraiToken.sol` | SAMU ERC20 (1B supply) | `0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7` |
+| `src/SamuSwap.sol` | fixed-rate SAMU<->TAO swap — **testnet only, never mainnet** | see swap manifest |
+| DEX stack (WrappedTAO is the pair asset on new deploys) | Uniswap V2 Factory/Router02/pair | `dex-manifest.json` |
+
+Deploy: `forge build`, then `deploy_tao_contracts.py` (env-driven, chain-guarded;
+optional `TW_AIRDROP_ROOT`/`TW_VESTING_BENEFICIARY` deploys). Writes
+`tao-contracts-manifest.json`. Mainnet (964): same script with 964 RPC —
+SAMU and the DEX stack must be deployed/seeded there first (see
+`docs/subnet/bittensor-setup.md` §11 funding paths).
+
+### Denominations (verified live on 945)
+
+- EVM native value: wei (1 TAO = 1e18). Substrate amounts: rao (1 TAO = 1e9).
+- staking-v2 `addStake(hotkey, amountRao, netuid)` is payable: send
+  `amountRao * 1e9` wei. `removeStake`/`moveStake`/`transferStake` amounts are
+  **alpha-denominated** (1 alpha = 1e9 units) — `getStake` returns alpha
+  units. (Live: 0.01 TAO bought ~865.4 alpha on testnet 693; rao-denominated
+  unstake reverts `AmountTooLow`; min stake for add is above 0.001 TAO.)
+
+### Precompiles (all 22; address = index zero-padded to 40 hex)
+
+| Name | Index | Address | Use |
+|---|---|---|---|
+| balance-transfer | 2048 | `0x0000000000000000000000000000000000000800` | EVM mirror -> ss58 transfers |
+| staking (v1, deprecated) | 2049 | `0x0000000000000000000000000000000000000801` | legacy staking (avoid) |
+| metagraph | 2050 | `0x0000000000000000000000000000000000000802` | read neuron/subnet state |
+| subnet | 2051 | `0x0000000000000000000000000000000000000803` | register network, hyperparameters |
+| neuron | 2052 | `0x0000000000000000000000000000000000000804` | burned/PoW register, weights, serving |
+| staking-v2 | 2053 | `0x0000000000000000000000000000000000000805` | add/remove/move/transfer stake |
+| uid-lookup | 2054 | `0x0000000000000000000000000000000000000806` | EVM address -> uid(s) |
+| alpha | 2056 | `0x0000000000000000000000000000000000000808` | alpha pool prices/sim swaps (read) |
+| crowdloan | 2057 | `0x0000000000000000000000000000000000000809` | crowd-funded registration locks |
+| leasing | 2058 | `0x000000000000000000000000000000000000080a` | subnet leasing |
+| proxy | 2059 | `0x000000000000000000000000000000000000080b` | proxy delegations |
+| address-mapping | 2060 | `0x000000000000000000000000000000000000080c` | EVM -> ss58 mirror account id |
+| voting-power | 2061 | `0x000000000000000000000000000000000000080d` | validator stake EMA reads |
+| balance | 2062 | `0x000000000000000000000000000000000000080e` | free balance / total issuance |
+| scheduler | 2063 | `0x000000000000000000000000000000000000080f` | scheduled call metadata (read) |
+| drand | 2064 | `0x0000000000000000000000000000000000000810` | randomness beacon reads |
+| timestamp | 2065 | `0x0000000000000000000000000000000000000811` | runtime timestamp reads |
+| runtime-configuration | 2066 | `0x0000000000000000000000000000000000000812` | global config reads |
+| precompile-registry | 2067 | `0x0000000000000000000000000000000000000813` | precompile lifecycle reads |
+| gamma | 2068 | `0x0000000000000000000000000000000000000814` | gamma mint/hold/move/spend |
+| ed25519-verify | 1026 | `0x0000000000000000000000000000000000000402` | prove ss58 key ownership |
+| sr25519-verify | 1027 | `0x0000000000000000000000000000000000000403` | prove sr25519 ownership |
+
+### Transactions (`tao_ops.py`)
+
+One env-driven CLI covers every path: `transfer`, `wrap`, `unwrap`,
+`bridge-all`, `bridge-amount`, `stake`/`unstake`/`move-stake`/`show-stake`
+(direct precompile or `--via-vault`), `register-burn`, `register-subnet`,
+`set-weights`, `crowdloan`, `swap`, `add-liquidity`, `remove-liquidity`,
+`sub-deposit`/`sub-claim`/`sub-cancel`, `airdrop-claim`, `vesting-release`.
+Hotkeys accept `--hotkey-ss58` or `--hotkey-hex`.
+
+Testnet 945 smoke (2026-12-13, all status 1): wrap 0.01 + unwrap 0.005 TAO;
+bridge-amount 0.001 TAO EVM->miner1 ss58 (`fc7e0fb2...`); stake 0.01 TAO ->
+netuid 693 miner1 (`37b18508...`, ~865 alpha), unstake 865 alpha
+(`4eb63423...`, back to 0); TaoSubscriptions subscribe 0.02 TAO (`4045da95...`).
+Swap/add-liquidity commands are ready but need pool seeding first (SAMU
+transfer from the samurai deployer account).
