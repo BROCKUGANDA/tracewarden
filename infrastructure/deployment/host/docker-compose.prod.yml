@@ -35,9 +35,6 @@ x-api-env: &api-env
   TRACEWARDEN_DATABASE_URL: postgresql+psycopg://tracewarden:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/tracewarden
   TRACEWARDEN_RATE_LIMIT_BACKEND: redis
   TRACEWARDEN_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
-  TRACEWARDEN_TRACE_INGESTION_URL: https://trace-ingestion:8095
-  TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET: ${TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET:?set TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET}
-  TRACEWARDEN_TRACE_INGESTION_CA_BUNDLE: /etc/tracewarden/ingestion-ca/ca.crt
   TRACEWARDEN_PUBLIC_APP_URL: ${TRACEWARDEN_PUBLIC_APP_URL:?set HTTPS TRACEWARDEN_PUBLIC_APP_URL}
   TRACEWARDEN_API_KEY: ${TRACEWARDEN_API_KEY:?set TRACEWARDEN_API_KEY}
   TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY: ${TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY:?set TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY}
@@ -103,8 +100,6 @@ services:
     image: *api-image
     command: ["sh", "-c", "cd services/api && uv run alembic upgrade head"]
     environment: *api-env
-    volumes:
-      - ${TRACEWARDEN_INGESTION_CA_FILE:?set TRACEWARDEN_INGESTION_CA_FILE}:/etc/tracewarden/ingestion-ca/ca.crt:ro
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
@@ -143,7 +138,11 @@ services:
     build: *api-build
     image: *api-image
     restart: unless-stopped
-    environment: *api-env
+    environment:
+      <<: *api-env
+      TRACEWARDEN_TRACE_INGESTION_URL: https://trace-ingestion:8095
+      TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET: ${TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET:?set TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET}
+      TRACEWARDEN_TRACE_INGESTION_CA_BUNDLE: /etc/tracewarden/ingestion-ca/ca.crt
     volumes:
       - ${TRACEWARDEN_INGESTION_CA_FILE:?set TRACEWARDEN_INGESTION_CA_FILE}:/etc/tracewarden/ingestion-ca/ca.crt:ro
     ports: ["127.0.0.1:8000:8000"]

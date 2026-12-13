@@ -36,18 +36,6 @@ spec:
                 name: tracewarden-api-secrets
             - configMapRef:
                 name: tracewarden-api-config
-            - configMapRef:
-                name: tracewarden-ingestion-client-config
-          env:
-            - name: TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: tracewarden-ingestion-auth
-                  key: shared-secret
-          volumeMounts:
-            - name: ingestion-ca
-              mountPath: /etc/tracewarden/ingestion-certs
-              readOnly: true
           resources:
             requests:
               cpu: 100m
@@ -55,10 +43,3 @@ spec:
             limits:
               cpu: 1
               memory: 512Mi
-      volumes:
-        - name: ingestion-ca
-          secret:
-            secretName: tracewarden-ingestion-tls
-            items:
-              - key: ca.crt
-                path: ca.crt

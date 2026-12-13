@@ -24,3 +24,4 @@ replicas:
 
 patches:
   - path: resources-patch.yaml
+  - path: trace-ingestion-patch.yaml
