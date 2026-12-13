@@ -31,7 +31,7 @@ def fake_bittensor(monkeypatch):
     class _Store:
         pass
 
-    def _verify(headers, body, *, method, path, self_hotkey_ss58, require_receiver, nonce_store):
+    def _verify(headers, body, *, method, path, self_hotkey_ss58, require_receiver, nonce_store, expected_crypto_type=None):
         if headers.get("x-bittensor-signature") == "good":
             return _Caller("5FakeValidatorHotkey")
         raise ValueError("bad signature")

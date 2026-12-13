@@ -11,6 +11,7 @@ deployment uses.
 """
 
 from __future__ import annotations
+import os
 
 import argparse
 import asyncio
@@ -137,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
             max_concurrency=vcfg.max_concurrency,
             timeout_s=vcfg.per_miner_timeout_s,
             signer_hotkey=validator_identity,
+            http_auth_signer=_make_http_auth_signer(validator_identity),
         ),
         secrets=secrets,
         store=RecordStore(args.records),
@@ -174,3 +176,28 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def _make_http_auth_signer(hotkey_name: str):
+    """Build a bittensor.http_auth signer when TW_VALIDATOR_WALLET_NAME is set.
+
+    Returns None otherwise (shared-secret dispatch only). Wallet is built
+    lazily on first use so local/test runs never import bittensor.
+    """
+    wallet_name = os.environ.get("TW_VALIDATOR_WALLET_NAME", "").strip()
+    if not wallet_name:
+        return None
+    cache: dict[str, object] = {}
+
+    def _sign(*, method: str, path: str, body: bytes, receiver_ss58: str) -> dict[str, str]:
+        if "wallet" not in cache:
+            import bittensor as bt
+
+            cache["wallet"] = bt.Wallet(name=wallet_name, hotkey=hotkey_name)
+        import bittensor as bt
+
+        return bt.http_auth.sign(
+            cache["wallet"], method=method, path=path, body=body, receiver_ss58=receiver_ss58
+        )
+
+    return _sign

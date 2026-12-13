@@ -57,6 +57,13 @@ def verify_http_auth(headers, method: str, path: str, body: bytes) -> str:
         raise HttpAuthUnavailable(str(exc)) from exc
 
     receiver = os.environ.get("TW_MINER_HOTKEY_SS58", "").strip()
+    # Trusted-configuration pin for the sender signature scheme (docs:
+    # supply expected_crypto_type from trusted config). Default 1 = sr25519,
+    # the legacy hotkey scheme; override for ed25519/PQ hotkey fleets.
+    try:
+        expected_crypto_type = int(os.environ.get("TW_MINER_EXPECTED_CRYPTO_TYPE", "1"))
+    except ValueError as exc:
+        raise HttpAuthRejected(f"invalid TW_MINER_EXPECTED_CRYPTO_TYPE: {exc}") from exc
     try:
         caller = http_auth.verify(
             headers,
@@ -64,6 +71,7 @@ def verify_http_auth(headers, method: str, path: str, body: bytes) -> str:
             method=method,
             path=path,
             self_hotkey_ss58=receiver,
+            expected_crypto_type=expected_crypto_type,
             require_receiver=bool(receiver),
             nonce_store=_store(),
         )

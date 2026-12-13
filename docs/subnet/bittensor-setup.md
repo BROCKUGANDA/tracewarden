@@ -425,3 +425,34 @@ over the Bittensor network to the coldkey SS58 address, by earning via
 mining hotkeys already in the wallet, or via a crowdloan lease
 (`register_leased_network`) where the community funds the lock and the
 operator runs the subnet as beneficiary.
+
+### Earn path: miner registration + axon publishing (rehearsed 2026-12-13)
+
+Bittensor v11 has **no axon/dendrite networking stack**: miners keep their
+own HTTP layer, publish `ip:port` on-chain with the ServeAxon intent, and
+authenticate validator requests with hotkey-signed HTTP
+(`bittensor.http_auth`). Tracewarden's miner implements both auth paths:
+shared-secret HMAC (local/private pairs) and http_auth signature
+verification (`TW_MINER_PUBLIC=1`, optional
+`TW_MINER_ALLOWED_VALIDATORS` allowlist, `TW_MINER_EXPECTED_CRYPTO_TYPE`
+scheme pin, default `1` = sr25519). The validator dispatcher can sign
+http_auth requests when `TW_VALIDATOR_WALLET_NAME` is set.
+
+Rehearsal on testnet (netuid 693, wallet `tracewarden`):
+
+- `miner1` hotkey already registered (burn cost queried: τ0.0005).
+- Miner served publicly (`TW_MINER_PUBLIC=1`) on 127.0.0.1:8091; a
+  http_auth-signed challenge from the `default` hotkey returned
+  **HTTP 200** with findings (replay: `services/miner-runtime/tests/test_http_auth.py`).
+- `btcli tx serve-axon --netuid 693 --network test -w tracewarden
+  --wallet-hotkey miner1 --ip <addr> --port 8091 --protocol 1` succeeded
+  (extrinsic `8648272-0006`); loopback IPs are rejected by the chain,
+  LAN/public IPs accepted. Production miners need publicly reachable
+  hosting (VPS per `infrastructure/deployment/host`), not localhost.
+
+Mainnet earning still requires funded registration: miner burn costs are
+dynamic per subnet (`btcli subnets burn-cost <netuid>`; root currently
+τ1.0 recycled, PoW registration available where the owner enables it via
+`btcli subnets register --pow` at zero TAO cost), plus validator stake to
+permit. The subnet lock itself (~τ236.65 at last query) remains the gate
+for launching Tracewarden's own subnet — see the funding paths in §11.
