@@ -84,6 +84,8 @@ jobs:
     needs: images
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
     steps:
       - name: Deploy and verify promoted version
         uses: appleboy/ssh-action@v1
@@ -91,6 +93,7 @@ jobs:
           host: ${{ secrets.RELEASE_HOST }}
           username: ${{ secrets.RELEASE_HOST_USER }}
           key: ${{ secrets.RELEASE_HOST_KEY }}
+          fingerprint: ${{ secrets.RELEASE_HOST_FINGERPRINT }}
           script: |
             set -euo pipefail
             cd /mnt/data/tracewarden

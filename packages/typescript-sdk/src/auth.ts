@@ -6,6 +6,15 @@
 export interface AuthProvider {
   /** Return the value for the `Authorization` header, or undefined to omit it. */
   authorization(): string | undefined | Promise<string | undefined>;
+  /**
+   * Optional full header set for schemes that do not use `Authorization`
+   * (e.g. `X-API-Key`). Merged into every request; `authorization()` may
+   * return undefined when this is provided.
+   */
+  authHeaders?():
+    | Record<string, string>
+    | undefined
+    | Promise<Record<string, string> | undefined>;
 }
 
 /** Static `Bearer <token>` auth. */
@@ -13,9 +22,12 @@ export function bearerAuth(token: string): AuthProvider {
   return { authorization: () => `Bearer ${token}` };
 }
 
-/** `X-API-Key: <key>` auth for deployments that prefer header keys. */
+/** `X-API-Key: <key>` auth for deployments that prefer a dedicated header. */
 export function apiKeyAuth(key: string): AuthProvider {
-  return { authorization: () => key };
+  return {
+    authorization: () => undefined,
+    authHeaders: () => ({ "X-API-Key": key }),
+  };
 }
 
 /** Wrap an async token source, e.g. one backed by a secret manager. */

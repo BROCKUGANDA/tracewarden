@@ -11,8 +11,15 @@ corrupt evidence); it *marks* it:
 - the event id is recorded in the artifact manifest's ``quarantine`` list,
 - a non-fatal ``TW-ING-305`` issue is reported.
 
-Quarantined events are never dispatched to the open subnet: the validator
-only sends traces whose maximum classification is below ``restricted``.
+Ingestion marks and redacts quarantined content; it does not itself dispatch
+to miners. Open-subnet data minimization is enforced at validator dispatch:
+the validator holds any trace above its configured classification ceiling
+for private processing instead of sending it to miners (see
+``tracewarden_validator.classification`` and
+``ValidatorConfig.dispatch_max_classification``). The benchmark runtime is
+permissive by default because foundry cases are synthetic and may simulate
+restricted attacks; deployments processing real customer traces on a public
+subnet must arm the tighter (``confidential``) ceiling.
 """
 
 from __future__ import annotations

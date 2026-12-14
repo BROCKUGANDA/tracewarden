@@ -18,3 +18,13 @@
 # Security-sensitive documentation and policy.
 /SECURITY.md                        @tracewarden/security
 /docs/security/                     @tracewarden/security
+
+# Web credential/session/proxy surface and API auth-critical modules.
+# Last matching pattern wins, so these specific lines follow the broad defaults.
+/apps/web/src/app/api/auth/         @tracewarden/security
+/apps/web/src/app/api/backend/      @tracewarden/security
+/apps/web/src/lib/server/           @tracewarden/security
+/apps/web/src/stores/session.ts     @tracewarden/security
+/services/api/tracewarden_api/deps.py        @tracewarden/security
+/services/api/tracewarden_api/security.py    @tracewarden/security
+/services/api/tracewarden_api/middleware.py  @tracewarden/security

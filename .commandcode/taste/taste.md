@@ -1,0 +1,1 @@
+- Prefers long autonomous runs: after approving next steps, continue through the remaining agreed scope without stopping after each increment for another confirmation. Confidence: 0.8

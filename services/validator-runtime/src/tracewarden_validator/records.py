@@ -27,12 +27,15 @@ class MinerEvaluationRecord:
     composite: float
     evaluated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     suspicion_flags: tuple[str, ...] = ()
+    #: Per-finding evidence maturity + reasons (auditability); JSONL-safe.
+    evidence: tuple[dict[str, object], ...] = ()
 
     def to_dict(self) -> dict[str, object]:
         d = asdict(self)
         d["components"] = self.components.model_dump()
         d["evaluated_at"] = self.evaluated_at.isoformat()
         d["suspicion_flags"] = list(self.suspicion_flags)
+        d["evidence"] = [dict(item) for item in self.evidence]
         return d
 
 

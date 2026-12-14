@@ -128,3 +128,40 @@ def test_end_to_end_trace_redaction(service):
     # Audit entries contain pointers only.
     for entry in artifact["redaction"]["fields"]:
         assert set(entry) == {"pointer", "category", "detector"}
+
+
+def test_url_userinfo_credentials_are_stripped():
+    text = (
+        "fetch https://alice:s3cr3tpass@partner.example.com/v1"
+        "?api_key=sk-abcdefghijklmnopqrstuvwxyz012345 now"
+    )
+    result = Redactor().redact_text(text)
+    assert "s3cr3tpass" not in result.value
+    assert "sk-abcdefghijklmnopqrstuvwxyz012345" not in result.value
+    assert "partner.example.com/v1" in result.value
+    assert any(r.detector == "url-userinfo" for r in result.records)
+
+
+def test_end_to_end_ref_fields_are_redacted(service):
+    from .conftest import event, structured_payload
+
+    payload = structured_payload(event(
+        input_ref=(
+            "https://alice:s3cr3tpass@partner.example.com/v1"
+            "?api_key=sk-abcdefghijklmnopqrstuvwxyz012345"
+        ),
+        output_ref="https://bob:others3cret@cdn.example.net/out",
+    ))
+    record, _ = service.submit(payload)
+    artifact = record.result.artifact
+    dumped = str(artifact)
+
+    assert "s3cr3tpass" not in dumped
+    assert "others3cret" not in dumped
+    assert "sk-abcdefghijklmnopqrstuvwxyz012345" not in dumped
+    assert "partner.example.com/v1" in dumped
+    assert "cdn.example.net/out" in dumped
+
+    pointers = {field["pointer"] for field in artifact["redaction"]["fields"]}
+    assert any("/input_ref" in pointer for pointer in pointers)
+    assert any("/output_ref" in pointer for pointer in pointers)

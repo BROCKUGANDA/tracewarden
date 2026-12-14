@@ -71,6 +71,46 @@ def test_local_bucket_rejects_invalid_cost():
         limiter.check("tenant-a", cost=71)
 
 
+class _FakeClock:
+    def __init__(self, start: float = 1000.0) -> None:
+        self.t = start
+
+    def __call__(self) -> float:
+        return self.t
+
+    def advance(self, seconds: float) -> None:
+        self.t += seconds
+
+
+def test_idle_tenant_bucket_is_evicted_after_refill_ttl():
+    clock = _FakeClock()
+    limiter = TokenBucketLimiter(
+        per_minute=60, burst=10, clock=clock, sweep_interval_s=1.0
+    )
+    limiter.check("active")
+    assert "active" in limiter._buckets
+
+    # Past the full-refill TTL plus a sweep trigger, the idle bucket is reclaimed.
+    clock.advance(limiter.idle_ttl_s + 5)
+    limiter.check("other")
+
+    assert "active" not in limiter._buckets
+    assert "other" in limiter._buckets
+
+
+def test_recently_active_tenant_bucket_is_retained():
+    clock = _FakeClock()
+    limiter = TokenBucketLimiter(
+        per_minute=60, burst=10, clock=clock, sweep_interval_s=1.0
+    )
+    limiter.check("a")
+    clock.advance(10)  # well below the ~71s full-refill TTL
+    limiter.check("b")
+
+    assert "a" in limiter._buckets
+    assert "b" in limiter._buckets
+
+
 def test_rate_backend_outage_fails_closed_for_sync_and_async_routes():
     class BrokenLimiter:
         def check(self, *_args):

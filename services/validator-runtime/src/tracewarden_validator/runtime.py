@@ -15,6 +15,7 @@ from tracewarden_core.weights import normalize_weights
 
 from tracewarden_validator.challenge import BenchmarkCase, IssuedChallenge, issue_challenge
 from tracewarden_validator.chain.client import ChainClient
+from tracewarden_validator.classification import dispatch_allowed, trace_max_classification
 from tracewarden_validator.config import ValidatorConfig
 from tracewarden_validator.dispatch import ChallengeDispatcher, DispatchOutcome, DispatchTarget
 from tracewarden_validator.evaluation import Evaluation, ResponseEvaluator, SeenResponses
@@ -28,6 +29,8 @@ class RoundResult:
     issued: IssuedChallenge
     outcomes: list[DispatchOutcome] = field(default_factory=list)
     evaluations: list[Evaluation] = field(default_factory=list)
+    #: Set when the classification ceiling holds the trace back from miners.
+    skipped_reason: str | None = None
 
     def valid_records(self):
         return [e.record for e in self.evaluations if e.valid and e.record is not None]
@@ -66,12 +69,25 @@ class ValidatorRuntime:
             deadline_ms=self.config.challenge_deadline_ms,
             rotation_id=rotation.rotation_id,
         )
+        result = RoundResult(rotation_id=rotation.rotation_id, issued=issued)
+
+        # Data-minimization ceiling: traces more sensitive than the configured
+        # ceiling are held for private processing instead of being dispatched
+        # to miners. Permissive for synthetic/local benchmarks; tightened to
+        # ``confidential`` for an open subnet handling real customer content.
+        if not dispatch_allowed(case.trace, self.config.dispatch_max_classification):
+            result.skipped_reason = (
+                f"trace classification {trace_max_classification(case.trace)!r} exceeds "
+                f"dispatch ceiling {self.config.dispatch_max_classification!r}; "
+                "held for private processing"
+            )
+            return result
+
         targets = [
             DispatchTarget(hotkey=m.hotkey, base_url=m.base_url, secret=self.secrets[m.hotkey])
             for m in snapshot.miners
             if m.hotkey in self.secrets
         ]
-        result = RoundResult(rotation_id=rotation.rotation_id, issued=issued)
         if not targets:
             return result
 

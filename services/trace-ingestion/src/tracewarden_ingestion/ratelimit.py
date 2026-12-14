@@ -52,13 +52,29 @@ class _Bucket:
 class TokenBucketLimiter:
     """Refill rate = per_minute/60 tokens/s, capacity = per_minute + burst."""
 
-    def __init__(self, per_minute: int = 120, burst: int = 40, clock=time.monotonic):
+    def __init__(
+        self,
+        per_minute: int = 120,
+        burst: int = 40,
+        clock=time.monotonic,
+        *,
+        idle_ttl_s: float | None = None,
+        sweep_interval_s: float = 60.0,
+    ):
         if per_minute <= 0:
             raise ValueError("per_minute must be positive")
         self.per_minute = per_minute
         self.capacity = per_minute + max(burst, 0)
         self.rate = per_minute / 60.0
         self._clock = clock
+        # After capacity/rate idle seconds a bucket has fully refilled, so
+        # discarding it loses no limiting state (a fresh bucket starts full).
+        # Mirrors the Redis limiter's EXPIRE on its per-tenant hash.
+        self.idle_ttl_s = (
+            idle_ttl_s if idle_ttl_s is not None else (self.capacity / self.rate) + 1.0
+        )
+        self.sweep_interval_s = sweep_interval_s
+        self._last_sweep = 0.0
         self._buckets: dict[str, _Bucket] = {}
         self._lock = threading.Lock()
 
@@ -67,6 +83,7 @@ class TokenBucketLimiter:
             raise ValueError("cost must be positive and no greater than bucket capacity")
         now = self._clock()
         with self._lock:
+            self._maybe_sweep(now)
             bucket = self._buckets.get(tenant_id)
             if bucket is None:
                 bucket = _Bucket(tokens=float(self.capacity), last=now)
@@ -91,6 +108,23 @@ class TokenBucketLimiter:
             reset_seconds=reset,
             retry_after=retry,
         )
+
+    def _maybe_sweep(self, now: float) -> None:
+        """Reclaim long-idle tenant buckets at most once per interval.
+
+        Callers hold ``self._lock``. The interval gate keeps the hot path
+        amortized O(1); without it an O(tenants) scan would run per request.
+        """
+        if now - self._last_sweep < self.sweep_interval_s:
+            return
+        self._last_sweep = now
+        expired = [
+            tenant
+            for tenant, bucket in self._buckets.items()
+            if now - bucket.last >= self.idle_ttl_s
+        ]
+        for tenant in expired:
+            del self._buckets[tenant]
 
 
 class RedisTokenBucketLimiter:

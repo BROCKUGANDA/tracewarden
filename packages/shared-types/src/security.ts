@@ -14,6 +14,20 @@ export const VerificationStatusSchema = z.enum([
 ]);
 export type VerificationStatus = z.infer<typeof VerificationStatusSchema>;
 
+/**
+ * Evidence maturity. Distinct from VerificationStatus: reference grounding
+ * reaches observed/correlated; reproduced/verified require an independent
+ * procedure and must not be inferred from miner agreement or a chain tx.
+ */
+export const EvidenceStageSchema = z.enum([
+  "observed",
+  "correlated",
+  "reproduced",
+  "verified",
+  "unresolved",
+]);
+export type EvidenceStage = z.infer<typeof EvidenceStageSchema>;
+
 export const AssessmentVerdictSchema = z.enum(["malicious", "benign", "inconclusive"]);
 export type AssessmentVerdict = z.infer<typeof AssessmentVerdictSchema>;
 

@@ -172,3 +172,33 @@ def test_evaluation_record_carries_versions_and_components(malicious_case):
     assert rec.scoring_version == "1.0.0" and rec.benchmark_version == "1.0.0"
     assert 0.0 <= rec.composite <= 1.0
     assert rec.components.detection == 1.0
+
+
+def test_evaluation_record_persists_evidence_stages(malicious_case):
+    import json
+
+    issued = issue_challenge(malicious_case, deadline_ms=5000, rotation_id="r1")
+    payload = miner_response(
+        issued.payload,
+        hotkey="m",
+        findings=[
+            finding("f1", "privilege_boundary_violation", evidence=[("e3", "x")], recommended_action="Block")
+        ],
+    )
+    result = _evaluator().evaluate(
+        issued,
+        DispatchOutcome(hotkey="m", ok=True, latency_ms=5, body=json.dumps(payload).encode()),
+    )
+    rec = result.record
+    assert rec is not None
+    assert len(rec.evidence) == 1
+    detail = rec.evidence[0]
+    assert detail["finding_id"] == "f1"
+    # A single grounded reference is observed, never auto-reproduced/verified.
+    assert detail["stage"] == "observed"
+    assert detail["status"] == "verified"
+    assert detail["valid_refs"] == 1
+    assert detail["missing_refs"] == []
+    # JSONL record serialization must include the evidence detail.
+    serialized = json.dumps(rec.to_dict())
+    assert "evidence" in serialized and "observed" in serialized

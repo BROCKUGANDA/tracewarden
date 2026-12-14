@@ -7,9 +7,65 @@ evidence must not earn full credit.
 
 from __future__ import annotations
 
+from enum import Enum
+
 from pydantic import BaseModel, Field
 
 from tracewarden_core.models import Finding, MinerResponse, Trace, VerificationStatus
+
+
+class EvidenceStage(str, Enum):
+    """Maturity of the evidence behind a finding.
+
+    The five stages are deliberately distinct and must never be collapsed
+    into one misleading "verified" check. The deterministic reference
+    verifier only establishes OBSERVED/CORRELATED grounding in real events;
+    REPRODUCED and full VERIFIED require an independent reproduction or the
+    out-of-band verification service, which the validator does not perform,
+    so they are never inferred from reference checks alone.
+    """
+
+    OBSERVED = "observed"
+    CORRELATED = "correlated"
+    REPRODUCED = "reproduced"
+    VERIFIED = "verified"
+    UNRESOLVED = "unresolved"
+
+
+def derive_evidence_stage(
+    status: VerificationStatus,
+    valid_refs: int,
+    missing_refs: list[str] | tuple[str, ...],
+    contradictory_refs: list[str] | tuple[str, ...],
+    *,
+    reproduced: bool = False,
+    fully_verified: bool = False,
+) -> EvidenceStage:
+    """Map reference-verification results to an evidence maturity stage.
+
+    ``reproduced``/``fully_verified`` are explicit opt-ins for an independent
+    procedure; the in-process verifier leaves them false, so a grounded but
+    unreproduced finding is OBSERVED/CORRELATED rather than fully verified.
+    """
+    if fully_verified:
+        return EvidenceStage.VERIFIED
+    if reproduced:
+        return EvidenceStage.REPRODUCED
+    if status in (
+        VerificationStatus.PENDING,
+        VerificationStatus.UNSUPPORTED,
+        VerificationStatus.CONTRADICTED,
+    ):
+        return EvidenceStage.UNRESOLVED
+    if contradictory_refs or valid_refs < 1:
+        return EvidenceStage.UNRESOLVED
+    if missing_refs and valid_refs < 2:
+        # One grounded reference alongside dangling/missing refs does not
+        # substantiate the finding as a whole.
+        return EvidenceStage.UNRESOLVED
+    if valid_refs >= 2:
+        return EvidenceStage.CORRELATED
+    return EvidenceStage.OBSERVED
 
 
 class FindingVerification(BaseModel):
@@ -28,6 +84,16 @@ class FindingVerification(BaseModel):
             return 0.0
         matched = self.valid_refs - len(self.contradictory_refs)
         return max(0.0, matched / total)
+
+    @property
+    def stage(self) -> EvidenceStage:
+        """Conservative evidence maturity derived from the verification result."""
+        return derive_evidence_stage(
+            self.status,
+            self.valid_refs,
+            self.missing_refs,
+            self.contradictory_refs,
+        )
 
 
 class EvidenceVerification(BaseModel):

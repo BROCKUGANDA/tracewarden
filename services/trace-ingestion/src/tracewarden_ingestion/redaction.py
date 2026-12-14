@@ -193,6 +193,11 @@ class RedactionResult:
 
 _HOST_URL = re.compile(r"(?i)\b(?:https?|ftp|grpc|ws|wss|postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?|amqp)://([^/\s\"'<>]+)")
 
+_URL_USERINFO = re.compile(
+    r"(?i)\b(?:https?|ftp|grpc|ws|wss|postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?|amqp)://"
+    r"[^/\s\"'<>@]+@"
+)
+
 
 class Redactor:
     def __init__(self, config: RedactionConfig | None = None):
@@ -215,6 +220,10 @@ class Redactor:
             return RedactionResult(text)
         records: list[RedactionRecord] = []
         out = text
+
+        if "credentials" in self.config.categories:
+            out, records_userinfo = self._redact_url_userinfo(out, pointer)
+            records.extend(records_userinfo)
 
         for detector in DETECTORS:
             if detector.category not in self.config.categories:
@@ -277,6 +286,18 @@ class Redactor:
 
         new = detector.pattern.sub(repl, text)
         return new, (detector.description, count)
+
+    def _redact_url_userinfo(
+        self, text: str, pointer: str
+    ) -> tuple[str, list[RedactionRecord]]:
+        records: list[RedactionRecord] = []
+
+        def repl(match: re.Match[str]) -> str:
+            records.append(RedactionRecord(pointer, "credentials", "url-userinfo"))
+            scheme = match.group(0).split("://", 1)[0]
+            return f"{scheme}://"
+
+        return _URL_USERINFO.sub(repl, text), records
 
     def _redact_internal_urls(
         self, text: str, pointer: str

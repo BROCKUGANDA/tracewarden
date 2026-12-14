@@ -225,9 +225,13 @@ class IngestionService:
             status="accepted" if not normalized.quarantined else "accepted_quarantined",
         )
 
-        # Persist the submission record as a small artifact for recovery.
+        # Persist the submission record as a small artifact for recovery. The
+        # idempotency fingerprint is stored alongside the summary so the
+        # durable manifest is self-contained for replay/conflict recovery and
+        # audit across restarts; summary()/the API response shape is unchanged.
         manifest = record.summary()
         manifest["tenant_id"] = tenant_id
+        manifest["request_fingerprint"] = record.request_fingerprint
         self.storage.put(
             self._manifest_key(tenant_id, sub_id), canonical_json_bytes(manifest)
         )

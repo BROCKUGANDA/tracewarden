@@ -230,18 +230,30 @@ class Normalizer:
             attributes_redacted = self.redactor.redact_value(event.attributes, pointer + "/attributes")
             redaction_records.extend(attributes_redacted.records)
 
+            refs_redacted = self.redactor.redact_value(
+                {
+                    "tool": event.tool,
+                    "input_ref": event.input_ref,
+                    "output_ref": event.output_ref,
+                    "source_system": event.source_system,
+                },
+                pointer,
+            )
+            redaction_records.extend(refs_redacted.records)
+            refs = refs_redacted.value
+
             events.append(CanonicalEvent(
                 event_id=event.event_id,
                 timestamp=event.timestamp,
                 actor=text.get("actor", event.actor),
                 action=text.get("action", event.action),
-                source_system=event.source_system or source_system,
+                source_system=refs.get("source_system") or source_system,
                 parent_event_id=event.parent_event_id,
-                tool=event.tool,
+                tool=refs.get("tool"),
                 resource=text.get("resource"),
                 permission_context=text.get("permission_context"),
-                input_ref=event.input_ref,
-                output_ref=event.output_ref,
+                input_ref=refs.get("input_ref"),
+                output_ref=refs.get("output_ref"),
                 execution_result=event.execution_result,
                 data_classification=classification,
                 integrity_hash=event.integrity_hash,

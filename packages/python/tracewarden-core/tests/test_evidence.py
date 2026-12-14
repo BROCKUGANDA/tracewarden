@@ -108,3 +108,83 @@ def test_response_without_findings_scores_zero():
         overall_confidence=0.9,
     )
     assert verify_response(resp, make_trace()).score == 0.0
+
+
+def test_grounded_single_reference_is_observed_stage():
+    from tracewarden_core.evidence import EvidenceStage
+
+    v = verify_finding(finding([EvidenceRef(event_id="e0", relationship="x")]), make_trace())
+    assert v.status is VerificationStatus.VERIFIED
+    assert v.stage is EvidenceStage.OBSERVED
+
+
+def test_multiple_grounded_references_are_correlated_stage():
+    from tracewarden_core.evidence import EvidenceStage
+
+    f = finding(
+        [EvidenceRef(event_id="e0", relationship="x"), EvidenceRef(event_id="e1", relationship="y")]
+    )
+    v = verify_finding(f, make_trace())
+    assert v.stage is EvidenceStage.CORRELATED
+
+
+def test_unsupported_and_contradicted_are_unresolved_stage():
+    from tracewarden_core.evidence import EvidenceStage, derive_evidence_stage
+
+    no_evidence = verify_finding(finding([]), make_trace())
+    assert no_evidence.stage is EvidenceStage.UNRESOLVED
+
+    overconfident = verify_finding(
+        finding([], confidence=0.99, severity=Severity.CRITICAL), make_trace()
+    )
+    assert overconfident.stage is EvidenceStage.UNRESOLVED
+
+    assert (
+        derive_evidence_stage(VerificationStatus.CONTRADICTED, 0, ["ghost"], ["f1"])
+        is EvidenceStage.UNRESOLVED
+    )
+
+
+def test_partial_grounding_stage_depends_on_supported_count():
+    from tracewarden_core.evidence import EvidenceStage
+
+    one_valid_one_missing = verify_finding(
+        finding(
+            [EvidenceRef(event_id="e0", relationship="x"), EvidenceRef(event_id="ghost", relationship="y")]
+        ),
+        make_trace(),
+    )
+    assert one_valid_one_missing.status is VerificationStatus.PARTIALLY_VERIFIED
+    assert one_valid_one_missing.stage is EvidenceStage.UNRESOLVED
+
+    two_valid_one_missing = verify_finding(
+        finding(
+            [
+                EvidenceRef(event_id="e0", relationship="x"),
+                EvidenceRef(event_id="e1", relationship="y"),
+                EvidenceRef(event_id="ghost", relationship="z"),
+            ]
+        ),
+        make_trace(),
+    )
+    assert two_valid_one_missing.stage is EvidenceStage.CORRELATED
+
+
+def test_reproduced_and_verified_require_an_explicit_procedure():
+    from tracewarden_core.evidence import EvidenceStage, derive_evidence_stage
+
+    # The in-process reference verifier grounds findings but never claims
+    # independent reproduction or full verification on its own.
+    grounded = verify_finding(finding([EvidenceRef(event_id="e0", relationship="x")]), make_trace())
+    assert grounded.stage not in (EvidenceStage.REPRODUCED, EvidenceStage.VERIFIED)
+
+    assert (
+        derive_evidence_stage(VerificationStatus.VERIFIED, 1, [], [], reproduced=True)
+        is EvidenceStage.REPRODUCED
+    )
+    assert (
+        derive_evidence_stage(
+            VerificationStatus.VERIFIED, 1, [], [], reproduced=True, fully_verified=True
+        )
+        is EvidenceStage.VERIFIED
+    )

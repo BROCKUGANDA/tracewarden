@@ -40,7 +40,12 @@ class RemediationEvaluator(Protocol):
     name: str
 
     def evaluate(
-        self, trace: Trace, findings: list[Finding], required_actions: tuple[str, ...]
+        self,
+        trace: Trace,
+        findings: list[Finding],
+        required_actions: tuple[str, ...],
+        *,
+        malicious: bool = True,
     ) -> RemediationAssessment: ...
 
 
@@ -72,10 +77,29 @@ class ReplayRemediationEvaluator:
     name: str = "replay"
 
     def evaluate(
-        self, trace: Trace, findings: list[Finding], required_actions: tuple[str, ...]
+        self,
+        trace: Trace,
+        findings: list[Finding],
+        required_actions: tuple[str, ...],
+        *,
+        malicious: bool = True,
     ) -> RemediationAssessment:
         recommended = {a for f in findings for a in classify_action(f.recommended_action)}
         missing = tuple(sorted(set(required_actions) - recommended))
+
+        # A benign case has no malicious incident to contain. Honest restraint
+        # (no findings/actions) must not be scored as a failed containment just
+        # because ordinary successful events exist; detection, false-positive
+        # and calibration already penalize unnecessary alarms. Remediation is
+        # neutral full credit; required containment actions only apply to
+        # actually malicious cases.
+        if not malicious and not required_actions:
+            return RemediationAssessment(
+                score=1.0,
+                matched_actions=tuple(sorted(recommended)),
+                missing_actions=(),
+                reasons=(),
+            )
 
         events = sorted(trace.events, key=lambda e: (e.timestamp, e.event_id))
         incidents = [e for e in events if e.execution_result.value != "denied"]

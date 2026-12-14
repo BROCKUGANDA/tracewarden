@@ -27,17 +27,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const session = useSessionStore((s) => s.session);
   const signOut = useSessionStore((s) => s.signOut);
   const expired = isSessionExpired(session);
+  const identity = session?.identity;
+  const scopes = identity?.scopes ?? [];
 
   useEffect(() => {
     if (!hydrated) return;
-    if (!session || expired) {
-      if (expired) signOut();
+    if (!session || expired || !identity) {
+      if (expired || (session && !identity)) signOut();
       void clearApiSession();
       router.replace("/login");
     }
-  }, [hydrated, session, expired, router, signOut]);
+  }, [hydrated, session, identity, expired, router, signOut]);
 
-  if (!hydrated || !session || expired) {
+  if (!hydrated || !session || expired || !identity) {
     return (
       <div className="grid min-h-screen place-items-center" aria-busy="true" aria-label="Checking session">
         <span className="text-[12px] text-muted">Checking session…</span>
@@ -45,7 +47,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const demoWorkspace = (session?.identity.scopes ?? []).includes("demo");
+  const demoWorkspace = scopes.includes("demo");
   const demoOnlyView = isDemoOnlyRoute(pathname);
 
   return (

@@ -10,7 +10,7 @@ import { useSessionStore } from "@/stores/session";
  */
 export function DemoBanner() {
   const session = useSessionStore((s) => s.session);
-  if (!session || !session.identity.scopes.includes("demo")) return null;
+  if (!session || !session.identity?.scopes?.includes("demo")) return null;
   const minutesLeft = Math.max(0, Math.round((session.expiresAt - Date.now()) / 60000));
 
   return (

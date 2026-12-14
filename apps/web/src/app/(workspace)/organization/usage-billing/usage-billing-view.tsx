@@ -8,10 +8,9 @@ import { Chart } from "@/components/charts/chart";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { BILLING_SUMMARY } from "@/lib/api";
 import { metricSource } from "@/lib/api-source";
 import { useApiStatus, useSubscription, useUsage } from "@/lib/use-api";
-import { formatNumber, utcStamp } from "@/lib/utils";
+import { utcStamp } from "@/lib/utils";
 import type { EChartsOption } from "echarts";
 
 /** Metrics with a plan quota, in the order the API meters them. */
@@ -46,7 +45,7 @@ export function UsageBillingView() {
     [rows],
   );
 
-  const summary: [string, string][] = live
+  const summary: [string, string][] | null = live
     ? [
         ["Plan", live.plan],
         ["Status", live.status],
@@ -56,12 +55,12 @@ export function UsageBillingView() {
           utcStamp(live.trialEndsAt ?? live.periodEnd).slice(0, 10),
         ],
       ]
-    : [
-        ["Plan", BILLING_SUMMARY.plan],
-        ["Seats", `${BILLING_SUMMARY.seats} / ${BILLING_SUMMARY.seatLimit}`],
-        ["Monthly base", formatNumber(BILLING_SUMMARY.monthlyUsd, "usd")],
-        ["Next invoice", formatNumber(BILLING_SUMMARY.nextInvoiceUsd, "usd")],
-      ];
+    : null;
+
+  const probePending = apiStatus === undefined;
+  const queryEnabled = apiStatus?.source === "live";
+  const showBillingLoading =
+    !live && (probePending || (queryEnabled && subscription.isPending));
 
   const trialEnded = live !== undefined && INACTIVE_STATUSES.has(live.status);
   const trialDaysLeft = live?.trialDaysLeft ?? null;
@@ -118,16 +117,41 @@ export function UsageBillingView() {
         </p>
       )}
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {summary.map(([k, v]) => (
-          <Card key={k}>
-            <CardContent className="py-3">
-              <p className="text-[10.5px] uppercase tracking-wider text-muted">{k}</p>
-              <p className="font-display text-[20px] tabular">{v}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      {live && summary ? (
+        <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {summary.map(([k, v]) => (
+            <Card key={k}>
+              <CardContent className="py-3">
+                <p className="text-[10.5px] uppercase tracking-wider text-muted">{k}</p>
+                <p className="font-display text-[20px] tabular">{v}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : showBillingLoading ? (
+        <div
+          className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+          aria-busy="true"
+          aria-label="Loading subscription"
+        >
+          {["Plan", "Status", "Seats", "Period"].map((k) => (
+            <Card key={k}>
+              <CardContent className="py-3">
+                <p className="text-[10.5px] uppercase tracking-wider text-muted">{k}</p>
+                <p className="font-display text-[20px] tabular text-muted">—</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <Card className="mb-4">
+          <CardContent className="py-4 text-[12px] text-muted">
+            {subscription.isError
+              ? "Subscription details are unavailable."
+              : "Subscription and billing details are unavailable until the API connection is restored."}
+          </CardContent>
+        </Card>
+      )}
 
       {live && (
         <Card className="mb-4">
@@ -172,7 +196,7 @@ export function UsageBillingView() {
             <CardDescription>
               {usage.isPending
                 ? "Loading usage from the API…"
-                : `Metered API requests and traces ingested${usage.data?.isFallback ? " (demo data)" : ""}. Next invoice ${utcStamp(BILLING_SUMMARY.nextInvoiceDate).slice(0, 10)}.`}
+                : `Metered API requests and traces ingested${usage.data?.isFallback ? " (demo data)" : ""}${live ? `. Current period ends ${utcStamp(live.trialEndsAt ?? live.periodEnd).slice(0, 10)}` : ""}.`}
             </CardDescription>
           </div>
         </CardHeader>

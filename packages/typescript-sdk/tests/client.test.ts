@@ -6,6 +6,7 @@ import {
   TracewardenTimeoutError,
   TracewardenUnavailableError,
   TracewardenValidationError,
+  apiKeyAuth,
   backoffDelay,
   bearerAuth,
   parseRetryAfter,
@@ -72,6 +73,19 @@ describe("client requests", () => {
     expect(health).toEqual({ status: "ok", version: "0.1.0" });
     expect(calls[0]?.url).toBe("https://api.test/healthz");
     expect((calls[0]?.init.headers as Record<string, string>).authorization).toBe("Bearer secret");
+  });
+
+  test("apiKeyAuth sends X-API-Key and no Authorization header", async () => {
+    const { fetch, calls } = stubFetch([json({ status: "ok", version: "0.1.0" })]);
+    const client = new TracewardenClient({
+      baseUrl: "https://api.test/",
+      auth: apiKeyAuth("twk_secret"),
+      fetch,
+    });
+    await client.health();
+    const headers = calls[0]?.init.headers as Record<string, string>;
+    expect(headers["X-API-Key"]).toBe("twk_secret");
+    expect(headers.authorization).toBeUndefined();
   });
 
   test("submits a trace as JSON and validates the response", async () => {

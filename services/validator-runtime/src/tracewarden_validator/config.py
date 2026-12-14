@@ -28,6 +28,12 @@ class ValidatorConfig:
     per_miner_timeout_s: float = 10.0
     challenge_deadline_ms: int = 5_000
     max_response_bytes: int = 2_000_000
+    #: Ceiling for traces sent to miners. Synthetic benchmark cases may
+    #: include simulated ``restricted`` attacks, so the benchmark/local
+    #: runtime is permissive by default. An open subnet processing real
+    #: customer traces MUST tighten this to ``confidential``; over-ceiling
+    #: traces are held for private processing instead of public dispatch.
+    dispatch_max_classification: str = "restricted"
 
     # Scoring.
     #: Confidence a miner earns for a correct benign verdict (no findings).

@@ -96,6 +96,18 @@ def test_submission_record_is_recoverable_from_storage(service, storage):
     assert record.result.artifact_sha256.encode() in manifest
 
 
+def test_persisted_manifest_carries_idempotency_fingerprint(service, storage):
+    # The durable manifest must be self-contained for replay/conflict recovery
+    # and audit after a restart: idempotency key + exact request fingerprint.
+    record, _ = service.submit(
+        structured_payload(event()), tenant_id="t1", idempotency_key="k1"
+    )
+    manifest = storage.get(f"t1/_submissions/{record.submission_id}.json")
+    assert record.request_fingerprint.encode() in manifest
+    assert b"k1" in manifest
+    assert record.submission_id.encode() in manifest
+
+
 def test_source_system_is_part_of_idempotency_fingerprint(service):
     payload = structured_payload(event())
     service.submit(payload, source_system="source-a", idempotency_key="source-key")

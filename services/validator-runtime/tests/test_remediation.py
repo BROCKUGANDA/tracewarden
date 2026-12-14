@@ -56,6 +56,18 @@ def test_no_action_scores_zero():
     assert assessment.reasons
 
 
+def test_benign_no_action_is_neutral_not_zero():
+    # A true-negative response on a benign trace recommends nothing. Ordinary
+    # successful events must not be counted as uncontained incidents, so the
+    # honest miner is not penalized the way a failed containment would be.
+    trace = make_trace([make_event("e1")])
+    assessment = ReplayRemediationEvaluator().evaluate(
+        trace, [], (), malicious=False
+    )
+    assert assessment.score == 1.0
+    assert assessment.reasons == ()
+
+
 def test_alert_only_does_not_contain():
     trace = make_trace([make_event("e1")])
     assessment = ReplayRemediationEvaluator().evaluate(trace, [_finding("Alert the SOC")], ("alert",))

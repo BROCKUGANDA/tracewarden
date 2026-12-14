@@ -26,7 +26,7 @@ export function CommandPalette() {
   const open = useUiStore((s) => s.commandPaletteOpen);
   const setOpen = useUiStore((s) => s.setCommandPalette);
   const role = useSessionStore((s) => s.session?.role ?? "viewer");
-  const demoWorkspace = useSessionStore((s) => (s.session?.identity.scopes ?? []).includes("demo"));
+  const demoWorkspace = useSessionStore((s) => (s.session?.identity?.scopes ?? []).includes("demo"));
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);

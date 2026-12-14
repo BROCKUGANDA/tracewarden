@@ -140,8 +140,14 @@ export class TracewardenClient {
             "user-agent": this.#userAgent,
             ...this.#headers,
           };
-          const auth = await this.#auth?.authorization();
-          if (auth !== undefined) headers.authorization = auth;
+          if (this.#auth) {
+            const extra = this.#auth.authHeaders
+              ? await this.#auth.authHeaders()
+              : undefined;
+            if (extra) Object.assign(headers, extra);
+            const auth = await this.#auth.authorization();
+            if (auth !== undefined) headers.authorization = auth;
+          }
           let payload: string | undefined;
           if (body !== undefined) {
             headers["content-type"] = "application/json";

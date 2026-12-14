@@ -198,7 +198,12 @@ class ResponseEvaluator:
         components = ScoreComponents(
             detection=detection_score(response, gt),
             evidence=verification.score,
-            remediation=self.remediation.evaluate(trace, response.findings, gt.required_actions).score,
+            remediation=self.remediation.evaluate(
+                trace,
+                response.findings,
+                gt.required_actions,
+                malicious=gt.malicious,
+            ).score,
             calibration=calibration_component(response, gt),
             false_positive=false_positive_component(response, gt),
             latency_reliability=latency_reliability_score(
@@ -208,6 +213,19 @@ class ResponseEvaluator:
         composite = composite_score(components, self.weights)
         if flags:
             composite *= self.suspicion_penalty
+
+        evidence_detail = tuple(
+            {
+                "finding_id": fv.finding_id,
+                "stage": fv.stage.value,
+                "status": fv.status.value,
+                "valid_refs": fv.valid_refs,
+                "missing_refs": list(fv.missing_refs),
+                "contradictory_refs": list(fv.contradictory_refs),
+                "reasons": list(fv.reasons),
+            }
+            for fv in verification.findings
+        )
 
         record = MinerEvaluationRecord(
             evaluation_id=f"eval-{uuid.uuid4().hex[:20]}",
@@ -220,5 +238,6 @@ class ResponseEvaluator:
             composite=round(composite, 6),
             evaluated_at=datetime.now(timezone.utc),
             suspicion_flags=flags,
+            evidence=evidence_detail,
         )
         return Evaluation(valid=True, record=record)
