@@ -105,10 +105,11 @@ def ensure_demo_tenant(
                 scopes=sorted({*SUPPORTED_API_SCOPES, DEMO_SCOPE}),
             )
         )
-    elif DEMO_SCOPE not in credential.scopes:
-        # Existing demo keys get the marker on the next seed run; it only
-        # unlocks labeled fixtures in the dashboard, never API access.
-        credential.scopes = sorted({*credential.scopes, DEMO_SCOPE})
+    elif DEMO_SCOPE not in credential.scopes or not SUPPORTED_API_SCOPES <= set(credential.scopes):
+        # Existing demo keys gain the marker (unlocks labeled fixtures in
+        # the dashboard, never API access by itself) plus any supported
+        # scopes added since the key was issued.
+        credential.scopes = sorted({*credential.scopes, *SUPPORTED_API_SCOPES, DEMO_SCOPE})
 
     from tracewarden_api.commercial.subscriptions import get_subscription
 
