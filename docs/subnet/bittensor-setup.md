@@ -553,3 +553,14 @@ reachable IP (VPS + port 9100) and re-publish axons via
 coldkey free balance remains τ0.051 (faucet claim had not landed as of
 2026-12-16), which still covers weight-submission fees but not new
 registrations at scale.
+
+**Funding re-check (later 2026-12-16):** all seven addresses from the
+operator keys file checked on testnet — coldkey τ0.051, default hotkey
+τ0.000, miner1 τ0.001, miner2/miner3 τ0.000, samu-owner/ops no balance
+returned. No faucet credit had landed on any address. Deploy steps
+requiring >τ0.051 (new subnet creation is moot — 693 exists; stake
+top-ups, registration burns at scale) remain blocked until τ≥1.050 free
+on coldkey `5HVesp…gUf`. This workstation also sits behind Cloudflare
+WARP (public exit is a WARP address, not the home WAN IP), so publicly
+serving miners from here additionally needs either a VPS or router
+port-forwards on the real WAN IP with WARP split-tunneling.
