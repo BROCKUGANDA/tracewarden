@@ -642,5 +642,17 @@ Devnet drill (Step 9): PARTIAL - live devnet read (UID 276, weights row
 visible), ServeAxon plan accepted; --apply requires a reachable miner IP;
 testnet creation gated at free τ0.051 < τ1.050 required.
 
-Deployment: see git history on `main` (this register is updated by the
-deploy step that follows the commit).
+Deployment (2026-12-16, verified live): commits `571d661` (master build),
+`bb86b16` (blueprint repo correction), `8a145ff` + `b7889d8` (live-DB
+drift repairs) pushed to both `edulynklabs1/tracewarden` (origin) and
+`BROCKUGANDA/tracewarden` (the repo Render services actually build).
+Render API (`srv-dces2bk0916s7390bv50`) and web
+(`srv-dces2f5g1s2s738hmicg`) deploys of `b7889d8` are Live; new
+`tracewarden-ingestion` service (`srv-dcgufovlot8c739a8go0`) and
+`tracewarden-redis` KV (`red-dcgujco473hc73ciq69g`) created via CLI.
+Verified live: `/readyz` ok, `/api/v1/public/transparency` 200,
+`/transparency` page 200, adapter-ingestion round trip
+`POST /api/v1/traces/adapters` → 201 (after repairing drifted
+`trace_ingestion_idempotency` schema on the live DB). GitHub Actions
+shows pre-existing `startup_failure` runs (also on 2026-12-15, before
+this build; workflow files unchanged) — CI health is not claimed.
