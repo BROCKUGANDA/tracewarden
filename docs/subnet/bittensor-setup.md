@@ -522,3 +522,34 @@ Read/plan-only drill (no chain writes submitted this session):
 
 Drill classification: **PARTIAL** — devnet reads + ServeAxon plan verified
 live; apply/loop-submit require a reachable miner IP and registered miners.
+
+## Testnet loop on netuid 693 (2026-12-16, WSL)
+
+Subnet 693 already exists (owner coldkey `5HVesp…gUf`, registered block
+8,615,555) — creation is NOT repeated. Current metagraph: UID 0 validator
+(`default` hotkey, permit, stake 5334.74 α) and miners `miner1/2/3`
+(UIDs 1–3) advertising this workstation's WSL LAN IP
+(`172.25.62.213:8091/9101/9102`) — reachable from the co-located validator,
+not from external validators.
+
+Full loop verified against testnet with miners served locally
+(`TW_MINER_PUBLIC=1`, allowlist = validator UID 0 hotkey):
+
+- Validator discovered all 3 miners via http_auth (no shared secrets).
+- 21 challenges dispatched (7 foundry cases × 3 miners); all miners scored
+  (mean composites ≈0.51–0.66 across runs; identical rule-based miners flag
+  `duplicate_response_across_rotations`).
+- **Weights submitted live**: `weights submitted at block 8671815 (3 miners)`
+  (typed confirmation `SUBMIT WEIGHTS test 693`); readback shows visible
+  weights with commit block 8671813.
+- Bug found + fixed en route: public miners 401'd every signed challenge
+  because `TW_MINER_HOTKEY_SS58` (http_auth receiver) was never set from
+  `TW_MINER_HOTKEY` — `build_app_from_env` now derives it (commit 0b5bd8f,
+  regression test included).
+
+Remaining for external participation: miners must serve from a publicly
+reachable IP (VPS + port 9100) and re-publish axons via
+`scripts/subnet/serve_miner.sh --network test --netuid 693 --apply`;
+coldkey free balance remains τ0.051 (faucet claim had not landed as of
+2026-12-16), which still covers weight-submission fees but not new
+registrations at scale.
