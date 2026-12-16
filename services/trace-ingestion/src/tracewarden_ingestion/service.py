@@ -8,11 +8,13 @@ serialize on a per-key lock and the second one replays the first result.
 from __future__ import annotations
 
 import hashlib
+import json
 import threading
 from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import Any, Iterator
 
 from .canonical import AdapterRegistry, default_registry
@@ -74,6 +76,10 @@ class IngestionService:
         self._max_records = max_records
         self._lock = threading.RLock()
         self._key_locks: dict[str, tuple[threading.Lock, int]] = {}
+        # Storage-backed restart recovery. Manifests are the durable source of
+        # truth; indexes/records are repopulated lazily on an idempotency miss.
+        self._recovered = False
+        self._recovered_meta: dict[str, dict[str, Any]] = {}
 
     # --- public -----------------------------------------------------------
     def submit(
@@ -250,15 +256,92 @@ class IngestionService:
                     idem_key = self._idem_index_key(evicted.tenant_id, evicted.idempotency_key)
                     if self._by_idempotency.get(idem_key) == evicted.submission_id:
                         self._by_idempotency.pop(idem_key, None)
+                self._recovered_meta.pop(evicted.submission_id, None)
         return record
 
     def _lookup_idempotent(self, tenant_id: str, key: str) -> SubmissionRecord | None:
         with self._lock:
-            submission_id = self._by_idempotency.get(self._idem_index_key(tenant_id, key))
+            index = self._idem_index_key(tenant_id, key)
+            submission_id = self._by_idempotency.get(index)
             record = self._records.get(submission_id) if submission_id else None
             if record is not None:
                 self._records.move_to_end(submission_id)
+                return record
+
+            # Cold process restart: in-memory indexes are empty but durable
+            # manifests remain in storage. Reload once, then resolve replay.
+            self._recover_from_storage_locked()
+            submission_id = self._by_idempotency.get(index)
+            if not submission_id:
+                return None
+            record = self._records.get(submission_id)
+            if record is not None:
+                return record
+            meta = self._recovered_meta.get(submission_id)
+            # Only fingerprint-bearing manifests can safely replay/conflict;
+            # older manifests without a fingerprint are left to reprocess.
+            if not meta or not meta.get("request_fingerprint"):
+                return None
+            record = self._recovered_record(meta)
+            self._records[submission_id] = record
+            self._recovered_meta.pop(submission_id, None)
             return record
+
+    def _recover_from_storage_locked(self) -> None:
+        """Rebuild idempotency/trace indexes from persisted manifests (once).
+
+        Callers hold ``self._lock``. Manifests are small summaries; full event
+        artifacts stay content-addressed in storage. Corrupt or unreadable
+        entries are skipped so recovery never blocks ingestion. This restores
+        cold-restart durability for a single process; cross-replica shared
+        locking remains the multi-replica/store boundary (see remediation R-14).
+        """
+        if self._recovered:
+            return
+        self._recovered = True
+        try:
+            storage_keys = self.storage.list("")
+        except Exception:
+            return
+        for storage_key in storage_keys:
+            if "/_submissions/" not in storage_key or not storage_key.endswith(".json"):
+                continue
+            try:
+                meta = json.loads(self.storage.get(storage_key).decode("utf-8"))
+            except Exception:
+                continue
+            sub_id = meta.get("submission_id")
+            tenant = meta.get("tenant_id")
+            if not sub_id or not tenant:
+                continue
+            self._recovered_meta[sub_id] = meta
+            trace_id = meta.get("trace_id")
+            if trace_id:
+                self._by_trace[(tenant, trace_id)] = sub_id
+            idem_key = meta.get("idempotency_key")
+            fingerprint = meta.get("request_fingerprint")
+            if idem_key and fingerprint:
+                self._by_idempotency[self._idem_index_key(tenant, idem_key)] = sub_id
+
+    @staticmethod
+    def _recovered_record(meta: dict[str, Any]) -> SubmissionRecord:
+        """Replay/summary-capable record reconstructed from a manifest."""
+        artifact = meta.get("artifact") or {}
+        result = SimpleNamespace(
+            artifact_key=artifact.get("key", ""),
+            artifact_sha256=artifact.get("sha256", ""),
+            artifact_size=artifact.get("size", 0),
+        )
+        return SubmissionRecord(
+            submission_id=meta["submission_id"],
+            tenant_id=meta.get("tenant_id", "default"),
+            idempotency_key=meta.get("idempotency_key"),
+            request_fingerprint=meta.get("request_fingerprint", ""),
+            trace_id=meta.get("trace_id", ""),
+            created_at=meta.get("created_at", ""),
+            result=result,  # type: ignore[arg-type]
+            status=meta.get("status", "accepted"),
+        )
 
     @contextmanager
     def _serialize_key(self, tenant_id: str, key: str) -> Iterator[None]:

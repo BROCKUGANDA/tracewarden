@@ -108,6 +108,39 @@ def test_persisted_manifest_carries_idempotency_fingerprint(service, storage):
     assert record.submission_id.encode() in manifest
 
 
+def test_idempotency_replays_after_service_restart_from_storage(service, storage):
+    payload = structured_payload(event())
+    first, replayed = service.submit(
+        payload, tenant_id="t1", idempotency_key="restart-key"
+    )
+    assert replayed is False
+
+    # A brand-new service instance over the same durable storage has empty
+    # in-memory indexes, but must recover the key and replay instead of reprocess.
+    restarted = IngestionService(service.settings, storage=storage)
+    second, replayed2 = restarted.submit(
+        payload, tenant_id="t1", idempotency_key="restart-key"
+    )
+
+    assert replayed2 is True
+    assert second.submission_id == first.submission_id
+    assert second.trace_id == first.trace_id
+    assert second.request_fingerprint == first.request_fingerprint
+
+
+def test_idempotency_conflict_detected_after_restart(service, storage):
+    service.submit(structured_payload(event()), tenant_id="t1", idempotency_key="restart-conflict")
+
+    restarted = IngestionService(service.settings, storage=storage)
+    with pytest.raises(IngestionFailure) as info:
+        restarted.submit(
+            structured_payload(event("e2")),
+            tenant_id="t1",
+            idempotency_key="restart-conflict",
+        )
+    assert info.value.code is IngestionErrorCode.IDEMPOTENCY_CONFLICT
+
+
 def test_source_system_is_part_of_idempotency_fingerprint(service):
     payload = structured_payload(event())
     service.submit(payload, source_system="source-a", idempotency_key="source-key")
