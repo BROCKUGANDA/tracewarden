@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { liveRequest } from "@/lib/live";
 import { Bell, ChevronDown, ChevronRight, LogOut, Search, Settings, UserRound } from "lucide-react";
 import {
   DropdownMenu,
@@ -36,6 +38,14 @@ export function Topbar() {
 
   const user = session?.user;
   const role = session?.role ?? "viewer";
+  const unread = useQuery({
+    queryKey: ["notifications-unread"],
+    enabled: Boolean(session),
+    retry: false,
+    queryFn: () =>
+      liveRequest<{ count: number }>("/v1/notifications/unread-count").catch(() => null),
+  });
+  const unreadCount = unread.data?.count ?? 0;
 
   const onSignOut = async () => {
     await clearApiSession();
@@ -65,8 +75,23 @@ export function Topbar() {
           <span>Search or jump…</span>
           <kbd className="ml-4 rounded border border-hairline px-1.5 py-0.5 font-mono text-[10px]">{shortcut}</kbd>
         </button>
-        <Link href="/overview/activity-feed" className="relative rounded-md p-2 text-muted hover:bg-obsidian-800/60 hover:text-[color:var(--wc-text-primary)]" aria-label="Activity feed" title="Activity feed">
+        <Link
+          href="/overview/activity-feed"
+          className="relative rounded-md p-2 text-muted hover:bg-obsidian-800/60 hover:text-[color:var(--wc-text-primary)]"
+          aria-label={unreadCount > 0 ? `Activity feed, ${unreadCount} unread` : "Activity feed"}
+          title={unreadCount > 0 ? `${unreadCount} unread notifications` : "Activity feed"}
+          onClick={() => {
+            if (unreadCount > 0) {
+              void liveRequest("/v1/notifications/read-all", { method: "POST" }).catch(() => null);
+            }
+          }}
+        >
           <Bell className="h-4 w-4" aria-hidden />
+          {unreadCount > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[color:var(--semantic-critical)] px-0.5 font-mono text-[9px] font-semibold text-white" aria-hidden>
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
         </Link>
 
         <DropdownMenu>

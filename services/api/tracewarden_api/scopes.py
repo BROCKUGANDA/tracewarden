@@ -25,6 +25,8 @@ ApiScope = Literal[
     "policies:write",
     "incidents:read",
     "incidents:write",
+    "notifications:read",
+    "notifications:write",
     "audit:read",
     "usage:read",
     "webhooks:read",
@@ -38,7 +40,7 @@ ApiScope = Literal[
 ]
 
 SUPPORTED_API_SCOPES = frozenset(ApiScope.__args__)
-DEFAULT_API_SCOPES: tuple[ApiScope, ...] = ("traces:read", "findings:read")
+DEFAULT_API_SCOPES: tuple[ApiScope, ...] = ("traces:read", "findings:read", "notifications:read")
 
 # Marker granted only to the seeded public demo tenant. It is deliberately not
 # in SUPPORTED_API_SCOPES: customers cannot request it through the credential
@@ -63,6 +65,7 @@ _SCOPE_RESOURCE_BY_PATH = {
     "benchmarks": "benchmarks",
     "policies": "policies",
     "incidents": "incidents",
+    "notifications": "notifications",
     "audit": "audit",
     "usage": "usage",
     "webhooks": "webhooks",

@@ -153,29 +153,121 @@ class SubprocessSandbox:
 
 
 class ContainerSandbox:
-    """Documented seam for a container-isolated runner (requires Docker).
+    """Docker-isolated runner: the workdir is bind-mounted at ``/work``.
 
-    Not implemented here: it is only useful when a Docker daemon is
-    available, and it must fail loudly rather than silently fall back to a
-    weaker isolation model.
+    Enforced limits: ``--network none`` unless the guard explicitly allows
+    network, memory/CPU/PID ceilings, in-container ``timeout`` (with the
+    host-side subprocess timeout as a backstop), read-only root filesystem
+    over the image layer (the bind-mounted workdir stays writable), and
+    only ``spec.env`` passed through — no parent environment leaks in.
+    Fails loudly (``NotImplementedError``) when Docker is unavailable
+    rather than silently falling back to weaker isolation.
     """
 
     name = "container"
+
+    #: Hard resource ceilings for every container run.
+    MEMORY = "256m"
+    CPUS = "1"
+    PIDS_LIMIT = "128"
 
     def __init__(self, image: str = "python:3.13-slim") -> None:
         self.image = image
 
     def available(self) -> bool:
-        return shutil.which("docker") is not None
+        if shutil.which("docker") is None:
+            return False
+        try:
+            completed = subprocess.run(
+                ["docker", "version", "--format", "{{.Server.Version}}"],
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return completed.returncode == 0
 
     def run(self, spec: SandboxSpec, guard: NetworkGuard) -> SandboxResult:
-        if not self.available():
+        if not spec.command:
+            raise SandboxViolation("empty command")
+        if shutil.which("docker") is None:
             raise NotImplementedError(
                 "ContainerSandbox requires Docker; no `docker` executable is available. "
                 "Use SubprocessSandbox for trusted helper programs, or install Docker."
             )
-        raise NotImplementedError(
-            "ContainerSandbox is a documented seam: implement it against your container "
-            "runtime (e.g. `docker run --rm --network none -v <dir>:/work`). Trace replay "
-            "does not need it; it is pure simulation."
-        )
+        network_allowed = guard.allow_network()
+        workdir = Path(tempfile.mkdtemp(prefix="tracewarden-sandbox-"))
+        try:
+            for name, content in spec.files.items():
+                target = (workdir / name).resolve()
+                if workdir.resolve() not in target.parents:
+                    raise SandboxViolation(f"file {name!r} escapes the sandbox directory")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+            docker_cmd = [
+                "docker",
+                "run",
+                "--rm",
+                "-i",
+                "--network",
+                "bridge" if network_allowed else "none",
+                "--memory",
+                self.MEMORY,
+                "--cpus",
+                self.CPUS,
+                "--pids-limit",
+                self.PIDS_LIMIT,
+                "--read-only",
+                "-v",
+                f"{workdir}:/work",
+                "-w",
+                "/work",
+                self.image,
+                "timeout",
+                "-k",
+                "5s",
+                f"{spec.timeout_s + 1}s",
+                *spec.command,
+            ]
+            for key, value in spec.env.items():
+                docker_cmd[2:2] = ["-e", f"{key}={value}"]
+            started = time.monotonic()
+            try:
+                completed = subprocess.run(
+                    docker_cmd,
+                    input=spec.stdin,
+                    capture_output=True,
+                    timeout=spec.timeout_s + 20,
+                    check=False,
+                    shell=False,
+                )
+                exit_code, stdout, stderr, timed_out = (
+                    completed.returncode,
+                    completed.stdout,
+                    completed.stderr,
+                    False,
+                )
+            except subprocess.TimeoutExpired as expired:
+                exit_code = -1
+                stdout = expired.stdout or b""
+                stderr = expired.stderr or b""
+                timed_out = True
+            duration_ms = int((time.monotonic() - started) * 1000)
+            truncated = len(stdout) > spec.max_output_bytes
+            if truncated:
+                stdout = stdout[: spec.max_output_bytes]
+            truncated = truncated or len(stderr) > spec.max_output_bytes
+            stderr = stderr[: spec.max_output_bytes]
+            return SandboxResult(
+                exit_code=exit_code,
+                stdout=stdout,
+                stderr=stderr,
+                duration_ms=duration_ms,
+                truncated=truncated,
+                timed_out=timed_out,
+                network_allowed=network_allowed,
+                sandbox_dir=str(workdir),
+            )
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)

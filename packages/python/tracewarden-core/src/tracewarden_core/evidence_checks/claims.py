@@ -3,9 +3,9 @@ contradictory evidence and confidence calibration."""
 
 from __future__ import annotations
 
-from tracewarden_evidence.checks.base import CheckContext, CheckResult, IssueCode
-from tracewarden_evidence.graph import EventGraph
-from tracewarden_evidence.taxonomy import (
+from tracewarden_core.evidence_checks.base import CheckContext, CheckResult, IssueCode
+from tracewarden_core.evidence_checks.graph import EventGraph
+from tracewarden_core.evidence_checks.taxonomy import (
     category_accepts_evidence,
     default_severity,
     event_signature,

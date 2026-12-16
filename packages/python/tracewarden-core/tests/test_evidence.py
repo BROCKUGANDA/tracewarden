@@ -92,7 +92,10 @@ def test_response_score_is_mean_credit_and_updates_status():
     )
     v = verify_response(resp, trace)
     assert v.score == pytest.approx(0.5)
-    assert good.verification_status is VerificationStatus.VERIFIED
+    # Synthetic trace events carry no integrity hashes: the detailed
+    # integrity check caps the otherwise-clean finding at PARTIALLY_VERIFIED
+    # (CHECKS_VERSION 1.3.0), while credit stays 1.0 for this finding.
+    assert good.verification_status is VerificationStatus.PARTIALLY_VERIFIED
     assert bad.verification_status is VerificationStatus.UNSUPPORTED
 
 

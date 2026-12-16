@@ -1,5 +1,11 @@
-"""The verification engine: runs the registered checks over each finding
-and aggregates versioned verdicts for a miner response."""
+"""The verification engine: thin verdict wrapper over tracewarden-core.
+
+The canonical 11-check set, status, and credit all live in
+``tracewarden_core.evidence`` (CHECKS_VERSION there). This service only
+shapes core results into versioned verdict objects and provenance, so the
+API backend, the validator, and this service can never disagree on the
+same (response, trace) pair.
+"""
 
 from __future__ import annotations
 
@@ -7,22 +13,9 @@ import uuid
 from dataclasses import dataclass
 
 from tracewarden_core.evidence import verify_finding as core_verify_finding
+from tracewarden_core.evidence_checks import default_checks as _core_default_checks
+from tracewarden_core.evidence_checks.base import Check, CheckContext
 from tracewarden_core.models import Finding, MinerResponse, Trace, VerificationStatus
-from tracewarden_evidence.checks.base import Check, CheckContext
-from tracewarden_evidence.checks.claims import (
-    ClassificationConsistencyCheck,
-    ConfidenceConsistencyCheck,
-    ContradictoryEvidenceCheck,
-    UnsupportedClaimCheck,
-)
-from tracewarden_evidence.checks.references import (
-    CausalChainCheck,
-    EventReferenceCheck,
-    EvidenceExistenceCheck,
-    TimestampConsistencyCheck,
-)
-from tracewarden_evidence.checks.response import DuplicateFindingCheck, ProvenanceCheck
-from tracewarden_evidence.checks.integrity import EventIntegrityCheck
 from tracewarden_evidence.verdicts import (
     CHECKS_VERSION,
     VERIFICATION_SCHEMA_VERSION,
@@ -32,20 +25,10 @@ from tracewarden_evidence.verdicts import (
     ResponseVerdict,
 )
 
+
 def default_checks() -> list[Check]:
-    return [
-        EvidenceExistenceCheck(),
-        EventIntegrityCheck(),
-        EventReferenceCheck(),
-        TimestampConsistencyCheck(),
-        CausalChainCheck(),
-        UnsupportedClaimCheck(),
-        ClassificationConsistencyCheck(),
-        ContradictoryEvidenceCheck(),
-        ConfidenceConsistencyCheck(),
-        DuplicateFindingCheck(),
-        ProvenanceCheck(),
-    ]
+    """The canonical check set (re-exported from core for API listing)."""
+    return _core_default_checks()
 
 
 @dataclass
@@ -57,33 +40,16 @@ class VerificationEngine:
             self.checks = default_checks()
 
     def verify_finding(self, ctx: CheckContext) -> FindingVerdict:
-        # Detailed per-check outcomes are diagnostic detail. The canonical
-        # status and score come from tracewarden-core's verify_finding so
-        # this service, the API backend and the validator can never disagree
-        # on the same (response, trace) pair.
-        outcomes: list[CheckOutcome] = []
-        for check in self.checks or []:
-            result = check.run(ctx)
-            outcomes.append(
-                CheckOutcome(
-                    check_id=check.id,
-                    check_version=check.version,
-                    passed=result.passed,
-                    score=round(result.score, 4),
-                    weight=check.weight,
-                    issues=[issue.as_dict() for issue in result.issues],
-                    details=result.details,
-                )
-            )
-        canonical = core_verify_finding(ctx.finding, ctx.trace, seen=ctx.seen)
-        check_reasons = [str(issue["message"]) for o in outcomes for issue in o.issues]
-        reasons = list(canonical.reasons) + [r for r in check_reasons if r not in canonical.reasons]
+        canonical = core_verify_finding(
+            ctx.finding, ctx.trace, seen=ctx.seen, response=ctx.response
+        )
+        outcomes = [CheckOutcome(**o) for o in canonical.check_outcomes]
         return FindingVerdict(
             finding_id=ctx.finding.finding_id,
             status=canonical.status,
             score=round(canonical.credit, 4),
             checks=outcomes,
-            reasons=reasons,
+            reasons=list(canonical.reasons),
         )
 
     def verify_response(
@@ -141,3 +107,6 @@ def _aggregate_verdict(verdicts: list[FindingVerdict]) -> str:
     if VerificationStatus.UNSUPPORTED in statuses and VerificationStatus.VERIFIED not in statuses:
         return "unsupported"
     return "partially_verified"
+
+
+__all__ = ["VerificationEngine", "default_checks"]

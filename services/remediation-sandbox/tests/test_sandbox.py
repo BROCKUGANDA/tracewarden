@@ -97,9 +97,27 @@ def test_empty_command_is_refused():
 def test_container_sandbox_requires_docker():
     sandbox = ContainerSandbox()
     if sandbox.available():
-        pytest.skip("docker present; the seam intentionally raises NotImplementedError anyway")
+        pytest.skip("docker present; exercised by test_container_sandbox_runs_isolated")
     with pytest.raises(NotImplementedError, match="requires Docker"):
         sandbox.run(SandboxSpec(command=(PY, "-c", "pass")), DenyNetwork())
+
+
+def test_container_sandbox_runs_isolated():
+    sandbox = ContainerSandbox()
+    if not sandbox.available():
+        pytest.skip("docker unavailable")
+    result = sandbox.run(
+        SandboxSpec(
+            command=("python3", "-c", "print(open('input.txt').read())"),
+            files={"input.txt": b"from-container"},
+            timeout_s=60,
+        ),
+        DenyNetwork(),
+    )
+    assert result.exit_code == 0, result.stderr.decode()
+    assert result.stdout.decode().strip() == "from-container"
+    assert result.network_allowed is False
+    assert result.timed_out is False
 
 
 def test_scrubbed_env_keeps_allowlisted_keys_only():

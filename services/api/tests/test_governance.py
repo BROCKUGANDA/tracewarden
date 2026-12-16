@@ -78,7 +78,7 @@ def test_new_credentials_default_to_limited_read_scopes(client, tenants):
         "/api/v1/api-credentials", json={"name": "default-reader"}, headers=auth(tenants["alpha"])
     )
     assert created.status_code == 201, created.text
-    assert created.json()["scopes"] == ["traces:read", "findings:read"]
+    assert created.json()["scopes"] == ["traces:read", "findings:read", "notifications:read"]
 
 
 def test_empty_scope_principal_does_not_bypass_scope_checks():

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tracewarden_evidence.checks.base import CheckContext, CheckResult, IssueCode
+from tracewarden_core.evidence_checks.base import CheckContext, CheckResult, IssueCode
 
 
 def finding_fingerprint(ctx: CheckContext) -> tuple[str, str, frozenset[str]]:

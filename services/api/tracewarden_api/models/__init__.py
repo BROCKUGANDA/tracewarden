@@ -35,7 +35,11 @@ from tracewarden_api.models.governance import (
     WebhookSubscription,
 )
 from tracewarden_api.models.email_outbox import EmailOutbox
-from tracewarden_api.models.notifications import NotificationPreference
+from tracewarden_api.models.notifications import (
+    NotificationPreference,
+    NotificationRead,
+    NotificationRecord,
+)
 from tracewarden_api.models.subnet import (
     BenchmarkDataset,
     BenchmarkVersion,
@@ -95,6 +99,8 @@ __all__ = [
     "MinerResponseRecord",
     "MinerScoreHistory",
     "NotificationPreference",
+    "NotificationRead",
+    "NotificationRecord",
     "Organization",
     "Policy",
     "PolicyVersion",

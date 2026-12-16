@@ -61,6 +61,17 @@ def create_incident(
         summary=body.summary,
     )
     session.add(incident)
+    session.flush()
+    from tracewarden_api.services.notifications import notify
+
+    notify(
+        session,
+        principal.tenant_id,
+        kind="incident.opened",
+        title=f"Incident opened: {body.title}",
+        body=body.summary or body.severity,
+        dedupe_key=f"incident:{incident.id}",
+    )
     audit(
         session, request, principal, action="incident.create", resource_type="incident",
         resource_id=incident.id, detail={"severity": body.severity},

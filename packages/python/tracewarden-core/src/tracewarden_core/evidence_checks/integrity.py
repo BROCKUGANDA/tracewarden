@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from tracewarden_core.integrity import verify_event_integrity_hash
-from tracewarden_evidence.checks.base import CheckContext, CheckResult, IssueCode
+from tracewarden_core.evidence_checks.base import CheckContext, CheckResult, IssueCode
 
 
 class EventIntegrityCheck:

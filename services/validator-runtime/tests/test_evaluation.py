@@ -196,7 +196,9 @@ def test_evaluation_record_persists_evidence_stages(malicious_case):
     assert detail["finding_id"] == "f1"
     # A single grounded reference is observed, never auto-reproduced/verified.
     assert detail["stage"] == "observed"
-    assert detail["status"] == "verified"
+    # Canonical CHECKS_VERSION 1.3.0: benchmark events carry no integrity
+    # hashes, so the detailed integrity check caps status at partially_verified.
+    assert detail["status"] == "partially_verified"
     assert detail["valid_refs"] == 1
     assert detail["missing_refs"] == []
     # JSONL record serialization must include the evidence detail.

@@ -154,6 +154,16 @@ def run_task(session: Session, task: AnalysisTask, backend: AnalysisBackend | No
         session.add(finding)
         session.flush()
         if source.severity.value in {"high", "critical"}:
+            from tracewarden_api.services.notifications import notify
+
+            notify(
+                session,
+                task.tenant_id,
+                kind="finding.high_severity",
+                title=f"{source.severity.value} finding: {source.category}",
+                body=source.summary,
+                dedupe_key=f"finding:{finding.id}",
+            )
             webhook_events.emit_event(
                 session,
                 tenant_id=task.tenant_id,

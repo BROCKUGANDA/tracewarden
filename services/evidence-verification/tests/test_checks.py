@@ -6,21 +6,21 @@ from conftest import make_finding, make_response, make_trace
 from tracewarden_core.models import Finding
 from tracewarden_core.integrity import event_integrity_hash
 
-from tracewarden_evidence.checks.base import CheckContext, IssueCode
-from tracewarden_evidence.checks.claims import (
+from tracewarden_core.evidence_checks.base import CheckContext, IssueCode
+from tracewarden_core.evidence_checks.claims import (
     ClassificationConsistencyCheck,
     ConfidenceConsistencyCheck,
     ContradictoryEvidenceCheck,
     UnsupportedClaimCheck,
 )
-from tracewarden_evidence.checks.references import (
+from tracewarden_core.evidence_checks.references import (
     CausalChainCheck,
     EventReferenceCheck,
     EvidenceExistenceCheck,
     TimestampConsistencyCheck,
 )
-from tracewarden_evidence.checks.response import DuplicateFindingCheck, ProvenanceCheck
-from tracewarden_evidence.checks.integrity import EventIntegrityCheck
+from tracewarden_core.evidence_checks.response import DuplicateFindingCheck, ProvenanceCheck
+from tracewarden_core.evidence_checks.integrity import EventIntegrityCheck
 
 
 def _ctx(trace, finding, seen=None):

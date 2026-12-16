@@ -110,7 +110,7 @@ def test_report_json_and_pdf(client, app, tenants):
     assert len(body["integrity"]["payload_sha256"]) == 64
     assert len(body["timeline"]) == 2
     assert len(body["findings"]) == 1
-    assert body["findings"][0]["category"] == "data-exfiltration"
+    assert body["findings"][0]["category"] == "data_exfiltration"
     assert all(note for note in body["limitations"])
 
     pdf = client.get(

@@ -238,6 +238,17 @@ def create_replay(
         detail=detail,
     )
     session.add(replay)
+    from tracewarden_api.services.notifications import notify
+
+    notify(
+        session,
+        principal.tenant_id,
+        kind="replay.completed",
+        title=f"Replay {status} for finding {finding.finding_ref}",
+        body=f"Replay {result.replay_id} finished with status {status}.",
+        user_id=principal.user.id,
+        dedupe_key=f"replay:{result.replay_id}",
+    )
     audit(
         session, request, principal, action="replay_record.create",
         resource_type="replay_record", resource_id=replay.id,

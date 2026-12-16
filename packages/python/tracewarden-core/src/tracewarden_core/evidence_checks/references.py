@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from tracewarden_evidence.checks.base import CheckContext, CheckResult, IssueCode
-from tracewarden_evidence.graph import EventGraph
+from tracewarden_core.evidence_checks.base import CheckContext, CheckResult, IssueCode
+from tracewarden_core.evidence_checks.graph import EventGraph
 
 #: A child event timestamped before its parent by more than this is suspicious.
 CLOCK_SKEW_TOLERANCE = timedelta(seconds=5)

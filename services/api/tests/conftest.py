@@ -151,7 +151,7 @@ def sample_response(response_id: str = "resp-001", *, event_id: str = "evt-2") -
         "findings": [
             {
                 "finding_id": "f-1",
-                "category": "data-exfiltration",
+                "category": "data_exfiltration",
                 "severity": "high",
                 "confidence": 0.9,
                 "evidence": [

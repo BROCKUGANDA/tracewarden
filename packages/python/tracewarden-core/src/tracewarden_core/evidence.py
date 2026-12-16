@@ -17,11 +17,15 @@ from tracewarden_core.models import Finding, MinerResponse, Trace, VerificationS
 
 #: Bump when the canonical check set or any check's behaviour changes.
 #: 1.2.0: integrity-hash-invalid and duplicate-finding became canonical
-#: CONTRADICTED conditions in ``verify_finding`` (previously only reported
-#: by the standalone evidence service). Missing integrity hashes do not
-#: cap the verdict in core - they are reported by the evidence service's
-#: detailed ``event_integrity`` check.
-CHECKS_VERSION = "1.2.0"
+#: CONTRADICTED conditions in ``verify_finding``.
+#: 1.3.0: the full 11-check set (``tracewarden_core.evidence_checks``) is
+#: canonical in ``verify_finding`` when a response context is supplied:
+#: hard-fail codes zero the credit, the adjusted detailed score scales
+#: reference credit, and any check issue caps VERIFIED at
+#: PARTIALLY_VERIFIED. A missing integrity hash alone also caps at
+#: PARTIALLY_VERIFIED but does not reduce the detailed score (unknown is
+#: not invalid).
+CHECKS_VERSION = "1.3.0"
 
 
 class EvidenceStage(str, Enum):
@@ -85,15 +89,28 @@ class FindingVerification(BaseModel):
     missing_refs: list[str] = Field(default_factory=list)
     contradictory_refs: list[str] = Field(default_factory=list)
     reasons: list[str] = Field(default_factory=list)
+    #: Weighted mean of the detailed checks (missing-integrity treated as
+    #: neutral 1.0). 1.0 when no detailed context was supplied.
+    detailed_score: float = 1.0
+    #: Structured issues from the detailed checks: {code, message, event_ids}.
+    check_issues: list[dict] = Field(default_factory=list)
+    #: Per-check outcomes: {check_id, check_version, passed, score, weight, issues, details}.
+    check_outcomes: list[dict] = Field(default_factory=list)
+    #: True when a hard-fail check (contradictory / duplicate / integrity
+    #: invalid) fired; credit is zero regardless of resolvable references.
+    hard_fail: bool = False
 
     @property
     def credit(self) -> float:
-        """0..1 credit for this finding."""
+        """0..1 credit: reference credit scaled by the detailed score."""
+        if self.hard_fail:
+            return 0.0
         total = self.valid_refs + len(self.missing_refs) + len(self.contradictory_refs)
         if total == 0:
             return 0.0
         matched = self.valid_refs - len(self.contradictory_refs)
-        return max(0.0, matched / total)
+        ref_credit = max(0.0, matched / total)
+        return max(0.0, min(1.0, ref_credit * self.detailed_score))
 
     @property
     def stage(self) -> EvidenceStage:
@@ -131,8 +148,60 @@ def _finding_claim_key(finding: Finding) -> tuple[str, str, frozenset[str]]:
     )
 
 
+_HARD_FAIL_CODES = frozenset({"contradictory_evidence", "duplicate_finding", "integrity_hash_invalid"})
+
+
+def _run_detailed_checks(
+    finding: Finding, trace: Trace, response: MinerResponse, seen: Sequence[Finding]
+) -> tuple[float, list[dict], bool, list[dict]]:
+    """Run the canonical 11-check set.
+
+    Returns (adjusted score, issues, hard_fail, per-check outcomes).
+    The integrity check scoring 0 purely because hashes are *missing* is
+    treated as neutral (1.0) for the adjusted score: unknown is not invalid.
+    An *invalid* hash keeps its 0 and hard-fails via its issue code.
+    """
+    from tracewarden_core.evidence_checks import default_checks
+    from tracewarden_core.evidence_checks.base import CheckContext
+
+    ctx = CheckContext(trace=trace, response=response, finding=finding, seen=list(seen))
+    issues: list[dict] = []
+    outcomes: list[dict] = []
+    weighted = 0.0
+    total_weight = 0.0
+    hard_fail = False
+    for check in default_checks():
+        result = check.run(ctx)
+        score = result.score
+        if check.id == "event_integrity" and result.details.get("invalid", 0) == 0:
+            score = 1.0
+        weighted += score * check.weight
+        total_weight += check.weight
+        outcomes.append(
+            {
+                "check_id": check.id,
+                "check_version": check.version,
+                "passed": result.passed,
+                "score": round(score, 4),
+                "weight": check.weight,
+                "issues": [issue.as_dict() for issue in result.issues],
+                "details": result.details,
+            }
+        )
+        for issue in result.issues:
+            issues.append(issue.as_dict())
+            if issue.code.value in _HARD_FAIL_CODES:
+                hard_fail = True
+    adjusted = weighted / total_weight if total_weight else 1.0
+    return adjusted, issues, hard_fail, outcomes
+
+
 def verify_finding(
-    finding: Finding, trace: Trace, *, seen: Sequence[Finding] = ()
+    finding: Finding,
+    trace: Trace,
+    *,
+    seen: Sequence[Finding] = (),
+    response: MinerResponse | None = None,
 ) -> FindingVerification:
     """Verify one finding against the trace (canonical checks, CHECKS_VERSION).
 
@@ -140,7 +209,11 @@ def verify_finding(
     - integrity: a cited event whose ``integrity_hash`` is present but does
       not match its canonical contents contradicts the finding;
     - duplicate: a finding restating an earlier finding's claim (category,
-      severity, cited events) under a new id is contradicted.
+      severity, cited events) under a new id is contradicted;
+    - when ``response`` is supplied, the full 11-check set
+      (``tracewarden_core.evidence_checks``) also runs: hard-fail codes
+      zero the credit, the adjusted detailed score scales reference
+      credit, and any issue caps VERIFIED at PARTIALLY_VERIFIED.
     """
     events_by_id = {e.event_id: e for e in trace.events}
     result = FindingVerification(finding_id=finding.finding_id, status=VerificationStatus.PENDING)
@@ -185,6 +258,7 @@ def verify_finding(
 
     if integrity_invalid or duplicate_of is not None:
         result.status = VerificationStatus.CONTRADICTED
+        result.hard_fail = True
     elif result.missing_refs and result.valid_refs:
         result.status = VerificationStatus.PARTIALLY_VERIFIED
         result.reasons.append(f"{len(result.missing_refs)} evidence reference(s) not found in trace")
@@ -196,6 +270,21 @@ def verify_finding(
     else:
         result.status = VerificationStatus.VERIFIED
 
+    if response is not None:
+        adjusted, issues, hard_fail, outcomes = _run_detailed_checks(finding, trace, response, seen)
+        result.detailed_score = adjusted
+        result.check_issues = issues
+        result.check_outcomes = outcomes
+        for issue in issues:
+            message = str(issue.get("message", ""))
+            if message and message not in result.reasons:
+                result.reasons.append(message)
+        if hard_fail:
+            result.hard_fail = True
+            result.status = VerificationStatus.CONTRADICTED
+        elif result.status == VerificationStatus.VERIFIED and issues:
+            result.status = VerificationStatus.PARTIALLY_VERIFIED
+
     return result
 
 
@@ -203,7 +292,7 @@ def verify_response(response: MinerResponse, trace: Trace) -> EvidenceVerificati
     verification = EvidenceVerification(response_id=response.response_id)
     seen: list[Finding] = []
     for finding in response.findings:
-        v = verify_finding(finding, trace, seen=seen)
+        v = verify_finding(finding, trace, seen=seen, response=response)
         verification.findings.append(v)
         finding.verification_status = v.status
         seen.append(finding)

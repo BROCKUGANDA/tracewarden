@@ -11,7 +11,7 @@ the only process runner is for operator-supplied, trusted helper programs.
 
 | Module | Purpose |
 |--------|---------|
-| `sandbox/runner.py` | `SandboxRunner` protocol; `SubprocessSandbox` (temp dir, scrubbed env, wall-clock timeout, output cap, injected network guard); `ContainerSandbox` seam (requires Docker, raises otherwise) |
+| `sandbox/runner.py` | `SandboxRunner` protocol; `SubprocessSandbox` (temp dir, scrubbed env, wall-clock timeout, output cap, injected network guard); `ContainerSandbox` (Docker: `--network none` unless guard allows, memory/CPU/PID ceilings, read-only rootfs, bind-mounted workdir; fails loudly without Docker) |
 | `policy.py` | `Policy`/`PolicyRule`/`Effect` and `SimulatedCall` |
 | `replay/interpreter.py` | `TraceInterpreter`: deterministic, pure simulation of tool calls against a policy |
 | `replay/engine.py` | `RemediationPlan` → before/after replay → `EffectMetrics` |
@@ -82,6 +82,8 @@ uv run pytest
 - Plans targeting `production`, `prod`, `live` or a production-named system
   are refused at creation and again at replay (`403` from the API).
 - `ContainerSandbox` refuses with a clear message when Docker is absent
-  instead of pretending to isolate.
+  instead of pretending to isolate. Verified end-to-end against a local
+  `python:3.12-alpine` image (2026-12-16); the default `python:3.13-slim`
+  pull was unreachable from that environment (registry DNS timeout).
 - Persisted plans, replays and verifications are readable through the API
   endpoints listed above.
