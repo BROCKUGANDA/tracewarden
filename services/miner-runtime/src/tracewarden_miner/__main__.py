@@ -39,6 +39,10 @@ def parse_secrets(raw: str) -> dict[str, bytes]:
 
 def build_app_from_env():
     hotkey = os.environ.get("TW_MINER_HOTKEY", "")
+    # http_auth verification binds signatures to the receiver hotkey; derive
+    # it from TW_MINER_HOTKEY so public deployments only set one variable.
+    if hotkey:
+        os.environ.setdefault("TW_MINER_HOTKEY_SS58", hotkey)
     analyzer_name = os.environ.get("TW_MINER_ANALYZER", "rule-based")
     raw_secrets = os.environ.get("TW_VALIDATOR_SECRETS", "")
     public = os.environ.get("TW_MINER_PUBLIC", "").strip().lower() in ("1", "true", "yes")

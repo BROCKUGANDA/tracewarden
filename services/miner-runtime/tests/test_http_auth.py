@@ -81,3 +81,25 @@ def test_http_auth_allowlist(fake_bittensor, monkeypatch, benign_events):
     monkeypatch.setenv("TW_MINER_ALLOWED_VALIDATORS", "5SomeoneElse")
     r = _post(_client(), make_challenge(benign_events), "good")
     assert r.status_code == 401
+
+
+def test_build_app_from_env_derives_receiver_ss58(monkeypatch):
+    """Receiver identity must come from TW_MINER_HOTKEY when SS58 is unset.
+
+    Regression: validator-signed challenges 401'd against public miners
+    because verify_http_auth ran with an empty receiver.
+    """
+    import os
+
+    from tracewarden_miner.__main__ import build_app_from_env
+
+    monkeypatch.setenv("TW_MINER_HOTKEY", "5MinerHotkeyDerived")
+    monkeypatch.setenv("TW_MINER_PUBLIC", "1")
+    monkeypatch.delenv("TW_MINER_HOTKEY_SS58", raising=False)
+    monkeypatch.delenv("TW_VALIDATOR_SECRETS", raising=False)
+    build_app_from_env()
+    assert os.environ["TW_MINER_HOTKEY_SS58"] == "5MinerHotkeyDerived"
+
+    monkeypatch.setenv("TW_MINER_HOTKEY_SS58", "5ExplicitReceiver")
+    build_app_from_env()
+    assert os.environ["TW_MINER_HOTKEY_SS58"] == "5ExplicitReceiver"
