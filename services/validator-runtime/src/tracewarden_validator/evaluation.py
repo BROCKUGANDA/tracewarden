@@ -15,14 +15,12 @@ Composite = composite_score(components, config.weights).
 
 from __future__ import annotations
 
-import hashlib
 import json
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from pydantic import ValidationError
-from tracewarden_core.calibration import calibration_score
 from tracewarden_core.evidence import verify_response
 from tracewarden_core.models import (
     MinerResponse,
@@ -31,16 +29,20 @@ from tracewarden_core.models import (
     Trace,
 )
 from tracewarden_core.scoring import (
+    calibration_component,
     composite_score,
-    false_positive_score,
+    detection_score,
+    false_positive_component as _core_false_positive_component,
+    has_fabricated_refs,
     latency_reliability_score,
+    response_fingerprint,
 )
 
 from tracewarden_validator.challenge import GroundTruth, IssuedChallenge
 from tracewarden_validator.dispatch import DispatchOutcome
 from tracewarden_validator.records import MinerEvaluationRecord
 from tracewarden_validator.remediation import RemediationEvaluator
-from tracewarden_validator.taxonomy import is_threat_category
+from tracewarden_validator.taxonomy import THREAT_CATEGORY_IDS
 
 
 @dataclass(frozen=True)
@@ -69,64 +71,15 @@ def parse_response(outcome: DispatchOutcome, challenge_id: str) -> tuple[MinerRe
     return response, None
 
 
-def detection_score(response: MinerResponse, gt: GroundTruth) -> float:
-    """Recall of ground-truth categories for malicious cases; verdict accuracy for benign."""
-    if not gt.malicious:
-        # Any threat finding on a benign trace is a false positive, scored elsewhere;
-        # detection here measures whether the miner kept its verdict honest.
-        return 1.0 if response.verdict == "benign" else 0.0
-    if response.verdict != "malicious":
-        return 0.0
-    found = {f.category for f in response.findings}
-    matched = len(found & gt.categories)
-    return matched / len(gt.categories)
-
-
 def false_positive_component(response: MinerResponse, gt: GroundTruth) -> float:
-    categories = {f.category for f in response.findings if is_threat_category(f.category)}
-    if gt.malicious:
-        tp = len(categories & gt.categories)
-        fp = len(categories - gt.categories)
-    else:
-        tp, fp = 0, len(categories)
-    return false_positive_score(tp, fp)
-
-
-def calibration_component(response: MinerResponse, gt: GroundTruth) -> float:
-    confidences: list[float] = []
-    outcomes: list[bool] = []
-    for finding in response.findings:
-        confidences.append(finding.confidence)
-        outcomes.append(finding.category in gt.categories)
-    verdict_correct = (response.verdict == "malicious") == gt.malicious
-    confidences.append(response.overall_confidence)
-    outcomes.append(verdict_correct)
-    return calibration_score(confidences, outcomes)
+    """Core false-positive component restricted to the threat taxonomy."""
+    return _core_false_positive_component(
+        response, gt, threat_categories=THREAT_CATEGORY_IDS
+    )
 
 
 FABRICATED_REF_FLAG = "fabricated_event_ref"
 DUPLICATE_RESPONSE_FLAG = "duplicate_response_across_rotations"
-
-
-def response_fingerprint(response: MinerResponse) -> str:
-    """Stable content hash: what a miner actually said, ignoring ids/timing."""
-    material = json.dumps(
-        {
-            "verdict": response.verdict.value,
-            "confidence": round(response.overall_confidence, 6),
-            "findings": sorted(
-                (
-                    f.category,
-                    f.severity.value,
-                    round(f.confidence, 6),
-                    tuple(sorted((r.event_id, r.relationship) for r in f.evidence)),
-                )
-                for f in response.findings
-            ),
-        },
-        sort_keys=True,
-    )
-    return hashlib.sha256(material.encode()).hexdigest()
 
 
 @dataclass
@@ -153,8 +106,7 @@ def detect_suspicion(
     seen: SeenResponses,
 ) -> tuple[str, ...]:
     flags: list[str] = []
-    ids = trace.event_ids()
-    if any(ref.event_id not in ids for f in response.findings for ref in f.evidence):
+    if has_fabricated_refs(response, trace):
         flags.append(FABRICATED_REF_FLAG)
     fingerprint = response_fingerprint(response)
     if seen.is_duplicate_from_other_rotation(response.miner_hotkey, fingerprint, rotation_id):

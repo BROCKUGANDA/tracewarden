@@ -15,10 +15,10 @@ dependencies = [
 test = ["pytest>=8", "httpx>=0.27"]
 
 [tool.uv.sources]
-tracewarden-core = { path = "../../packages/python/tracewarden-core" }
-tracewarden-miner-runtime = { path = "../miner-runtime" }
-tracewarden-validator-runtime = { path = "../validator-runtime" }
-tracewarden-benchmark-foundry = { path = "../benchmark-foundry" }
+tracewarden-core = { path = "../../packages/python/tracewarden-core", editable = true }
+tracewarden-miner-runtime = { path = "../miner-runtime", editable = true }
+tracewarden-validator-runtime = { path = "../validator-runtime", editable = true }
+tracewarden-benchmark-foundry = { path = "../benchmark-foundry", editable = true }
 
 [build-system]
 requires = ["hatchling"]

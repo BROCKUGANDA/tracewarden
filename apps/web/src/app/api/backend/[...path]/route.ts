@@ -47,14 +47,6 @@ async function relay(request: NextRequest, context: RouteContext): Promise<NextR
     return reply({ error: "same_origin_required" }, 403);
   }
 
-  let apiKey: string | null;
-  try {
-    apiKey = openApiCredential(request.cookies.get(API_SESSION_COOKIE)?.value);
-  } catch {
-    return reply({ error: "session_encryption_unavailable" }, 503);
-  }
-  if (!apiKey) return expireCookie(reply({ error: "api_session_required" }, 401));
-
   const { path } = await context.params;
   if (!Array.isArray(path) || path.length === 0) {
     return reply({ error: "api_route_not_found" }, 404);
@@ -63,6 +55,22 @@ async function relay(request: NextRequest, context: RouteContext): Promise<NextR
   const apiPath = path[0] === "api" ? path : ["api", ...path];
   if (apiPath[0] !== "api" || apiPath[1] !== "v1") {
     return reply({ error: "api_route_not_found" }, 404);
+  }
+
+  // The public workspace access-request form posts here before any session
+  // exists. Only that exact POST is public; origin/body guards above and
+  // below still apply, and no credential is forwarded for it.
+  const isPublicAccessRequest =
+    request.method === "POST" && apiPath.join("/") === "api/v1/access-requests";
+
+  let apiKey: string | null = null;
+  if (!isPublicAccessRequest) {
+    try {
+      apiKey = openApiCredential(request.cookies.get(API_SESSION_COOKIE)?.value);
+    } catch {
+      return reply({ error: "session_encryption_unavailable" }, 503);
+    }
+    if (!apiKey) return expireCookie(reply({ error: "api_session_required" }, 401));
   }
 
   let body: Uint8Array | undefined;
@@ -77,7 +85,7 @@ async function relay(request: NextRequest, context: RouteContext): Promise<NextR
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
-  headers.set("authorization", "Bearer " + apiKey);
+  if (apiKey) headers.set("authorization", "Bearer " + apiKey);
 
   let target: URL;
   try {

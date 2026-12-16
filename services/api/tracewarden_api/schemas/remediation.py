@@ -5,12 +5,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from tracewarden_api.schemas.common import TimestampedModel
 
 PlanStatus = Literal["proposed", "approved", "executing", "blocked", "done"]
-ReplayStatus = Literal["pending", "running", "completed", "failed"]
+#: ``passed``/``failed`` are engine-computed (Step 3.2); the rest are legacy
+#: lifecycle values kept readable for historical rows.
+ReplayStatus = Literal["pending", "running", "completed", "failed", "passed"]
 VerificationStatus = Literal[
     "pending", "verified", "partially_verified", "contradicted", "unsupported"
 ]
@@ -41,9 +43,17 @@ class RemediationPlanOut(TimestampedModel):
 
 
 class ReplayRecordCreate(BaseModel):
+    """Replay request: the engine computes the outcome; callers cannot set it."""
+
+    model_config = ConfigDict(extra="forbid")
+
     finding_id: str | None = None
     incident_id: str | None = None
-    status: ReplayStatus = "pending"
+    plan_id: str | None = None
+    policy_version: str | None = None
+    #: Sandbox remediation actions, e.g. {"kind": "tool_isolation", "tools": ["shell"]}.
+    #: When omitted, actions are taken from the referenced remediation plan.
+    actions: list[dict[str, Any]] = Field(default_factory=list)
     detail: dict[str, Any] = Field(default_factory=dict)
 
 

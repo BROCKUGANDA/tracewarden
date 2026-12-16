@@ -28,16 +28,18 @@ export function layoutNodes(neurons: SubnetNeuron[]): Map<string, [number, numbe
  * is the only source (real validator → target links); otherwise miners are
  * linked to their nearest validators purely for visual grouping.
  */
+export type SourcedEdge = { from: string; to: string; source: "chain" | "inferred" };
+
 export function buildEdges(
   neurons: SubnetNeuron[],
   positions: Map<string, [number, number, number]>,
   weightEdges?: SubnetEdge[],
-): { from: string; to: string }[] {
+): SourcedEdge[] {
   if (weightEdges && weightEdges.length > 0) {
-    return weightEdges.map((e) => ({ from: e.from, to: e.to }));
+    return weightEdges.map((e) => ({ from: e.from, to: e.to, source: "chain" as const }));
   }
   const validators = neurons.filter((n) => n.role === "validator");
-  const edges: { from: string; to: string }[] = [];
+  const edges: SourcedEdge[] = [];
   for (const miner of neurons.filter((n) => n.role === "miner")) {
     const mp = positions.get(miner.id);
     if (!mp) continue;
@@ -49,7 +51,7 @@ export function buildEdges(
       })
       .sort((a, b) => a.d - b.d)
       .slice(0, 2);
-    for (const { v } of ranked) edges.push({ from: v.id, to: miner.id });
+    for (const { v } of ranked) edges.push({ from: v.id, to: miner.id, source: "inferred" });
   }
   return edges;
 }

@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SeverityBadge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { metricSource } from "@/lib/api-source";
+import { metricSource, withStale } from "@/lib/api-source";
 import {
   useAgents,
   useApiStatus,
@@ -91,7 +91,7 @@ export function CommandCenterView() {
           ))}
         </CardContent>
         <div className="border-t border-hairline px-4 py-2">
-          <SourceLabel source={metricSource(apiStatus, "/api/v1")} />
+          <SourceLabel source={withStale(metricSource(apiStatus, "/api/v1"), traces.dataUpdatedAt)} />
         </div>
       </Card>
 
@@ -126,7 +126,7 @@ export function CommandCenterView() {
                 {subscription.isPending ? "Loading subscription…" : "Subscription unavailable."}
               </p>
             )}
-            <SourceLabel source={metricSource(apiStatus, "/api/v1/billing/subscription")} />
+            <SourceLabel source={withStale(metricSource(apiStatus, "/api/v1/billing/subscription"), subscription.dataUpdatedAt)} />
           </CardContent>
         </Card>
 
@@ -154,7 +154,7 @@ export function CommandCenterView() {
             ) : (
               <p className="text-muted">{usage.isPending ? "Loading usage…" : "Usage unavailable."}</p>
             )}
-            <SourceLabel source={metricSource(apiStatus, "/api/v1/usage/summary")} />
+            <SourceLabel source={withStale(metricSource(apiStatus, "/api/v1/usage/summary"), usage.dataUpdatedAt)} />
           </CardContent>
         </Card>
       </div>

@@ -18,7 +18,7 @@ axon = ["bittensor>=11,<12"]
 tracewarden-miner = "tracewarden_miner.__main__:main"
 
 [tool.uv.sources]
-tracewarden-core = { path = "../../packages/python/tracewarden-core" }
+tracewarden-core = { path = "../../packages/python/tracewarden-core", editable = true }
 
 [build-system]
 requires = ["hatchling"]

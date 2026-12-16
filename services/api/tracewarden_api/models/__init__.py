@@ -30,6 +30,7 @@ from tracewarden_api.models.governance import (
     Incident,
     Integration,
     Policy,
+    PolicyVersion,
     UsageRecord,
     WebhookSubscription,
 )
@@ -96,6 +97,7 @@ __all__ = [
     "NotificationPreference",
     "Organization",
     "Policy",
+    "PolicyVersion",
     "PrivacySettings",
     "Project",
     "RemediationPlan",

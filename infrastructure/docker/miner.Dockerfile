@@ -10,7 +10,7 @@ ENV PYTHONUNBUFFERED=1 UV_LINK_MODE=copy
 COPY packages/python/tracewarden-core packages/python/tracewarden-core
 COPY services/miner-runtime/pyproject.toml services/miner-runtime/
 COPY services/miner-runtime/uv.lock services/miner-runtime/uv.lock
-RUN uv sync --project services/miner-runtime --no-dev --frozen
+RUN uv sync --project services/miner-runtime --no-dev --frozen --extra axon
 
 COPY services/miner-runtime services/miner-runtime
 RUN uv pip install --system -e packages/python/tracewarden-core -e services/miner-runtime

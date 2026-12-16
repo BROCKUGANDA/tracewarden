@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/data/page-header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -13,19 +12,10 @@ import { useSessionStore } from "@/stores/session";
 export default function ProfilePage() {
   const router = useRouter();
   const session = useSessionStore((s) => s.session);
-  const updateProfile = useSessionStore((s) => s.updateProfile);
   const signOut = useSessionStore((s) => s.signOut);
-  const [name, setName] = useState(session?.user.name ?? "");
-  const [email, setEmail] = useState(session?.user.email ?? "");
-  const [saved, setSaved] = useState(false);
 
   if (!session) return null;
   const { user, role, signedInAt, expiresAt } = session;
-
-  const onSave = () => {
-    updateProfile({ name: name.trim() || user.name, email: email.trim() || user.email });
-    setSaved(true);
-  };
 
   const onSignOut = async () => {
     await clearApiSession();
@@ -50,11 +40,11 @@ export default function ProfilePage() {
           <CardContent className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="profile-name">Full name</Label>
-              <Input id="profile-name" value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} />
+              <Input id="profile-name" defaultValue={user.name} readOnly />
             </div>
             <div className="space-y-1">
               <Label htmlFor="profile-email">Email</Label>
-              <Input id="profile-email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setSaved(false); }} />
+              <Input id="profile-email" type="email" defaultValue={user.email} readOnly />
             </div>
             <div className="space-y-1">
               <Label htmlFor="profile-role">Role</Label>
@@ -65,14 +55,9 @@ export default function ProfilePage() {
               <Input id="profile-org" defaultValue={user.organization} readOnly />
             </div>
           </CardContent>
-          <div className="flex items-center justify-end gap-2 border-t border-hairline px-4 py-2.5">
-            <span className="mr-auto text-[11px] text-[color:var(--semantic-verified)]" role="status">
-              {saved ? "Saved to this browser's session" : ""}
-            </span>
-            <Button variant="primary" size="sm" onClick={onSave}>
-              Save changes
-            </Button>
-          </div>
+          <p className="border-t border-hairline px-4 py-2.5 text-[11px] text-muted">
+            Identity is verified from your API credential at sign-in and cannot be edited here.
+          </p>
         </Card>
 
         <Card>

@@ -62,10 +62,22 @@ function NodeMesh({ node, position }: { node: SubnetNeuron; position: [number, n
   );
 }
 
-function Edges({ edges, positions }: { edges: { from: string; to: string }[]; positions: Map<string, [number, number, number]> }) {
-  const geometry = useMemo(() => {
+function Edges({ edges, positions }: { edges: { from: string; to: string; source: "chain" | "inferred" }[]; positions: Map<string, [number, number, number]> }) {
+  const chainGeometry = useMemo(() => {
     const pts: number[] = [];
-    for (const e of edges) {
+    for (const e of edges.filter((x) => x.source === "chain")) {
+      const a = positions.get(e.from);
+      const b = positions.get(e.to);
+      if (!a || !b) continue;
+      pts.push(...a, ...b);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    return g;
+  }, [edges, positions]);
+  const inferredGeometry = useMemo(() => {
+    const pts: number[] = [];
+    for (const e of edges.filter((x) => x.source === "inferred")) {
       const a = positions.get(e.from);
       const b = positions.get(e.to);
       if (!a || !b) continue;
@@ -76,9 +88,15 @@ function Edges({ edges, positions }: { edges: { from: string; to: string }[]; po
     return g;
   }, [edges, positions]);
   return (
-    <lineSegments geometry={geometry}>
-      <lineBasicMaterial color="#2a3a52" transparent opacity={0.55} />
-    </lineSegments>
+    <>
+      <lineSegments geometry={chainGeometry}>
+        <lineBasicMaterial color="#2a3a52" transparent opacity={0.55} />
+      </lineSegments>
+      {/* Inferred edges are amber and dimmer; the DOM legend states this. */}
+      <lineSegments geometry={inferredGeometry}>
+        <lineBasicMaterial color="#F1B95B" transparent opacity={0.4} />
+      </lineSegments>
+    </>
   );
 }
 

@@ -260,10 +260,14 @@ def list_traces(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     project_id: str | None = None,
+    search: str | None = None,
 ) -> Page[TraceOut]:
     stmt = select(TraceRecord).where(TraceRecord.tenant_id == principal.tenant_id)
     if project_id is not None:
         stmt = stmt.where(TraceRecord.project_id == project_id)
+    if search:
+        escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        stmt = stmt.where(TraceRecord.trace_id.ilike(f"%{escaped}%", escape="\\"))
     stmt = stmt.order_by(TraceRecord.created_at.desc())
     return paginate(session, stmt, limit=limit, offset=offset, schema=TraceOut)
 

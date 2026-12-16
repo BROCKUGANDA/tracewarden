@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, ShieldCheck, ShieldAlert, Wallet } from "lucide-react";
 import { SectionTitle } from "@/components/data/page-header";
+import { liveRequest } from "@/lib/live";
+import { useApiStatus } from "@/lib/use-api";
 
 type ContractEntry = { key: string; name: string; kind: string; address: string; verified: boolean };
 type ContractsResp = { chain_id: number; explorer: string; contracts: ContractEntry[] };
@@ -33,27 +35,6 @@ function ethereum(): Eip1193 | undefined {
   return (window as unknown as { ethereum?: Eip1193 }).ethereum;
 }
 
-async function backend<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/backend${path}`, {
-    ...init,
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: { Accept: "application/json", ...(init?.headers ?? {}) },
-  });
-  if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`;
-    try {
-      const body = (await res.json()) as { detail?: string; title?: string };
-      if (body.detail) detail = body.detail;
-      else if (body.title) detail = `${res.status} ${body.title}`;
-    } catch {
-      /* keep status text */
-    }
-    throw new Error(detail);
-  }
-  return (await res.json()) as T;
-}
-
 function fmtUnits(wei: string | null | undefined, decimals: number): string {
   if (wei === null || wei === undefined) return "—";
   try {
@@ -74,6 +55,9 @@ const btnCls =
   "inline-flex items-center gap-1.5 rounded-md border border-hairline bg-obsidian-800 px-3 py-1.5 text-[12px] font-medium text-foreground transition hover:border-signal/60 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function TaoContractsView() {
+  const apiStatus = useApiStatus();
+  const live = apiStatus?.source === "live";
+  const netuidSeeded = useRef(false);
   const [chainId, setChainId] = useState<945 | 964>(945);
   const [contracts, setContracts] = useState<ContractEntry[]>([]);
   const [explorer, setExplorer] = useState("");
@@ -84,7 +68,7 @@ export function TaoContractsView() {
   const [log, setLog] = useState<LogLine[]>([]);
 
   const [balAddress, setBalAddress] = useState("");
-  const [balNetuid, setBalNetuid] = useState("693");
+  const [balNetuid, setBalNetuid] = useState("");
   const [balHotkey, setBalHotkey] = useState("");
   const [balances, setBalances] = useState<Record<string, unknown> | null>(null);
   const [balError, setBalError] = useState<string | null>(null);
@@ -92,7 +76,7 @@ export function TaoContractsView() {
   const [wrapAmt, setWrapAmt] = useState("0.01");
   const [unwrapAmt, setUnwrapAmt] = useState("0.005");
   const [stakeHotkey, setStakeHotkey] = useState("");
-  const [stakeNetuid, setStakeNetuid] = useState("693");
+  const [stakeNetuid, setStakeNetuid] = useState("");
   const [stakeAmt, setStakeAmt] = useState("0.01");
   const [unstakeAlpha, setUnstakeAlpha] = useState("");
   const [bridgeDest, setBridgeDest] = useState("");
@@ -102,7 +86,7 @@ export function TaoContractsView() {
   const loadContracts = useCallback(async (chain: number) => {
     setContractsError(null);
     try {
-      const resp = await backend<ContractsResp>(`/v1/tao/contracts?chain_id=${chain}`);
+      const resp = await liveRequest<ContractsResp>(`/v1/tao/contracts?chain_id=${chain}`);
       setContracts(resp.contracts);
       setExplorer(resp.explorer);
     } catch (err) {
@@ -112,8 +96,25 @@ export function TaoContractsView() {
   }, []);
 
   useEffect(() => {
+    if (!live) {
+      setContracts([]);
+      return;
+    }
     void loadContracts(chainId);
-  }, [chainId, loadContracts]);
+    if (!netuidSeeded.current) {
+      netuidSeeded.current = true;
+      liveRequest<{ netuid: number }>("/v1/subnet/overview")
+        .then((o) => {
+          if (typeof o.netuid === "number") {
+            setBalNetuid((v) => v || String(o.netuid));
+            setStakeNetuid((v) => v || String(o.netuid));
+          }
+        })
+        .catch(() => {
+          /* overview unavailable: netuid fields stay empty ("not configured") */
+        });
+    }
+  }, [chainId, loadContracts, live]);
 
   const pushLog = (line: LogLine) => setLog((prev) => [line, ...prev].slice(0, 12));
 
@@ -155,7 +156,7 @@ export function TaoContractsView() {
     setBusy(label);
     try {
       await ensureChain();
-      const built = await backend<BuildResp>("/v1/tao/tx-builder", {
+      const built = await liveRequest<BuildResp>("/v1/tao/tx-builder", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, chain_id: chainId, from_address: wallet, params }),
@@ -180,7 +181,7 @@ export function TaoContractsView() {
     try {
       const qs = new URLSearchParams({ address: balAddress, chain_id: String(chainId), netuid: balNetuid });
       if (balHotkey.trim()) qs.set("hotkey_hex", balHotkey.trim());
-      const resp = await backend<Record<string, unknown>>(`/v1/tao/balances?${qs.toString()}`);
+      const resp = await liveRequest<Record<string, unknown>>(`/v1/tao/balances?${qs.toString()}`);
       setBalances(resp);
     } catch (err) {
       setBalError(err instanceof Error ? err.message : String(err));
@@ -269,7 +270,7 @@ export function TaoContractsView() {
           </div>
           <div>
             <label className={labelCls} htmlFor="tao-bal-netuid">Netuid</label>
-            <input id="tao-bal-netuid" className={inputCls} value={balNetuid} onChange={(e) => setBalNetuid(e.target.value)} />
+            <input id="tao-bal-netuid" className={inputCls} value={balNetuid} placeholder="not configured" onChange={(e) => setBalNetuid(e.target.value)} />
           </div>
           <div>
             <label className={labelCls} htmlFor="tao-bal-hotkey">Hotkey hex (optional, for stake)</label>
@@ -325,7 +326,7 @@ export function TaoContractsView() {
             <label className={labelCls} htmlFor="tao-stake-hk">Stake (hotkey hex)</label>
             <input id="tao-stake-hk" className={inputCls} value={stakeHotkey} onChange={(e) => setStakeHotkey(e.target.value)} placeholder="0x + 64 hex" />
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <input className={inputCls} value={stakeNetuid} onChange={(e) => setStakeNetuid(e.target.value)} aria-label="Netuid" />
+              <input className={inputCls} value={stakeNetuid} placeholder="not configured" onChange={(e) => setStakeNetuid(e.target.value)} aria-label="Netuid" />
               <input className={inputCls} value={stakeAmt} onChange={(e) => setStakeAmt(e.target.value)} aria-label="Amount TAO" />
             </div>
             <button type="button" className={`${btnCls} mt-2`} disabled={!wallet || busy !== null}

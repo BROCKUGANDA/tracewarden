@@ -38,6 +38,8 @@ export const NAV: NavSection[] = [
       { title: "Threat Intelligence", href: "/investigate/threat-intelligence" },
       { title: "Incidents", href: "/investigate/incidents" },
       { title: "Evidence Vault", href: "/investigate/evidence-vault", roles: OPERATORS },
+      { title: "Warden Assistant", href: "/investigate/assistant", roles: OPERATORS },
+      { title: "Intelligence Graph", href: "/investigate/intelligence-graph", roles: OPERATORS },
     ],
   },
   {
@@ -70,6 +72,7 @@ export const NAV: NavSection[] = [
       { title: "Replay Lab", href: "/remediation/replay-lab" },
       { title: "Policy Library", href: "/remediation/policy-library" },
       { title: "Verification History", href: "/remediation/verification-history" },
+      { title: "Policy Lab", href: "/remediation/policy-lab" },
     ],
   },
   {

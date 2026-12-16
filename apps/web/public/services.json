@@ -1,9 +1,9 @@
 {
   "version": 1,
   "name": "TRACEWARDEN",
-  "description": "Decentralized agent-security intelligence on Bittensor subnet 693 (testnet): evidence-grounded trace analysis, verified findings, and SAMU token swaps.",
+  "description": "Decentralized agent-security intelligence on Bittensor (devnet proof: netuid 3): evidence-grounded trace analysis, verified findings, and SAMU token swaps.",
   "publishers": [
-    { "netuid": 693, "hotkey": "5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH" }
+    { "netuid": 3, "network": "devnet", "hotkey": "5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH" }
   ],
   "services": [
     { "type": "openapi", "endpoint": "https://tracewarden.aiazimara.com/services-spec.json" }

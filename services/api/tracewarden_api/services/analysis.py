@@ -181,24 +181,36 @@ def run_task(session: Session, task: AnalysisTask, backend: AnalysisBackend | No
                 )
             )
 
+    # Evidence-only mode: the API backend verifies evidence against the trace
+    # but has no ground truth, so remediation/calibration/latency cannot be
+    # computed here. Those zeros are disclosed in component_basis and the
+    # composite must not be read as a miner ranking score (that is the
+    # validator's full six-component evaluation).
+    components = ScoreComponents(
+        detection=outcome.score,
+        evidence=outcome.score,
+        remediation=0.0,
+        calibration=0.0,
+        false_positive=1.0,
+        latency_reliability=0.0,
+    )
     evaluation = EvaluationResult(
         tenant_id=task.tenant_id,
         analysis_task_id=task.id,
         miner_response_id=response_record.id,
         miner_id=response_record.miner_id,
         evidence_score=outcome.score,
-        composite=composite_score(
-            ScoreComponents(
-                detection=outcome.score,
-                evidence=outcome.score,
-                remediation=0.0,
-                calibration=0.0,
-                false_positive=1.0,
-                latency_reliability=0.0,
-            ),
-            ScoringWeights(),
-        ),
-        details=outcome.summary(),
+        composite=composite_score(components, ScoringWeights()),
+        details={
+            **outcome.summary(),
+            "components": components.model_dump(),
+            "scoring_mode": "evidence_only",
+            "component_basis": {
+                "remediation": "unavailable_without_ground_truth",
+                "calibration": "unavailable_without_ground_truth",
+                "latency_reliability": "unavailable_without_ground_truth",
+            },
+        },
     )
     session.add(evaluation)
 

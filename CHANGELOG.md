@@ -1,5 +1,48 @@
 # Changelog
 
+## v0.5.0 (2026-12-16)
+
+Master-build pass: close-the-loop wiring, missing intelligence surfaces,
+and subnet operability. Brand: TRACEWARDEN is the platform, SAMURAI the
+subnet commodity/coin, AI Azimara the parent venture.
+
+- **Scoring honesty**: validator component functions promoted to
+  `tracewarden-core` (single source); API analysis now persists
+  `scoring_mode: evidence_only` with per-component basis instead of a
+  silent dummy composite.
+- **Evidence consolidation**: integrity-invalid and duplicate-finding
+  became canonical core checks (`CHECKS_VERSION` 1.2.0); the evidence
+  service delegates verdicts to core and requires internal HMAC auth.
+- **Foundry + remediation wired into the API**: `POST
+  /benchmarks/datasets/{id}/generate` runs the foundry (all 10 scenarios
+  materialised); `POST /remediation/replays` executes the sandbox
+  `ReplayEngine` (callers can no longer set replay status); policies gain
+  versioned draft/publish/rollback (`policy_versions`).
+- **Subnet operability**: miner image installs the `axon` extra;
+  `tracewarden_miner.serve_axon` + `scripts/subnet/serve_miner.sh`
+  publish endpoints via the v11 intent pipeline (plan-only verified on
+  devnet); validator gains `--loop` daemon mode with interval-gated
+  submission; discovery no longer silently skips secret-less miners.
+- **Frontend integrity**: signup proxy exemption fixed; live
+  TraceWorkspace findings/evidence/evaluations panels; Benchmark Foundry
+  fixtures removed (live generate + evaluations); inferred subnet edges
+  labelled; TAO page through shared `liveRequest` with overview-sourced
+  netuid; stale-data labelling (120s) and live-investigation polling;
+  dead modules removed.
+- **New surfaces**: Warden Intelligence Assistant (read-only,
+  citation-validated, audited), cross-investigation Intelligence Graph
+  API/UI, Policy Lab UI, public Transparency Center
+  (`/api/v1/public/transparency` + `/transparency`).
+- **Render**: `tracewarden-ingestion` service added to the blueprint;
+  blueprint repo corrected to `edulynklabs1/tracewarden`.
+- **Demo**: signature demo fixed (explicit validator signing) and passes
+  7/7 against current code; fresh recorded artifact bundled and rendered
+  on the signature-demo page (labelled simulated).
+- **Devnet drill (2026-12-16)**: metagraph/weights read verified live
+  (netuid 3, UID 276); ServeAxon plan accepted; testnet subnet creation
+  still gated on faucet funding (free τ0.051 < τ1.050 required).
+- Release gate script: `scripts/release-gate.sh`.
+
 ## v0.4.7 (2026-12-11)
 
 Audit hardening pass over v0.4.6:

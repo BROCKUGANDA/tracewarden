@@ -571,3 +571,76 @@ validate (`registered_at` required before assignment). Completed:
   `docs/api/openapi.json` regenerated deterministically (55 paths);
   `uv.lock` updated for reportlab/PyJWT. Still seams by necessity: a
   real IdP and a reachable ClickHouse are deployment inputs, not code.
+
+## 2026-12-16 master-build baseline (Step 0 re-run)
+
+Re-run on this host from `C:\TRACEWARDEN` (per-project dirs, `uv run
+python -m pytest`; validator via `uv run --no-sync` because the Windows
+venv has no `bittensor` — source build of `bittensor-core` is blocked
+on this host, chain tests skip):
+
+| Suite | Result |
+| --- | --- |
+| TS typecheck (all workspaces) | 0 |
+| JS tests (packages + web) | 98 pass (design-system 2, shared-types 6, security-taxonomy 4, sdk 14, web 72) |
+| packages/python/tracewarden-core | 33 passed |
+| packages/python-sdk | 16 passed |
+| services/api | 283 passed |
+| services/miner-runtime | 50 passed |
+| services/validator-runtime | 73 passed, 6 skipped |
+| services/benchmark-foundry | 88 passed |
+| services/evidence-verification | 33 passed |
+| services/remediation-sandbox | 64 passed |
+| services/trace-ingestion | 152 passed (includes uncommitted user changes to `service.py`/`test_idempotency.py`, preserved untouched) |
+| services/demo-personas | 6 passed |
+| scripts/demo | **7 errors (pre-existing defect)**: `ValueError: weights must not be empty` in `submit_weights` — owner: master-build Step 10 |
+
+Total: 98 JS + 798 Python passed (+6 skipped). Git remote present:
+`origin https://github.com/edulynklabs1/tracewarden.git` (note:
+`render.yaml` still names `BROCKUGANDA/tracewarden` — corrected in
+Step 5). Pre-existing uncommitted work preserved: k8s deployment
+yamls (3 files), `services/trace-ingestion/src/.../service.py`,
+`tests/test_idempotency.py`, untracked `commercial/siem_soar.py` +
+`tests/test_siem_soar.py` (the latter two are inside the 283 API count).
+Brand reconciliation: TRACEWARDEN = platform, SAMURAI = subnet
+coin/commodity, AI Azimara = parent venture. Contradictory public
+testnet NetUID claims (693 vs 311) removed from landing/invest/faq/
+legal/site-shell/llms.txt/services specs; only the devnet-verified
+identity (netuid 3, UID 276, txs `2045821-0007`/`2045927-0006`) is
+asserted until Step 9 re-verifies a testnet NetUID.
+
+## 2026-12-16 master-build final (Steps 1-11)
+
+Release-gate sections (`scripts/release-gate.sh`, this host):
+
+| Section | Result |
+| --- | --- |
+| TS typecheck + bun tests | typecheck 0; 98 JS tests pass (web 77) |
+| tracewarden-core | 33 passed |
+| python-sdk | 16 passed |
+| services/api | 301 passed |
+| services/miner-runtime | 53 passed |
+| services/validator-runtime | 77 passed, 6 skipped (no-sync; no bittensor wheel on Windows) |
+| services/benchmark-foundry | 88 passed |
+| services/evidence-verification | 35 passed |
+| services/remediation-sandbox | 64 passed |
+| services/trace-ingestion | 152 passed (user's uncommitted changes preserved) |
+| services/demo-personas | 6 passed |
+| scripts/demo (WSL btenv, current code) | 7 passed |
+| OpenAPI diff | clean (regenerated, new routes included) |
+| Forge | 33 passed |
+| Docker smokes | SKIP on this host (no Docker); CI/release workflow builds images |
+
+Gate caveat: the single-process gate run on Windows was completed in two
+parts because `uv sync` for demo-personas tries to build `bittensor-core`
+from source (blocked on Windows); the script now supports
+`VALIDATOR_NO_SYNC=1` for validator+demo-personas, and the demo suite was
+additionally verified on current code in WSL (7/7). Docker image smokes
+remain CI-only from this host.
+
+Devnet drill (Step 9): PARTIAL - live devnet read (UID 276, weights row
+visible), ServeAxon plan accepted; --apply requires a reachable miner IP;
+testnet creation gated at free τ0.051 < τ1.050 required.
+
+Deployment: see git history on `main` (this register is updated by the
+deploy step that follows the commit).

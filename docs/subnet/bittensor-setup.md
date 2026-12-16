@@ -499,3 +499,26 @@ SAMU/WTAO pair seeded (10000 SAMU / 0.05 TAO) with a successful swap smoke —
 DEX trading is live on testnet 945 and no longer needs the samurai password.
 Blockscout explorer API remains unreachable from the build network; bytecode
 attestation (`contracts/evm/AUDIT.md`) is the operative verification.
+
+## Master-build drill (2026-12-16, WSL Ubuntu, bittensor 11.3.8)
+
+Read/plan-only drill (no chain writes submitted this session):
+
+- **Devnet metagraph read** (`tracewarden_validator --status --network devnet
+  --netuid 3`, wallet `tracewarden/default`): status `ok` at block 2,101,195;
+  hotkey `5GuRswcC…HHH` registered as UID 276 (stake read back); weight row
+  still visible on chain: `Weights[3][276] = 65535` (row block 2,062,184).
+  Metagraph currently shows 0 miners / 1 validator on devnet netuid 3, so a
+  fresh loop+submit round has nobody to score — recorded, not forced.
+- **ServeAxon plan** (`tracewarden_miner.serve_axon --network devnet
+  --netuid 3 --ip 203.0.113.10 --port 9100`, plan-only): intent built and
+  `sub.plan` accepted (exit 0, no extrinsic submitted). `--apply` was
+  intentionally not executed: this session has no publicly reachable miner
+  IP, and publishing a documentation-range IP would poison discovery.
+- **Testnet creation gate** (`scripts/subnet/create_testnet_subnet.sh`,
+  dry check): `create_cost_tao=1.000000000 free_tao=0.051` →
+  `REFUSING: free tau0.051 < cost+fees tau1.050` (exit 2). Shortfall
+  τ0.999; fund coldkey `5HVesp…gUf` via the Taoswap faucet before creation.
+
+Drill classification: **PARTIAL** — devnet reads + ServeAxon plan verified
+live; apply/loop-submit require a reachable miner IP and registered miners.

@@ -53,21 +53,52 @@ def test_remediation_plan_create_list_and_tenant_isolation(client, tenants):
     assert foreign.json()["code"] == "incident-not-found"
 
 
-def test_replay_and_verification_records(client, tenants):
+def test_replay_and_verification_records(client, app, tenants):
+    from .conftest import sample_response, sample_trace
+
     alpha, beta = tenants["alpha"], tenants["beta"]
     incident = _create_incident(client, alpha)
+
+    # A finding is required: the replay engine loads its trace and computes
+    # the outcome itself (callers can no longer record a status).
+    replay_trace = sample_trace("t-replay")
+    replay_trace["events"][1]["action"] = "upload_data"
+    ingest = client.post(
+        "/api/v1/traces",
+        json={"trace": replay_trace, "miner_response": sample_response("r-replay")},
+        headers=auth(alpha),
+    )
+    assert ingest.status_code == 201, ingest.text
+    from tracewarden_api.models import MinerResponseRecord
+
+    with app.state.session_factory() as session:
+        response_record_id = (
+            session.query(MinerResponseRecord)
+            .filter_by(tenant_id=alpha.org.id, response_id="r-replay")
+            .one()
+            .id
+        )
+    analysis = client.post(
+        "/api/v1/traces/analysis",
+        json={"trace_record_id": ingest.json()["id"], "miner_response_id": response_record_id},
+        headers=auth(alpha),
+    )
+    assert analysis.status_code == 201, analysis.text
+    finding = client.get("/api/v1/findings", headers=auth(alpha)).json()["items"][0]
 
     replay = client.post(
         "/api/v1/remediation/replays",
         json={
+            "finding_id": finding["id"],
             "incident_id": incident["id"],
-            "status": "completed",
-            "detail": {"verdict": "regression", "divergence_events": 6},
+            "actions": [{"kind": "execution_cancellation", "event_ids": ["evt-2"]}],
         },
         headers=auth(alpha),
     )
     assert replay.status_code == 201, replay.text
-    assert replay.json()["detail"]["verdict"] == "regression"
+    assert replay.json()["status"] == "passed"
+    assert replay.json()["detail"]["metrics"]["unsafe_after"] == 0
+    assert replay.json()["detail"]["policy_version"]
 
     verification = client.post(
         "/api/v1/remediation/verifications",

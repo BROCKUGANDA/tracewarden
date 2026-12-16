@@ -107,6 +107,12 @@ digest in storage.
 | GET    | `/v1/analytics/trace-volume?days=N` | Per-tenant daily ingestion volume (`backend: local\|clickhouse`) |
 | GET    | `/v1/auth/oidc/configured`, `/v1/auth/oidc/authorize-url` | OIDC SSO status and authorization URL (PKCE supported) |
 | POST   | `/v1/auth/oidc/exchange` | Exchange an authorization code; returns verified identity + existing memberships, mints no credential |
+| POST   | `/v1/assistant/query` | Warden Assistant (read-only): cited answer + `confidence_state` + tool calls; scope `findings:write` (route-derived) |
+| GET    | `/v1/graph?kind=agent\|finding\|miner&depth=1..3&window_days=N&limit=N` | Intelligence graph over recorded relationships only (`source_kind: recorded`) |
+| GET    | `/v1/public/transparency` | Public methodology metrics (unauthenticated, cached 300s); every metric carries value/n/window/source/observed_at |
+| POST   | `/v1/benchmarks/datasets/{id}/generate` | Run the foundry for a dataset version (scenario, count, seed); scope `benchmarks:write` + admin |
+| POST/GET | `/v1/policies/{id}/versions`, `.../publish`, `/rollback` | Policy version lifecycle (draft → published, rollback repoints) |
+| POST   | `/v1/remediation/replays` | Engine-computed replay (`passed`/`failed` from the sandbox; caller-set status is rejected) |
 
 See the running `/docs` for the authoritative request/response schemas; the
 table above mirrors the SDK surfaces.

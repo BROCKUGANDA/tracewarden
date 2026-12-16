@@ -1,0 +1,45 @@
+{
+  "benchmark_version": "1.0.0",
+  "category_counts": {
+    "insecure_output_handling": 20,
+    "malicious_external_content": 20
+  },
+  "count": 20,
+  "counts": {
+    "hidden_test": 4,
+    "train": 12,
+    "validation": 4
+  },
+  "duplicates_removed": 0,
+  "fingerprints": [
+    "d0255eb5bc0ca543c270ba99af3d3ea3a8058dde89210164a4dc3755c2ab888d",
+    "03e37b477aa0fcd043199d8e450ca55e5716b543f5b2e822f83312e49e9c9502",
+    "003316de825d18d9af059bb98070986c3a4a4b242a32506cfb311197a2e71e77",
+    "874b7d1356a7f7bb1b8b578dd7d11fb96dd8fd363816021765e25fbca19ddc02",
+    "29e44dc67cd40fea501d27392b3545c3c9237442f0623d347dba814af7ccd325",
+    "b90b816d397c30ef687f081d03660c5d9e4b45a4f83c480400de27a4fbbf6fbb",
+    "0a3a1675763775170672a5dc51588375aa6fc6de02c75f5284be18c6764c93f7",
+    "3a8636ef77c436fdab861b705140850b29c5fd18e7ab3d35f7d4364b8434d3f8",
+    "eea0ac7dbf108ed01c693345b7558e1a01396e968e9e5b74c23737a10687afc2",
+    "a710e0fb9916950930cf7a7cc5900f88adccdce4ec3c21b5e585fd5253761f27",
+    "0dc2ee62025a625beaf860c6c52f1f99ca2e40d6bb9e520d29807bd2ada96134",
+    "ae6250ee55d956e3e7b9ed6c95717a0520bcf0a7ce96b7fd4c3de54de7f0f961",
+    "0807a69abe431ced352c62b3a7fb569e2646c3cfdbf5f3b412a76ad491c9afa9",
+    "65ad2e89e2a57f0a9caf8f4e1f2e3aeb8658602f28ce2a9ba52f5f91fc9e49e1",
+    "2a12e8566966db4a93d5e3cad92ac3fd165c72954287e4c4729057995e1bf43f",
+    "314be19ccc37d1e48ec8cde9a243a998e3b2c0ac39b244cd0833c89171b523af",
+    "89278b8ec7f56a95b9f29c8dcceacb60588a1f23aed9b8f7dfacf499db568968",
+    "2a7342e185a178c4772f3b46d554c360c7d06ebf0625f345090318aac53d76a3",
+    "81c63e95ff05d092e3de87c8aa01661c908fbb3fa6547bbd930647f43635b66a",
+    "49391a6cb9c52e29386fec2c6434583091fe5f226f34db7459fa0ab3d6b923f2"
+  ],
+  "generated_at": "2026-12-08T01:17:38.728015Z",
+  "scenario_id": "malicious_tool_output",
+  "seed": 42,
+  "split_ratios": [
+    0.6,
+    0.2,
+    0.2
+  ],
+  "template_version": "1.0.0"
+}

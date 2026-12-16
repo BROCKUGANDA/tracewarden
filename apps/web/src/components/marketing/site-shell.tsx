@@ -156,8 +156,8 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           <nav aria-label="Network">
             <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-secondary">Network</h2>
             <ul className="mt-3 space-y-2 font-mono text-[11.5px]">
-              <li>Testnet netuid <span className="text-signal">693</span></li>
-              <li>UID <span className="text-signal">0</span></li>
+              <li>Devnet netuid <span className="text-signal">3</span></li>
+              <li>UID <span className="text-signal">276</span></li>
               <li className="break-all">SAMU 0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7</li>
               <li className="break-all">5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH</li>
             </ul>
@@ -172,7 +172,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
         <div className="mx-auto mt-8 w-full max-w-7xl border-t border-hairline pt-4 text-[11px] leading-relaxed text-muted">
-          The SAMURAI subnet operates on Bittensor testnet (netuid 693) in demonstration mode: analysis,
+          The SAMURAI subnet is proven on Bittensor devnet (netuid 3) in demonstration mode: analysis,
           benchmarks and economics are real implementations with clearly-labeled local adapters;
           testnet TAO and alpha carry no monetary value. Nothing on this site is financial advice.
           © 2026 TRACEWARDEN · 2026 Bittensor Global Hackathon, Track 1.

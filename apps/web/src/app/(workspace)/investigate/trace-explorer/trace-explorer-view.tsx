@@ -132,6 +132,7 @@ export function TraceExplorerView() {
               trace={detail.data}
               suspiciousIds={usingDemo ? demoSuspiciousEventIds : []}
               isDemo={usingDemo}
+              traceRecordId={selected?.recordId}
             />
           </div>
         </div>

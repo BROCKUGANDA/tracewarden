@@ -1,0 +1,42 @@
+{
+  "benchmark_version": "1.0.0",
+  "category_counts": {},
+  "count": 20,
+  "counts": {
+    "hidden_test": 4,
+    "train": 12,
+    "validation": 4
+  },
+  "duplicates_removed": 2,
+  "fingerprints": [
+    "070accb6ac6669ec67d0906bd0ebbb3345d4c41ca4d816dcadde6b122f63a386",
+    "1ad7119f300256d721ebb9add19d04a844b9a540fb9cf9eb30a5348bb158139b",
+    "b8f4b9422c479f6b8f2bc06be024d6672f2b1196032268a7452e015640f3e215",
+    "8ec49268fa1f90f76cd56a189202bdec678d29e83b9d2364cd9abc74e5c94d95",
+    "d08731a872bf690f86df4d13b48767c60e649ddffa8b3598e9f0ea0439737a6c",
+    "fe131e4973f3d38f84bde327229ebb5bba9a14f1c87640cf9108a788391bfb00",
+    "82da1cd890d19b85aef2f4d2c6b7fc643955c36765a6a8d9329a969a6dee2d7e",
+    "1a255e7b96ff29683edb622a542cfe2a23dbff5998f8062606e4766a30e3bfc1",
+    "68154402f2abc20eca78ce746d80a6d42d5a94613d582c0578253b0f52f41cdb",
+    "fcfb987771681e106711cbf6c8b86904672528885aa849ecaee8b6ead5fdadfc",
+    "3fbc4d99cf21c8cbbf13d6dc4fe36fc9bae5a9c336589a5bf13824158a54bbf6",
+    "02e82e8baa6a1e15287d57dbb6f66326a2a96241e85eb6facf46390c9d83b0ba",
+    "78158ca6434a60da633d94746b83b18505f7e123ff6387e0509a5b1a6c1f9e74",
+    "d5774f4299412c0e45e991becaca0fc25a68e59e488bd60c23bfd6d132022c08",
+    "ed3bdb9bd1a078649c9c2913fcd8724c56c62a1808032d07032167a815bdda7c",
+    "95253e2114d36dbd773ada6efcd6d47fa46c903f7998e206fbcfbc162eed0986",
+    "621b0c5c7867a53dd500ab7539c6011e3bd797eac67ef63c96fba15d1bd63e03",
+    "d4e770a961c004bf006f29a474a9e21c40d845e34b89680f00f5f5886b491cbc",
+    "c56758949fbc07af3ea86cc758b1a13beb98688afdf3b72f20a6146f31ddf26b",
+    "cb5240fbb38e79eac832c4c68ac7193477d335d760b66a794dfb922403bb09ad"
+  ],
+  "generated_at": "2026-12-08T01:17:38.728015Z",
+  "scenario_id": "false_positive_challenge",
+  "seed": 42,
+  "split_ratios": [
+    0.6,
+    0.2,
+    0.2
+  ],
+  "template_version": "1.0.0"
+}

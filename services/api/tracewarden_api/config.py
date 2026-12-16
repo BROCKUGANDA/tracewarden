@@ -61,6 +61,15 @@ class Settings(BaseSettings):
     trace_ingestion_ca_bundle: str = ""
     trace_ingestion_lease_seconds: int = Field(default=60, ge=30, le=600)
 
+    # Root for foundry-generated benchmark artifacts (per-tenant subdirs).
+    benchmark_root: str = "benchmarks-generated"
+
+    # Warden Intelligence Assistant model adapter. Empty URL selects the
+    # deterministic local adapter; no LLM credential is required or assumed.
+    assistant_model_url: str = ""
+    assistant_model_key: str = Field(default="", repr=False)
+    assistant_model_name: str = "default"
+
     # API-key lifecycle
     api_key_prefix_length: int = 8
 

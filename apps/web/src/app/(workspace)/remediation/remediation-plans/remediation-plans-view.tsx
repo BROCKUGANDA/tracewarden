@@ -10,6 +10,7 @@ import { StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FindingPicker, IncidentPicker } from "@/components/data/entity-pickers";
 import { LiveApiError, liveRequest } from "@/lib/live";
 import { metricSource } from "@/lib/api-source";
 import { useApiStatus } from "@/lib/use-api";
@@ -150,24 +151,8 @@ export function RemediationPlansView() {
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <Label htmlFor="plan-finding">Finding ID (optional)</Label>
-              <Input
-                id="plan-finding"
-                value={findingId}
-                onChange={(e) => setFindingId(e.target.value)}
-                placeholder="finding UUID"
-              />
-            </div>
-            <div>
-              <Label htmlFor="plan-incident">Incident ID (optional)</Label>
-              <Input
-                id="plan-incident"
-                value={incidentId}
-                onChange={(e) => setIncidentId(e.target.value)}
-                placeholder="incident UUID"
-              />
-            </div>
+            <FindingPicker id="plan-finding" value={findingId} onChange={setFindingId} />
+            <IncidentPicker id="plan-incident" value={incidentId} onChange={setIncidentId} />
           </div>
           <div>
             <Label htmlFor="plan-detail">Detail JSON</Label>

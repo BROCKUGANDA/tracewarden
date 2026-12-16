@@ -21,7 +21,7 @@ test = ["pytest>=9.0.3,<10", "hypothesis>=6", "httpx>=0.27,<1"]
 tracewarden-ingest = "tracewarden_ingestion.__main__:main"
 
 [tool.uv.sources]
-tracewarden-core = { path = "../../packages/python/tracewarden-core" }
+tracewarden-core = { path = "../../packages/python/tracewarden-core", editable = true }
 
 [build-system]
 requires = ["hatchling"]

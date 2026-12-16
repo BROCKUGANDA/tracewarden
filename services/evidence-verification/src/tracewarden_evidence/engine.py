@@ -6,6 +6,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
+from tracewarden_core.evidence import verify_finding as core_verify_finding
 from tracewarden_core.models import Finding, MinerResponse, Trace, VerificationStatus
 from tracewarden_evidence.checks.base import Check, CheckContext
 from tracewarden_evidence.checks.claims import (
@@ -30,11 +31,6 @@ from tracewarden_evidence.verdicts import (
     Provenance,
     ResponseVerdict,
 )
-
-#: Status decision thresholds on the finding's weighted check score.
-VERIFIED_THRESHOLD = 0.8
-PARTIAL_THRESHOLD = 0.4
-
 
 def default_checks() -> list[Check]:
     return [
@@ -61,6 +57,10 @@ class VerificationEngine:
             self.checks = default_checks()
 
     def verify_finding(self, ctx: CheckContext) -> FindingVerdict:
+        # Detailed per-check outcomes are diagnostic detail. The canonical
+        # status and score come from tracewarden-core's verify_finding so
+        # this service, the API backend and the validator can never disagree
+        # on the same (response, trace) pair.
         outcomes: list[CheckOutcome] = []
         for check in self.checks or []:
             result = check.run(ctx)
@@ -75,14 +75,13 @@ class VerificationEngine:
                     details=result.details,
                 )
             )
-        total_weight = sum(o.weight for o in outcomes) or 1.0
-        score = sum(o.score * o.weight for o in outcomes) / total_weight
-        status = _status_for(ctx.finding, outcomes, score)
-        reasons = [str(issue["message"]) for o in outcomes for issue in o.issues]
+        canonical = core_verify_finding(ctx.finding, ctx.trace, seen=ctx.seen)
+        check_reasons = [str(issue["message"]) for o in outcomes for issue in o.issues]
+        reasons = list(canonical.reasons) + [r for r in check_reasons if r not in canonical.reasons]
         return FindingVerdict(
             finding_id=ctx.finding.finding_id,
-            status=status,
-            score=round(score, 4),
+            status=canonical.status,
+            score=round(canonical.credit, 4),
             checks=outcomes,
             reasons=reasons,
         )
@@ -123,24 +122,6 @@ class VerificationEngine:
             findings=verdicts,
             provenance=provenance,
         )
-
-
-def _status_for(finding, outcomes: list[CheckOutcome], score: float) -> VerificationStatus:
-    codes = {str(issue["code"]) for o in outcomes for issue in o.issues}
-    hard_fail = {"contradictory_evidence", "duplicate_finding", "integrity_hash_invalid"} & codes
-    unsupported = {"unsupported_claim", "evidence_unresolved", "event_not_found"} & codes
-    missing_integrity = "integrity_hash_missing" in codes
-    if hard_fail:
-        return VerificationStatus.CONTRADICTED
-    if unsupported and score < PARTIAL_THRESHOLD:
-        return VerificationStatus.UNSUPPORTED
-    if missing_integrity and score >= PARTIAL_THRESHOLD:
-        return VerificationStatus.PARTIALLY_VERIFIED
-    if score >= VERIFIED_THRESHOLD:
-        return VerificationStatus.VERIFIED
-    if score >= PARTIAL_THRESHOLD:
-        return VerificationStatus.PARTIALLY_VERIFIED
-    return VerificationStatus.UNSUPPORTED
 
 
 def _aggregate_score(verdicts: list[FindingVerdict]) -> float:

@@ -4,7 +4,7 @@ import { StatusDot } from "@/components/ui/badge";
 import { shortKey } from "@/lib/utils";
 
 /** Side panel for the selected neuron. Values come from the chain-read API record. */
-export function NodeDetailPanel({ node, onClose }: { node: SubnetNeuron | null; onClose: () => void }) {
+export function NodeDetailPanel({ node, onClose, edgeSource }: { node: SubnetNeuron | null; onClose: () => void; edgeSource?: "chain" | "inferred" | "none" | null }) {
   if (!node) {
     return (
       <aside className="panel rounded-lg p-4 text-[12px] text-muted" aria-label="Node details">
@@ -26,6 +26,7 @@ export function NodeDetailPanel({ node, onClose }: { node: SubnetNeuron | null; 
     { label: "Trust", value: <span className="tabular">{node.trust.toFixed(4)}</span> },
     { label: "Consensus", value: <span className="tabular">{node.consensus.toFixed(4)}</span> },
     { label: "Validator permit", value: <span>{node.validatorPermit ? "yes" : "no"}</span> },
+    ...(edgeSource ? [{ label: "Edge source", value: <span>{edgeSource === "chain" ? "on-chain weights" : edgeSource === "inferred" ? "inferred (nearest validator)" : "no edges recorded"}</span> }] : []),
   ];
 
   return (

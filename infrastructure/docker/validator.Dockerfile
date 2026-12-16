@@ -18,6 +18,6 @@ RUN uv pip install --system -e packages/python/tracewarden-core -e services/vali
 # Validator wallet/hotkey and chain endpoint come from the environment at
 # runtime; never bake keys into the image.
 ENV TRACEWARDEN_ROLE=validator
-ENTRYPOINT ["python", "-m", "tracewarden_validator"]
+ENTRYPOINT ["python", "-m", "tracewarden_validator", "--loop"]
 RUN groupadd -r app && useradd -r -g app app && chown -R app:app /app
 USER app

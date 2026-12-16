@@ -142,12 +142,14 @@ export function toSubscriptionState(
 }
 
 interface ApiBenchmarkDataset {
+  id?: string;
   name: string;
   slug: string;
   source: string;
 }
 
 export interface BenchmarkDatasetRow {
+  id?: string;
   name: string;
   slug: string;
   source: string;

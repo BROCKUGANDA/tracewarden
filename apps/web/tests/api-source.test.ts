@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { MOCK_API } from "../src/lib/api";
-import { demoDataAllowed, probeApi, sourceFor } from "../src/lib/api-source";
+import { demoDataAllowed, probeApi, sourceFor, withStale } from "../src/lib/api-source";
 
 function fakeFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -21,6 +21,30 @@ const identity = {
   role: "analyst",
   scopes: ["traces:read"],
 };
+
+describe("withStale", () => {
+  const live = {
+    label: "tracewarden-api /test",
+    mode: "live" as const,
+    observedFrom: "2026-12-01T00:00:00.000Z",
+    observedTo: "2026-12-08T00:00:00.000Z",
+  };
+
+  test("fresh live data stays live", () => {
+    expect(withStale(live, 1_000_000, 1_000_000 + 60_000).mode).toBe("live");
+  });
+
+  test("data older than the threshold is stale", () => {
+    expect(withStale(live, 1_000_000, 1_000_000 + 121_000).mode).toBe("stale");
+  });
+
+  test("missing update time is stale for live sources only", () => {
+    expect(withStale(live, undefined, 1_000_000).mode).toBe("stale");
+    expect(withStale({ ...live, mode: "simulated" as const }, undefined, 1_000_000).mode).toBe(
+      "simulated",
+    );
+  });
+});
 
 describe("probeApi", () => {
   test("without an HttpOnly session there is no live source", async () => {

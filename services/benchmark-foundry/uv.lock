@@ -241,14 +241,14 @@ test = [
 requires-dist = [
     { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8" },
-    { name = "tracewarden-core", directory = "../../packages/python/tracewarden-core" },
+    { name = "tracewarden-core", editable = "../../packages/python/tracewarden-core" },
 ]
 provides-extras = ["test"]
 
 [[package]]
 name = "tracewarden-core"
 version = "0.1.0"
-source = { directory = "../../packages/python/tracewarden-core" }
+source = { editable = "../../packages/python/tracewarden-core" }
 dependencies = [
     { name = "pydantic" },
 ]

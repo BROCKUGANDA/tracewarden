@@ -7,11 +7,21 @@ evidence must not earn full credit.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import Enum
 
 from pydantic import BaseModel, Field
 
+from tracewarden_core.integrity import verify_event_integrity_hash
 from tracewarden_core.models import Finding, MinerResponse, Trace, VerificationStatus
+
+#: Bump when the canonical check set or any check's behaviour changes.
+#: 1.2.0: integrity-hash-invalid and duplicate-finding became canonical
+#: CONTRADICTED conditions in ``verify_finding`` (previously only reported
+#: by the standalone evidence service). Missing integrity hashes do not
+#: cap the verdict in core - they are reported by the evidence service's
+#: detailed ``event_integrity`` check.
+CHECKS_VERSION = "1.2.0"
 
 
 class EvidenceStage(str, Enum):
@@ -112,8 +122,27 @@ class EvidenceVerification(BaseModel):
         return bool(self.findings) and all(f.status == VerificationStatus.VERIFIED for f in self.findings)
 
 
-def verify_finding(finding: Finding, trace: Trace) -> FindingVerification:
-    ids = trace.event_ids()
+def _finding_claim_key(finding: Finding) -> tuple[str, str, frozenset[str]]:
+    """Identity of a finding's *claim*: category + severity + cited events."""
+    return (
+        finding.category,
+        finding.severity.value,
+        frozenset(r.event_id for r in finding.evidence),
+    )
+
+
+def verify_finding(
+    finding: Finding, trace: Trace, *, seen: Sequence[Finding] = ()
+) -> FindingVerification:
+    """Verify one finding against the trace (canonical checks, CHECKS_VERSION).
+
+    Beyond reference resolution this applies, canonically:
+    - integrity: a cited event whose ``integrity_hash`` is present but does
+      not match its canonical contents contradicts the finding;
+    - duplicate: a finding restating an earlier finding's claim (category,
+      severity, cited events) under a new id is contradicted.
+    """
+    events_by_id = {e.event_id: e for e in trace.events}
     result = FindingVerification(finding_id=finding.finding_id, status=VerificationStatus.PENDING)
 
     if not finding.evidence:
@@ -121,19 +150,42 @@ def verify_finding(finding: Finding, trace: Trace) -> FindingVerification:
         result.reasons.append("finding cites no evidence")
         return result
 
+    integrity_invalid = False
     for ref in finding.evidence:
-        if ref.event_id in ids:
-            result.valid_refs += 1
-        else:
+        event = events_by_id.get(ref.event_id)
+        if event is None:
             result.missing_refs.append(ref.event_id)
+        elif event.integrity_hash is not None and not verify_event_integrity_hash(event):
+            integrity_invalid = True
+            if ref.event_id not in result.contradictory_refs:
+                result.contradictory_refs.append(ref.event_id)
+            result.reasons.append(
+                f"event {ref.event_id!r} integrity hash does not match its contents"
+            )
+        else:
+            result.valid_refs += 1
 
     # Internal consistency: confidence must not exceed what a single
     # supporting reference can justify when the claim is high severity.
     if finding.severity.rank >= 3 and finding.confidence > 0.9 and result.valid_refs < 1:
-        result.contradictory_refs.append(finding.finding_id)
+        if finding.finding_id not in result.contradictory_refs:
+            result.contradictory_refs.append(finding.finding_id)
         result.reasons.append("high severity + high confidence with no valid evidence")
 
-    if result.missing_refs and result.valid_refs:
+    duplicate_of: str | None = None
+    claim_key = _finding_claim_key(finding)
+    for other in seen:
+        if _finding_claim_key(other) == claim_key:
+            duplicate_of = other.finding_id
+            break
+    if duplicate_of is not None:
+        if finding.finding_id not in result.contradictory_refs:
+            result.contradictory_refs.append(finding.finding_id)
+        result.reasons.append(f"finding duplicates {duplicate_of!r}")
+
+    if integrity_invalid or duplicate_of is not None:
+        result.status = VerificationStatus.CONTRADICTED
+    elif result.missing_refs and result.valid_refs:
         result.status = VerificationStatus.PARTIALLY_VERIFIED
         result.reasons.append(f"{len(result.missing_refs)} evidence reference(s) not found in trace")
     elif result.missing_refs:
@@ -149,8 +201,10 @@ def verify_finding(finding: Finding, trace: Trace) -> FindingVerification:
 
 def verify_response(response: MinerResponse, trace: Trace) -> EvidenceVerification:
     verification = EvidenceVerification(response_id=response.response_id)
+    seen: list[Finding] = []
     for finding in response.findings:
-        v = verify_finding(finding, trace)
+        v = verify_finding(finding, trace, seen=seen)
         verification.findings.append(v)
         finding.verification_status = v.status
+        seen.append(finding)
     return verification

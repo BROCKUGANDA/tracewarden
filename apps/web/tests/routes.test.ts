@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { allNavItems, NAV } from "@/lib/nav";
 
@@ -37,5 +37,11 @@ describe("route coverage", () => {
 
   test("the signature demo route is in the research section", () => {
     expect(allNavItems().some((i) => i.href === "/research/signature-demo")).toBe(true);
+  });
+
+  test("benchmark foundry page renders no fixture runs", () => {
+    const src = readFileSync(join(APP, "research", "benchmark-foundry", "page.tsx"), "utf8");
+    expect(src).not.toContain("BENCHMARK_RUNS");
+    expect(src).not.toContain("from \"@/lib/api\"");
   });
 });

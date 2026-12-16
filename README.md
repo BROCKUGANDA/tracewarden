@@ -1,14 +1,14 @@
-# SAMURAI
+# TRACEWARDEN
 
-> Formerly developed under the codename TRACEWARDEN; the subnet commodity and
-> product are branded **SAMURAI** (kabuto coin mark). Package and service
-> identifiers keep the `tracewarden` name.
+> TRACEWARDEN is the platform/product; **SAMURAI** is the subnet
+> commodity/coin (kabuto coin mark). A venture of AI Azimara. Package and
+> service identifiers keep the `tracewarden` name.
 
 Decentralized AI-agent security intelligence: a Bittensor subnet where
 miners analyze agent execution traces and validators score them, wrapped by
 an enterprise product (API + web dashboard).
 
-> Status: pre-1.0 (`0.4.0`). Contracts, core scoring and the SDKs are in
+> Status: pre-1.0 (`0.4.7`). Contracts, core scoring and the SDKs are in
 > place; services are under active development. This README describes what
 > exists in the repository, not a roadmap.
 

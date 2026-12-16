@@ -647,7 +647,7 @@ wheels = [
 [[package]]
 name = "tracewarden-core"
 version = "0.1.0"
-source = { directory = "../../packages/python/tracewarden-core" }
+source = { editable = "../../packages/python/tracewarden-core" }
 dependencies = [
     { name = "pydantic" },
 ]
@@ -685,7 +685,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8" },
     { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
-    { name = "tracewarden-core", directory = "../../packages/python/tracewarden-core" },
+    { name = "tracewarden-core", editable = "../../packages/python/tracewarden-core" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30,<1" },
 ]
 provides-extras = ["test"]

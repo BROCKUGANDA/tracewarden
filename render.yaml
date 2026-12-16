@@ -28,7 +28,7 @@ services:
     runtime: python
     region: frankfurt
     plan: free
-    repo: https://github.com/BROCKUGANDA/tracewarden
+    repo: https://github.com/edulynklabs1/tracewarden
     branch: main
     rootDir: services/api
     buildCommand: pip install uv && uv sync --frozen --no-dev --extra postgres
@@ -75,12 +75,48 @@ services:
         sync: false
       - key: TRACEWARDEN_GAMMA_SERVICE_HOTKEY
         sync: false
+      # Adapter ingestion gateway -> trace-ingestion service (below). Both
+      # values must be set together (>=32-byte secret); unset disables the
+      # adapter path with an honest 503. URL is the ingestion service's
+      # Render origin (HTTPS required in production).
+      - key: TRACEWARDEN_TRACE_INGESTION_URL
+        sync: false
+      - key: TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET
+        sync: false
+      - key: TRACEWARDEN_TRACE_INGESTION_CA_BUNDLE
+        value: /etc/ssl/certs/ca-certificates.crt
+  # Private trace-normalization service used by the API adapter gateway.
+  # Storage is in-memory on the free plan, so artifacts are EPHEMERAL here:
+  # the API persists normalized traces in Postgres; this service only
+  # normalizes/redacts/quarantines. Use local storage + a persistent disk
+  # on a paid plan.
+  - type: web
+    name: tracewarden-ingestion
+    runtime: python
+    region: frankfurt
+    plan: free
+    repo: https://github.com/edulynklabs1/tracewarden
+    branch: main
+    rootDir: services/trace-ingestion
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    startCommand: uv run tracewarden-ingest serve --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: TW_INGESTION_STORAGE_BACKEND
+        value: memory
+      - key: TW_INGESTION_INTERNAL_AUTH_SECRET
+        sync: false # must match TRACEWARDEN_TRACE_INGESTION_INTERNAL_SECRET on the API (>=32 bytes)
+      - key: TW_INGESTION_REDIS_URL
+        fromService:
+          type: keyvalue
+          name: tracewarden-redis
+          property: connectionString
   - type: web
     name: tracewarden-web
     runtime: node
     region: frankfurt
     plan: free
-    repo: https://github.com/BROCKUGANDA/tracewarden
+    repo: https://github.com/edulynklabs1/tracewarden
     branch: main
     buildCommand: curl -fsSL https://bun.sh/install | bash && export PATH=$HOME/.bun/bin:$PATH && bun install --frozen-lockfile && bun run --filter @tracewarden/web build
     startCommand: export PATH=$HOME/.bun/bin:$PATH && bun run --filter @tracewarden/web start

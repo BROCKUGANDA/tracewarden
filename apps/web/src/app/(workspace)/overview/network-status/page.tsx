@@ -7,7 +7,7 @@ import { OfflineBanner } from "@/components/data/offline-banner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { StatusDot } from "@/components/ui/badge";
 import { LiveApiError, liveRequest } from "@/lib/live";
-import { metricSource } from "@/lib/api-source";
+import { metricSource, withStale } from "@/lib/api-source";
 import { useApiStatus } from "@/lib/use-api";
 import { utcStamp } from "@/lib/utils";
 
@@ -64,7 +64,7 @@ export default function NetworkStatusPage() {
       />
       <OfflineBanner />
       <div className="mb-4">
-        <SourceLabel source={metricSource(apiStatus, "/api/v1/subnet/overview")} />
+        <SourceLabel source={withStale(metricSource(apiStatus, "/api/v1/subnet/overview"), overview.dataUpdatedAt)} />
       </div>
 
       <Card className="mb-6">

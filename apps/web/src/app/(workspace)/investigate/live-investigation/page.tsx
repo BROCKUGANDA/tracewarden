@@ -68,6 +68,7 @@ export default function LiveInvestigationPage() {
     queryKey: ["traces", apiStatus?.mode, "live-investigation"],
     enabled: live,
     queryFn: () => liveRequest<TracePage>("/v1/traces?limit=50"),
+    refetchInterval: live ? 15_000 : false,
   });
   const rows = traces.data?.items ?? [];
   const selected = rows.find((t) => t.id === selectedId) ?? rows[0] ?? null;
@@ -169,7 +170,7 @@ export default function LiveInvestigationPage() {
             </Card>
           )}
           {trace ? (
-            <TraceWorkspace trace={trace} suspiciousIds={[]} isDemo={false} />
+            <TraceWorkspace trace={trace} suspiciousIds={[]} isDemo={false} traceRecordId={selected?.id} />
           ) : (
             !selected && (
               <Card>

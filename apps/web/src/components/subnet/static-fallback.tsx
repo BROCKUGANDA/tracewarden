@@ -1,7 +1,7 @@
 "use client";
 
-import { layoutNodes } from "./subnet-layout";
-import type { SubnetNeuron } from "./subnet-data";
+import { buildEdges, layoutNodes } from "./subnet-layout";
+import type { SubnetEdge, SubnetNeuron } from "./subnet-data";
 import { cn } from "@/lib/utils";
 
 const W = 640;
@@ -12,26 +12,19 @@ const H = 420;
  * projected to 2D, rendered as real focusable buttons. Used for reduced motion
  * and when WebGL is unavailable.
  */
-export function StaticSubnetFallback({ neurons, selectedId, onSelect }: { neurons: SubnetNeuron[]; selectedId: string | null; onSelect: (id: string) => void }) {
+export function StaticSubnetFallback({ neurons, selectedId, onSelect, weightEdges }: { neurons: SubnetNeuron[]; selectedId: string | null; onSelect: (id: string) => void; weightEdges?: SubnetEdge[] }) {
   const positions = layoutNodes(neurons);
+  const observerEdges = buildEdges(neurons, positions, weightEdges);
   const project = (p: [number, number, number]): [number, number] => {
     const scale = 46;
     return [W / 2 + p[0] * scale, H / 2 + p[2] * scale * 0.9 - p[1] * 14];
   };
 
-  const validators = neurons.filter((n) => n.role === "validator");
-  const edges = neurons
-    .filter((n) => n.role === "miner")
-    .flatMap((m) => {
-      const mp = positions.get(m.id);
-      if (!mp) return [];
-      return validators
-        .map((v) => ({ v, p: positions.get(v.id), d: positions.get(v.id) ? (mp[0] - (positions.get(v.id)?.[0] ?? 0)) ** 2 + (mp[2] - (positions.get(v.id)?.[2] ?? 0)) ** 2 : Infinity }))
-        .sort((a, b) => a.d - b.d)
-        .slice(0, 2)
-        .filter((x) => x.p)
-        .map((x) => ({ from: x.p as [number, number, number], to: mp }));
-    });
+  const edges = observerEdges.flatMap((e) => {
+    const from = positions.get(e.from);
+    const to = positions.get(e.to);
+    return from && to ? [{ from, to, source: e.source }] : [];
+  });
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" role="group" aria-label="Subnet neurons, static view">
@@ -39,7 +32,21 @@ export function StaticSubnetFallback({ neurons, selectedId, onSelect }: { neuron
         {edges.map((e, i) => {
           const [x1, y1] = project(e.from);
           const [x2, y2] = project(e.to);
-          return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(42,58,82,0.8)" strokeWidth={0.8} />;
+          const inferred = e.source === "inferred";
+          return (
+            <line
+              key={i}
+              x1={x1}
+              y1={y1}
+              x2={x2}
+              y2={y2}
+              stroke={inferred ? "rgba(241,185,91,0.75)" : "rgba(42,58,82,0.8)"}
+              strokeWidth={0.8}
+              strokeDasharray={inferred ? "4 3" : undefined}
+              data-inferred={inferred || undefined}
+              data-source={e.source}
+            />
+          );
         })}
       </g>
       {neurons.map((n) => {

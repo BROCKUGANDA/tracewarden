@@ -2,12 +2,25 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Command } from "lucide-react";
 import { allNavItems, canAccess } from "@/lib/nav";
-import { PROJECTS, MINERS } from "@/lib/api";
+import { liveRequest } from "@/lib/live";
 import { useUiStore } from "@/stores/ui";
 import { useSessionStore } from "@/stores/session";
 import { cn } from "@/lib/utils";
+
+interface LiveTraceHit {
+  id: string;
+  trace_id: string;
+  source_system: string;
+}
+
+interface LiveAgentHit {
+  id: string;
+  name: string;
+  slug: string;
+}
 
 interface Entry {
   id: string;
@@ -31,19 +44,46 @@ export function CommandPalette() {
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Live entity search (traces + agents) through the same-origin proxy.
+  // Runs only while the palette is open with a real session; failures
+  // simply yield no entity entries (navigation still works).
+  const traceHits = useQuery({
+    queryKey: ["palette-traces", query.trim().toLowerCase()],
+    enabled: open && !demoWorkspace && query.trim().length >= 2,
+    queryFn: () =>
+      liveRequest<{ items: LiveTraceHit[] }>(
+        `/v1/traces?limit=8&search=${encodeURIComponent(query.trim())}`,
+      ).catch(() => ({ items: [] as LiveTraceHit[] })),
+  });
+  const agentHits = useQuery({
+    queryKey: ["palette-agents"],
+    enabled: open && !demoWorkspace,
+    queryFn: () =>
+      liveRequest<{ items: LiveAgentHit[] }>("/v1/agents?limit=8").catch(() => ({
+        items: [] as LiveAgentHit[],
+      })),
+  });
+
   const entries = useMemo<Entry[]>(() => {
     const nav = allNavItems()
       .filter((i) => canAccess(role, i))
       .map((i) => ({ id: `nav:${i.href}`, label: i.title, hint: i.href, href: i.href, group: "Navigate" }));
-    // Fixture entities are searchable only in an explicit demo workspace.
-    const projects = demoWorkspace
-      ? PROJECTS.map((p) => ({ id: `prj:${p.id}`, label: p.name, hint: `${p.environment} · ${p.slug}`, href: "/organization/projects", group: "Projects" }))
-      : [];
-    const miners = demoWorkspace
-      ? MINERS.slice(0, 8).map((m) => ({ id: `miner:${m.id}`, label: m.displayName, hint: `uid ${m.uid} · ${m.region}`, href: `/network/miner-profiles?miner=${m.id}`, group: "Miners" }))
-      : [];
-    return [...nav, ...projects, ...miners];
-  }, [role, demoWorkspace]);
+    const traces = (traceHits.data?.items ?? []).map((t) => ({
+      id: `trace:${t.id}`,
+      label: t.trace_id,
+      hint: `${t.source_system} · trace`,
+      href: "/investigate/trace-explorer",
+      group: "Traces",
+    }));
+    const agents = (agentHits.data?.items ?? []).map((a) => ({
+      id: `agent:${a.id}`,
+      label: a.name,
+      hint: `${a.slug} · agent`,
+      href: "/organization/agents",
+      group: "Agents",
+    }));
+    return [...nav, ...traces, ...agents];
+  }, [role, traceHits.data, agentHits.data]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

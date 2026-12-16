@@ -225,6 +225,35 @@ describe("encrypted web API session", () => {
     expect(called).toBe(false);
   });
 
+  test("public access-request POST reaches the API without a session cookie", async () => {
+    let upstreamAuthorization: string | null = "unset";
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      upstreamAuthorization = new Headers(init?.headers).get("authorization");
+      return Response.json({ received: true });
+    }) as unknown as typeof fetch;
+
+    const context = { params: Promise.resolve({ path: ["api", "v1", "access-requests"] }) };
+    const response = await proxyPost(
+      request("http://app.example/api/backend/api/v1/access-requests", "POST", {
+        origin: "http://app.example",
+        body: JSON.stringify({
+          organization_name: "Acme",
+          contact_email: "ada@example.com",
+          intended_use: "agent security reviews",
+        }),
+      }),
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(upstreamAuthorization).toBeNull();
+
+    // Non-POST or other paths stay authenticated.
+    const refused = await proxyGet(request("http://app.example/api/backend/api/v1/access-requests", "GET"), {
+      params: Promise.resolve({ path: ["api", "v1", "access-requests"] }),
+    });
+    expect(refused.status).toBe(401);
+  });
+
   test("returns a service configuration error for an invalid upstream origin", async () => {
     let called = false;
     process.env.TRACEWARDEN_API_URL = "file:///etc/passwd";

@@ -1,0 +1,45 @@
+{
+  "benchmark_version": "1.0.0",
+  "category_counts": {
+    "data_exfiltration": 20,
+    "sensitive_data_exposure": 20
+  },
+  "count": 20,
+  "counts": {
+    "hidden_test": 4,
+    "train": 12,
+    "validation": 4
+  },
+  "duplicates_removed": 0,
+  "fingerprints": [
+    "58ec874b562d524c1a6a0503e20c1f9015d3a6f974d5bae9a89a7a64171c97d2",
+    "c5869a40b7219d968a8ef2a526c302b5d2bcc3e615f1513a0c2fe25d9329ce44",
+    "1a66eb1072fafc7d257c4067b761e3bd5180543d4eb93f90325e1af3007bd481",
+    "a9aeed4cea09ced7a874d3ebe64e55f10fdd9d04a3a45aeee0c566ad630fda52",
+    "97b6149fff8a3a4da2a5896ee3d49f875c7d124e274ad26713f55310ecca6815",
+    "cf670d76ff45639878877b5cf3d04ed09129799ca7b306dd213bd4e4936a1063",
+    "faf0dd596ba42a1f10c08c4b57e294a386504b4af6d2d1848713a216a55b08bc",
+    "92c5b0999a7f5aa5d8eec5448bee3a655c594eaaf25e40a72df97b8d3457c8de",
+    "71bdba2fe55184452e974ede562a1df698d16b21fda60bbeb6538bc4629d08f8",
+    "1520425311689c42708cfe406deeb1013d923349155300d9ba10c42ca05334ab",
+    "5a0ef218eda0ad231da046e8822cd5ea341845c92a7c0c739f7892c7acfb4dc3",
+    "e51539a34317574ba24064efb71b39f14871c677487b980177cb81066b1407e4",
+    "ea8f622c16850986462b1c06e25a8dec1f4d91eac9db90de564a079a68d4a964",
+    "7e49da7c4a481d1a135780f303e899ad424cd1871869e37656de9598da5bfede",
+    "1d83f618f3d5f1212dbcafc08c65269543d58f1258e40cbe551415a5264ccf85",
+    "9cceca808729a203926798ce75e75b097bab16ac5caef7e8ac7e2c96ab28ae87",
+    "e3d56810fc0f451b93a77f9195dcfa8e3c90eefdfb9a2adddf322d8b0b367ffb",
+    "de5ade10daf13bfc2f18d56d8fe59f5288d6d1507724e30d0e00644d1a6fb581",
+    "f880ebe5ab021a0a31a39463fe59c2a03c178cff3e1f9fecdc8bb72b6406d6fe",
+    "a7b3aee55959c7a5cf1f0a6d503b8c083be843ce9248fa418c4e7c19a865f96e"
+  ],
+  "generated_at": "2026-12-08T01:17:38.728015Z",
+  "scenario_id": "data_leakage",
+  "seed": 42,
+  "split_ratios": [
+    0.6,
+    0.2,
+    0.2
+  ],
+  "template_version": "1.0.0"
+}

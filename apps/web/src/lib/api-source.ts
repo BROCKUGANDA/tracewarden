@@ -146,6 +146,26 @@ export function sourceFor(status: ApiStatus | undefined): TracewardenApi | null 
   return null;
 }
 
+/** Age after which a live snapshot is labelled stale instead of live. */
+export const STALE_THRESHOLD_MS = 120_000;
+
+/**
+ * Downgrade a live source to "stale" when its last successful update is
+ * older than STALE_THRESHOLD_MS (or never arrived). Non-live modes pass
+ * through unchanged: simulated data is labelled simulated, not stale.
+ */
+export function withStale(
+  source: MetricSource,
+  updatedAtMs: number | undefined,
+  nowMs: number = Date.now(),
+): MetricSource {
+  if (source.mode !== "live") return source;
+  if (!updatedAtMs || nowMs - updatedAtMs > STALE_THRESHOLD_MS) {
+    return { ...source, mode: "stale" };
+  }
+  return source;
+}
+
 export function metricSource(status: ApiStatus | undefined, label: string): MetricSource {
   if (status?.source === "live") {
     return {

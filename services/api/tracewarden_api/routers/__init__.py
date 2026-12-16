@@ -3,6 +3,7 @@
 from tracewarden_api.routers import (
     access_requests,
     agents,
+    assistant,
     analytics,
     audit,
     billing,
@@ -12,6 +13,7 @@ from tracewarden_api.routers import (
     evaluations,
     findings,
     gamma,
+    graph,
     health,
     incidents,
     me,
@@ -20,6 +22,7 @@ from tracewarden_api.routers import (
     organizations,
     policies,
     projects,
+    public_transparency,
     remediation,
     reports,
     settings,
@@ -33,6 +36,7 @@ from tracewarden_api.routers import (
 # Access requests come first: its POST route is public (no tenant key), so
 # it must not be shadowed by any parameterized prefix above it.
 API_ROUTERS = (
+    public_transparency.router,
     access_requests.router,
     gamma.router,
     subnet.router,
@@ -46,6 +50,8 @@ API_ROUTERS = (
     environments.router,
     settings.router,
     remediation.router,
+    assistant.router,
+    graph.router,
     agents.router,
     analytics.router,
     reports.router,

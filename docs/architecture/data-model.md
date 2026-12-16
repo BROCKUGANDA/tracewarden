@@ -141,10 +141,13 @@ chain confirmations.
 
 ### Governance (`models/governance.py`)
 
-`incidents`, `policies`, `integrations`, `webhook_subscriptions`,
-`audit_records`, `usage_records`. Audit and usage tables are append-only by
-convention: audit rows are created with their action, usage rows are
-de-duplicated by (`tenant_id`, `event_key`).
+`incidents`, `policies`, `policy_versions`, `integrations`,
+`webhook_subscriptions`, `audit_records`, `usage_records`. Audit and usage
+tables are append-only by convention: audit rows are created with their
+action, usage rows are de-duplicated by (`tenant_id`, `event_key`).
+`policy_versions` stores immutable drafts of a policy's rules
+(`draft → published`, rollback repoints the published row and marks the
+previous one `rolled_back`), unique per (`policy_id`, `version`).
 
 ### Commercial (`models/commercial.py`)
 

@@ -28,15 +28,16 @@ describe("public pages", () => {
     expect(existsSync(join(APP, "page.tsx"))).toBe(false);
   });
 
-  test("invest page pins the chain-verified testnet identity", () => {
+  test("invest page pins the chain-verified devnet identity", () => {
     const src = readFileSync(join(APP, "(public)", "invest", "page.tsx"), "utf8");
-    expect(src).toContain("netuid");
-    expect(src).toContain("693");
+    expect(src).toContain("netuid 3");
+    expect(src).toContain("UID 276");
     expect(src).toContain("5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH");
-    // Honest-mode: testnet tokens must be described as valueless.
+    // Honest-mode: testnet tokens must be described as valueless, and no
+    // unverified testnet NetUID may be asserted.
     expect(src).toMatch(/no monetary value/);
-    // btcli commands must target the test network explicitly.
-    expect(src).toMatch(/-n test/);
+    expect(src).not.toContain("693");
+    expect(src).not.toContain("311");
   });
 
   test("faq page carries FAQPage JSON-LD", () => {
@@ -56,9 +57,10 @@ describe("public pages", () => {
 });
 
 describe("seo/aeo files", () => {
-  test("llms.txt exists and states netuid 311 with valueless-token honesty", () => {
+  test("llms.txt exists and states devnet netuid 3 with valueless-token honesty", () => {
     const txt = readFileSync(join(PUBLIC, "llms.txt"), "utf8");
-    expect(txt).toContain("netuid 311");
+    expect(txt).toContain("netuid 3");
+    expect(txt).not.toContain("netuid 311");
     expect(txt).toContain("no monetary value");
     // The SAMU ERC-20 representation on the Subtensor EVM, with its address.
     expect(txt).toContain("0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7");

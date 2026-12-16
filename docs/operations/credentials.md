@@ -19,6 +19,11 @@ real deployment).
 | TRACEWARDEN_RATE_LIMIT_PER_MINUTE | Per-credential/IP and authenticated per-tenant limit per minute; 0 disables | 600 | local memory adapter available; shared Redis needs deployment |
 | TRACEWARDEN_RATE_LIMIT_BACKEND | `memory` for standalone development or `redis` for shared counters | memory | production requires `redis` while rate limiting is enabled |
 | TRACEWARDEN_REDIS_URL | Redis connection URL for rate-limit counters | empty | Compose is configured for authenticated internal Redis; live service is not available on this host |
+| TRACEWARDEN_BENCHMARK_ROOT | Root for foundry-generated benchmark artifacts (per-tenant subdirs) | benchmarks-generated | available |
+| TRACEWARDEN_ASSISTANT_MODEL_URL / TRACEWARDEN_ASSISTANT_MODEL_KEY / TRACEWARDEN_ASSISTANT_MODEL_NAME | Optional OpenAI-compatible model for the Warden Assistant; empty URL selects the deterministic local adapter | empty / empty / default | local adapter available without credentials |
+| TRACEWARDEN_EVIDENCE_SHARED_SECRET | Internal HMAC secret for the evidence-verification service (env name on that service) | empty (verify endpoints refuse 401) | deployment |
+| TRACEWARDEN_VALIDATOR_INTERVAL_S | Seconds between validator loop rounds | 600 | available |
+| TRACEWARDEN_MINER_PUBLIC_IP | Public IP published by serve_miner.sh / serve_axon | empty (required) | operator host only |
 | TRACEWARDEN_REDIS_CONNECT_TIMEOUT_SECONDS / TRACEWARDEN_REDIS_SOCKET_TIMEOUT_SECONDS | Bounded Redis connect and operation timeouts | 1 second each | configured; live failure behavior remains unverified here |
 | TRACEWARDEN_MAX_REQUEST_BODY_BYTES | Maximum API request body, including streamed bodies | 10485760 (10 MiB) | available; configure ingress or reverse proxy to the same or a smaller limit |
 | TRACEWARDEN_WEBHOOK_SIGNING_SECRET | HMAC secret for payment webhooks | local dev placeholder | must be set in production |

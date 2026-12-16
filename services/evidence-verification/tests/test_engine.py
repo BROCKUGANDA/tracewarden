@@ -2,12 +2,49 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
+import time
+import uuid
+
 from conftest import make_event, make_finding, make_response, make_trace
 from fastapi.testclient import TestClient
+from tracewarden_core.evidence import verify_response as core_verify_response
 
 from tracewarden_evidence.app import create_app
 from tracewarden_evidence.engine import VerificationEngine
 from tracewarden_evidence.verdicts import CHECKS_VERSION, VERIFICATION_SCHEMA_VERSION
+
+_SECRET = "test-evidence-secret"
+
+
+def _signed_headers(method: str, path: str, body: bytes) -> dict[str, str]:
+    timestamp = str(int(time.time()))
+    nonce = uuid.uuid4().hex
+    canonical = "\n".join(
+        (
+            "tracewarden-internal-request-v1",
+            method.upper(),
+            path,
+            "tenant-1",
+            timestamp,
+            nonce,
+            hashlib.sha256(body).hexdigest(),
+        )
+    ).encode()
+    signature = hmac.new(_SECRET.encode(), canonical, hashlib.sha256).hexdigest()
+    return {
+        "X-Tracewarden-Tenant": "tenant-1",
+        "X-Tracewarden-Timestamp": timestamp,
+        "X-Tracewarden-Nonce": nonce,
+        "X-Tracewarden-Signature": signature,
+        "Content-Type": "application/json",
+    }
+
+
+def _client() -> TestClient:
+    return TestClient(create_app(shared_secret=_SECRET))
 
 
 def _trace():
@@ -58,29 +95,55 @@ def test_response_with_no_findings_is_unsupported():
 
 
 def test_api_verify_roundtrip():
-    client = TestClient(create_app())
+    client = _client()
     payload = {"trace": _trace().model_dump(mode="json"), "response": make_response([make_finding()]).model_dump(mode="json")}
-    response = client.post("/api/v1/verify", json=payload)
+    body = json.dumps(payload).encode()
+    response = client.post(
+        "/api/v1/verify", content=body, headers=_signed_headers("POST", "/api/v1/verify", body)
+    )
     assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["verdict"]["response_id"] == "resp-1"
-    assert body["verdict"]["verification_schema_version"] == VERIFICATION_SCHEMA_VERSION
-    assert "provenance" in body["verdict"]
+    decoded = response.json()
+    assert decoded["verdict"]["response_id"] == "resp-1"
+    assert decoded["verdict"]["verification_schema_version"] == VERIFICATION_SCHEMA_VERSION
+    assert "provenance" in decoded["verdict"]
 
 
 def test_api_health_and_checks():
-    client = TestClient(create_app())
+    client = _client()
     assert client.get("/health").json()["status"] == "ok"
-    checks = client.get("/api/v1/checks").json()
+    checks = client.get(
+        "/api/v1/checks", headers=_signed_headers("GET", "/api/v1/checks", b"")
+    ).json()
     assert {"event_reference", "duplicate_finding", "classification_consistency"} <= {c["id"] for c in checks}
 
 
+def test_api_requires_internal_auth():
+    client = _client()
+    assert client.get("/api/v1/checks").status_code == 401
+    assert client.post("/api/v1/verify", json={}).status_code == 401
+
+
 def test_api_rejects_malformed_request():
-    client = TestClient(create_app())
-    assert client.post("/api/v1/verify", json={"trace": {}}).status_code == 422
+    client = _client()
+    body = json.dumps({"trace": {}}).encode()
+    response = client.post(
+        "/api/v1/verify", content=body, headers=_signed_headers("POST", "/api/v1/verify", body)
+    )
+    assert response.status_code == 422
+
+
+def test_engine_verdict_matches_core_on_fabricated_refs():
+    """Canonical equivalence: engine status/score == core verify_response."""
+    trace = _trace()
+    response = make_response([make_finding(evidence=[{"event_id": "evt-fabricated", "relationship": "observed", "supporting": True}])])
+    core = core_verify_response(response.model_copy(deep=True), trace)
+    verdict = VerificationEngine().verify_response(trace, response)
+    assert verdict.findings[0].status == core.findings[0].status
+    assert verdict.findings[0].score == round(core.findings[0].credit, 4)
+    assert verdict.score == round(core.score, 4)
 
 
 def test_openapi_documents_verify_endpoint():
-    schema = create_app().openapi()
+    schema = create_app(shared_secret=_SECRET).openapi()
     assert "/api/v1/verify" in schema["paths"]
-    assert "VerifyRequest" in schema["components"]["schemas"]
+    assert "VerifyResponse" in schema["components"]["schemas"]

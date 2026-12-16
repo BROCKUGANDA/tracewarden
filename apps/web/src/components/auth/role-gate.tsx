@@ -29,8 +29,8 @@ export function RoleGate({ children }: { children: React.ReactNode }) {
       <ShieldX className="h-8 w-8 text-[color:var(--semantic-critical)]" aria-hidden />
       <h2 className="font-display text-lg">Restricted area</h2>
       <p className="max-w-md text-[12px] text-muted">
-        Your role (<span className="font-mono">{role}</span>) cannot open this page. Switch role in
-        Settings → Network Configuration, or ask an administrator for access.
+        Your role (<span className="font-mono">{role}</span>) cannot open this page. Your role is
+        assigned by the API credential you signed in with; ask an administrator for access.
       </p>
       <Button asChild variant="secondary">
         <Link href="/overview/command-center">Return to Command Center</Link>

@@ -7,7 +7,7 @@ import { Box, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LiveApiError, liveRequest } from "@/lib/live";
-import { metricSource } from "@/lib/api-source";
+import { metricSource, withStale } from "@/lib/api-source";
 import { useApiStatus } from "@/lib/use-api";
 import { shortKey, utcStamp } from "@/lib/utils";
 import { useSelectedNode } from "@/stores/subnet";
@@ -94,7 +94,7 @@ export function SubnetExplorerView() {
   const showCanvas = webgl === true && !reducedMotion;
   const validatorCount = neurons.filter((n) => n.role === "validator").length;
   const minerCount = neurons.filter((n) => n.role === "miner").length;
-  const source = metricSource(apiStatus, "/api/v1/subnet/nodes");
+  const source = withStale(metricSource(apiStatus, "/api/v1/subnet/nodes"), nodes.dataUpdatedAt);
   const anyError = overview.isError || nodes.isError || weights.isError;
 
   return (
@@ -160,7 +160,7 @@ export function SubnetExplorerView() {
                 <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
               </div>
             ) : (
-              <StaticSubnetFallback neurons={neurons} selectedId={selectedId} onSelect={select} />
+              <StaticSubnetFallback neurons={neurons} selectedId={selectedId} onSelect={select} weightEdges={weightEdges} />
             )}
           </div>
           <div className="flex flex-wrap items-center gap-4 border-t border-hairline px-3 py-2 text-[10.5px] text-muted">
@@ -178,8 +178,25 @@ export function SubnetExplorerView() {
             </span>
             <span className="ml-auto font-mono">{source.label}</span>
           </div>
+          <p className="border-t border-hairline px-3 py-1.5 text-[10.5px] text-muted" role="note">
+            {weightEdges.length > 0
+              ? "Edges are drawn from on-chain validator weights."
+              : "Inferred — no on-chain weights recorded; dashed/amber edges link miners to their nearest validators for grouping only."}
+          </p>
         </div>
-        <NodeDetailPanel node={selected} onClose={() => select(null)} />
+        <NodeDetailPanel
+          node={selected}
+          onClose={() => select(null)}
+          edgeSource={
+            !selected
+              ? null
+              : weightEdges.some((e) => e.from === selected.id || e.to === selected.id)
+                ? "chain"
+                : weightEdges.length > 0
+                  ? "none"
+                  : "inferred"
+          }
+        />
       </div>
 
       <Card>

@@ -12,8 +12,17 @@ from tracewarden_core.models import (
     VerificationStatus,
     Verdict,
 )
-from tracewarden_core.evidence import EvidenceVerification, verify_response
-from tracewarden_core.scoring import composite_score
+from tracewarden_core.evidence import CHECKS_VERSION, EvidenceVerification, verify_response
+from tracewarden_core.scoring import (
+    calibration_component,
+    composite_score,
+    detection_score,
+    false_positive_component,
+    false_positive_score,
+    has_fabricated_refs,
+    latency_reliability_score,
+    response_fingerprint,
+)
 from tracewarden_core.weights import normalize_weights
 
 __all__ = [
@@ -27,9 +36,17 @@ __all__ = [
     "composite_score",
     "VerificationStatus",
     "Verdict",
+    "CHECKS_VERSION",
     "EvidenceVerification",
     "verify_response",
     "composite_score",
+    "detection_score",
+    "calibration_component",
+    "false_positive_component",
+    "false_positive_score",
+    "has_fabricated_refs",
+    "latency_reliability_score",
+    "response_fingerprint",
     "score_response",
     "expected_calibration_error",
     "brier_score",

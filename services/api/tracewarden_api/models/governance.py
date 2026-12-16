@@ -52,6 +52,25 @@ class Policy(IdMixin, TimestampMixin, TenantScopedMixin, Base):
     rules: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
 
 
+class PolicyVersion(IdMixin, TimestampMixin, TenantScopedMixin, Base):
+    """One immutable draft of a policy's rules; publish/rollback repoints status."""
+
+    __tablename__ = "policy_versions"
+    __table_args__ = (
+        UniqueConstraint("policy_id", "version", name="uq_policy_versions_policy_version"),
+    )
+
+    policy_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("policies.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    body: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
 class Integration(IdMixin, TimestampMixin, TenantScopedMixin, Base):
     __tablename__ = "integrations"
     __table_args__ = (UniqueConstraint("tenant_id", "kind", "slug", name="uq_integrations_tenant_kind_slug"),)

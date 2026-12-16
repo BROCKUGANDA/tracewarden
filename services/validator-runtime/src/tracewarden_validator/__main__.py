@@ -16,6 +16,7 @@ import argparse
 import asyncio
 import json
 import os
+import signal
 import sys
 from pathlib import Path
 
@@ -178,9 +179,72 @@ def _print_chain_status(network: str, netuid: int) -> int:
     return 0
 
 
+async def _run_loop(
+    runtime: ValidatorRuntime,
+    cases: list[BenchmarkCase],
+    *,
+    submit: bool,
+    interval_s: float,
+    max_rounds: int | None = None,
+    stop_event: asyncio.Event | None = None,
+) -> int:
+    """Repeat rounds until stopped; weight submission stays interval-gated
+    inside ``ValidatorRuntime.submit_weights`` (chain tempo). Each round
+    emits one structured JSON log line. SIGTERM sets ``stop_event`` in
+    ``main`` so the loop exits between rounds (or during the sleep)."""
+    if stop_event is None:
+        stop_event = asyncio.Event()
+    round_no = 0
+    while not stop_event.is_set():
+        round_no += 1
+        rounds = [await runtime.run_round(case) for case in cases]
+        aggregates = runtime.aggregate(rounds)
+        submission = runtime.submit_weights(aggregates) if submit and aggregates else None
+        print(
+            json.dumps(
+                {
+                    "event": "validator.round",
+                    "round": round_no,
+                    "cases": len(cases),
+                    "miners": len(aggregates),
+                    "composites": {
+                        a.hotkey: a.effective_score for a in aggregates
+                    },
+                    "submission_tx": submission.tx_hash if submission else None,
+                    "submission_block": submission.block if submission else None,
+                    "refused_reason": (
+                        "interval_gate" if submit and aggregates and submission is None else None
+                    ),
+                },
+                sort_keys=True,
+            ),
+            flush=True,
+        )
+        if max_rounds is not None and round_no >= max_rounds:
+            break
+        if stop_event.is_set():
+            break
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=interval_s)
+        except asyncio.TimeoutError:
+            continue
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tracewarden-validator")
     parser.add_argument("--status", action="store_true", help="read-only subnet status as JSON")
+    parser.add_argument(
+        "--loop",
+        action="store_true",
+        help="repeat rounds every --interval-s seconds until SIGTERM (env TRACEWARDEN_VALIDATOR_LOOP=1)",
+    )
+    parser.add_argument(
+        "--interval-s",
+        type=float,
+        default=float(os.environ.get("TRACEWARDEN_VALIDATOR_INTERVAL_S", "600") or 600),
+        help="seconds between loop rounds (env TRACEWARDEN_VALIDATOR_INTERVAL_S)",
+    )
     parser.add_argument("--benchmark", type=Path, help="JSONL benchmark cases")
     parser.add_argument("--miners", type=Path, help="miner endpoints + secrets")
     parser.add_argument("--records", type=Path, default=Path(".tracewarden/records"))
@@ -245,7 +309,8 @@ def main(argv: list[str] | None = None) -> int:
         if unmatched:
             print(
                 f"warning: {len(unmatched)} metagraph miner(s) have no secret in "
-                f"{args.miners}: {', '.join(unmatched[:5])}{' ...' if len(unmatched) > 5 else ''}",
+                f"{args.miners} and will be attempted via http_auth: "
+                f"{', '.join(unmatched[:5])}{' ...' if len(unmatched) > 5 else ''}",
                 file=sys.stderr,
             )
     print(f"chain={args.network} netuid={args.netuid}")
@@ -264,6 +329,46 @@ def main(argv: list[str] | None = None) -> int:
         secrets=secrets,
         store=RecordStore(args.records),
     )
+
+    loop_enabled = args.loop or os.environ.get("TRACEWARDEN_VALIDATOR_LOOP", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    if loop_enabled:
+        if args.submit and not args.no_submit and args.network.strip().lower() != "local":
+            expected = f"SUBMIT WEIGHTS {args.network.strip()} {args.netuid}"
+            try:
+                supplied = input(f"Type '{expected}' to confirm looping weight submission: ")
+            except EOFError:
+                supplied = ""
+            if supplied != expected:
+                print("looping weight submission cancelled; nothing was submitted", file=sys.stderr)
+                return 2
+        stop_event = asyncio.Event()
+
+        def _on_signal(*_args: object) -> None:
+            stop_event.set()
+
+        try:
+            signal.signal(signal.SIGTERM, _on_signal)
+            signal.signal(signal.SIGINT, _on_signal)
+        except (ValueError, OSError):
+            pass  # not the main thread (tests): the sleep timeout still bounds exit
+
+        async def _loop_main() -> int:
+            return await _run_loop(
+                runtime,
+                cases,
+                submit=bool(args.submit and not args.no_submit),
+                interval_s=max(0.0, args.interval_s),
+                stop_event=stop_event,
+            )
+
+        try:
+            return asyncio.run(_loop_main())
+        except KeyboardInterrupt:
+            return 0
 
     async def _run():
         rounds = [await runtime.run_round(case) for case in cases]

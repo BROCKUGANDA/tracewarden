@@ -417,7 +417,7 @@ def run(args: argparse.Namespace) -> int:
         runtime = ValidatorRuntime(
             config=config,
             chain=chain,
-            dispatcher=ChallengeDispatcher(max_concurrency=8),
+            dispatcher=ChallengeDispatcher(max_concurrency=8, signer_hotkey=VALIDATOR_HOTKEY),
             secrets={miner.hotkey: VALIDATOR_SECRET for miner in fleet.miners},
             store=RecordStore(out_dir / "records"),
         )
@@ -449,7 +449,7 @@ def run(args: argparse.Namespace) -> int:
     try:
         BittensorChainClient(network="local", wallet_hotkey="demo-validator").submit_weights(NETUID, normalized)
         bittensor_attempt = {"status": "submitted", "reason": None}
-    except (NotImplementedError, BittensorChainError) as exc:
+    except (NotImplementedError, BittensorChainError, ValueError) as exc:
         bittensor_attempt = {"status": "unavailable", "reason": str(exc)}
         warnings.append("Bittensor chain submission unavailable; LocalChainClient result is simulated.")
 

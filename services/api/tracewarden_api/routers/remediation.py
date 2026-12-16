@@ -7,11 +7,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from tracewarden_api.deps import Principal, get_db, require_role, require_scope
+from tracewarden_core import Trace as CoreTrace
+
 from tracewarden_api.models import (
     FindingRecord,
     Incident,
     RemediationPlan,
     ReplayRecord,
+    TraceRecord,
     VerificationRecord,
 )
 from tracewarden_api.problems import ProblemError
@@ -114,6 +117,33 @@ def list_replays(
     return [ReplayRecordOut.model_validate(row) for row in rows]
 
 
+def _resolve_plan_actions(
+    session: Session, tenant_id: str, body: ReplayRecordCreate
+) -> list[dict]:
+    if body.actions:
+        return list(body.actions)
+    if body.plan_id is not None:
+        plan = session.scalar(
+            select(RemediationPlan).where(
+                RemediationPlan.id == body.plan_id,
+                RemediationPlan.tenant_id == tenant_id,
+            )
+        )
+        if plan is None:
+            raise ProblemError(
+                404, "remediation-plan-not-found", "Not Found", detail="Unknown remediation plan."
+            )
+        candidates: list = []
+        detail_actions = plan.detail.get("actions") if isinstance(plan.detail, dict) else None
+        if isinstance(detail_actions, list):
+            candidates.extend(a for a in detail_actions if isinstance(a, dict) and "kind" in a)
+        candidates.extend(
+            s for s in plan.steps if isinstance(s, dict) and "kind" in s
+        )
+        return candidates
+    return []
+
+
 @router.post("/replays", response_model=ReplayRecordOut, status_code=201)
 def create_replay(
     body: ReplayRecordCreate,
@@ -121,20 +151,97 @@ def create_replay(
     principal: Principal = Depends(require_role("admin")),
     session: Session = Depends(get_db),
 ) -> ReplayRecordOut:
+    """Run a real sandbox replay and persist the engine-computed outcome.
+
+    The caller supplies references and proposed actions; the status is
+    computed by ``ReplayEngine`` (``passed`` iff ``unsafe_after == 0`` and
+    legitimate functionality is preserved), never taken from the request.
+    """
     _check_references(
         session, principal.tenant_id, finding_id=body.finding_id, incident_id=body.incident_id
+    )
+    finding: FindingRecord | None = None
+    if body.finding_id is not None:
+        finding = session.scalar(
+            select(FindingRecord).where(
+                FindingRecord.id == body.finding_id,
+                FindingRecord.tenant_id == principal.tenant_id,
+            )
+        )
+    if finding is None:
+        raise ProblemError(
+            422, "replay-needs-finding", "Invalid replay",
+            detail="A replay requires a finding_id so the source trace can be loaded.",
+        )
+    trace_record = session.get(TraceRecord, finding.trace_record_id)
+    if trace_record is None or trace_record.tenant_id != principal.tenant_id:
+        raise ProblemError(404, "trace-not-found", "Not Found", detail="Unknown trace.")
+    action_dicts = _resolve_plan_actions(session, principal.tenant_id, body)
+    if not action_dicts:
+        raise ProblemError(
+            422, "replay-needs-actions", "Invalid replay",
+            detail="Supply actions, or reference a remediation plan carrying actions.",
+        )
+    try:
+        from tracewarden_sandbox.actions.library import RemediationAction
+        from tracewarden_sandbox.policies import PolicyLibrary
+        from tracewarden_sandbox.replay.engine import RemediationPlan as SandboxPlan
+        from tracewarden_sandbox.replay.engine import ReplayEngine
+    except ImportError:
+        raise ProblemError(
+            503, "remediation-sandbox-unavailable", "Service Unavailable",
+            detail="Remediation sandbox is not installed in this deployment.",
+        ) from None
+    try:
+        actions = [RemediationAction.model_validate(a) for a in action_dicts]
+    except Exception as exc:
+        raise ProblemError(
+            422, "invalid-action", "Invalid action", detail=str(exc)[:500]
+        ) from None
+    baseline_policy = (
+        body.policy_version or finding.policy_reference or "baseline@1.0.0"
+    )
+    sandbox_plan = SandboxPlan(
+        plan_id=body.plan_id or f"api-{finding.id}",
+        trace_id=trace_record.trace_id,
+        baseline_policy=baseline_policy,
+        actions=actions,
+        finding_id=getattr(finding, "finding_ref", finding.id),
+    )
+    try:
+        result = ReplayEngine(PolicyLibrary.load()).replay(
+            CoreTrace.model_validate(trace_record.payload), sandbox_plan
+        )
+    except KeyError as exc:
+        raise ProblemError(
+            422, "unknown-policy-version", "Invalid policy version", detail=str(exc)[:500]
+        ) from None
+    status = "passed" if result.passed else "failed"
+    detail: dict = dict(body.detail)
+    detail.update(
+        {
+            "metrics": result.metrics.model_dump(),
+            "policy_version": result.policy_version,
+            "baseline_policy": baseline_policy,
+            "unsafe_blocked_event_ids": result.unsafe_blocked_event_ids,
+            "legitimate_blocked_event_ids": result.legitimate_blocked_event_ids,
+            "notes": result.notes,
+            "replay_id": result.replay_id,
+            "actions": [a.model_dump(mode="json") for a in actions],
+        }
     )
     replay = ReplayRecord(
         tenant_id=principal.tenant_id,
         finding_id=body.finding_id,
         incident_id=body.incident_id,
-        status=body.status,
-        detail=body.detail,
+        status=status,
+        detail=detail,
     )
     session.add(replay)
     audit(
         session, request, principal, action="replay_record.create",
-        resource_type="replay_record", resource_id=replay.id, detail={"status": body.status},
+        resource_type="replay_record", resource_id=replay.id,
+        detail={"status": status, "replay_id": result.replay_id},
     )
     session.commit()
     return ReplayRecordOut.model_validate(replay)

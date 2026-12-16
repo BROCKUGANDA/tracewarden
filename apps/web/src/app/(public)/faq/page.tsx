@@ -16,11 +16,11 @@ const FAQS = [
   },
   {
     q: "Which subnet and network is SAMURAI deployed on?",
-    a: "The SAMURAI subnet runs on the Bittensor test network as subnet netuid 693, created and owned by TRACEWARDEN (owner hotkey 5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH, registered at block 8615555; neuron UID 0). You can verify this yourself with: btcli subnets show 693 -n test",
+    a: "The SAMURAI subnet pipeline is proven on Bittensor devnet as netuid 3 (TRACEWARDEN hotkey 5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH registered as neuron UID 276, registration tx 2045821-0007; weights tx 2045927-0006). A testnet NetUID registration is pending verification - stake only against a NetUID you have verified on the target network.",
   },
   {
     q: "How do I stake in SAMURAI?",
-    a: "Staking swaps your TAO into the subnet's alpha token at the pool price; your alpha then earns a share of emissions distributed by the incentive mechanism. On the testnet: btcli stake add --netuid 693 --amount-tao 0.1 --wallet YOUR_WALLET -n test. Quote the swap first with btcli stake quote-add. Full step-by-step instructions are on the Stake in SAMURAI page.",
+    a: "Staking swaps your TAO into the subnet's alpha token at the pool price; your alpha then earns a share of emissions distributed by the incentive mechanism. Quote first with btcli stake quote-add, then btcli stake add --netuid <NETUID> --amount-tao 0.1 --wallet YOUR_WALLET -n <NETWORK> against a verified NetUID. Full step-by-step instructions are on the Stake in SAMURAI page.",
   },
   {
     q: "Is testnet stake worth anything?",
@@ -48,7 +48,7 @@ const FAQS = [
   },
   {
     q: "Does TRACEWARDEN have a smart-contract address?",
-    a: "Yes. TRACEWARDEN publishes a fixed-supply ERC-20 (SAMU, 1,000,000,000 units) on the Subtensor EVM at 0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7 (testnet chain ID 945, RPC https://test.chain.opentensor.ai, deployment tx 0xb019e35b7baa5efeedad51ccd71aeb697901a88094f56628aaf89409a55fdd71). The subnet's native identity on the Substrate layer remains the netuid (693 on testnet) and hotkey SS58 address above. SAMU is an interoperability representation - it is not subnet alpha and confers no claim on emissions. Only interact with this exact address; be wary of any other token or contract claiming to be SAMU or TRACEWARDEN.",
+    a: "Yes. TRACEWARDEN publishes a fixed-supply ERC-20 (SAMU, 1,000,000,000 units) on the Subtensor EVM at 0x4a9b3ac30ce2d7da963010cdb6a2d55e58d14bf7 (testnet chain ID 945, RPC https://test.chain.opentensor.ai, deployment tx 0xb019e35b7baa5efeedad51ccd71aeb697901a88094f56628aaf89409a55fdd71). The subnet's native identity on the Substrate layer remains the netuid and hotkey SS58 address (devnet proof: netuid 3, UID 276). SAMU is an interoperability representation - it is not subnet alpha and confers no claim on emissions. Only interact with this exact address; be wary of any other token or contract claiming to be SAMU or TRACEWARDEN.",
   },
   {
     q: "What data does the platform collect?",

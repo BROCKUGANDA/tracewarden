@@ -6,9 +6,15 @@ import { cn } from "@/lib/utils";
 /** Always-visible provenance for a number: source, mode and observation window. */
 export function SourceLabel({ source, className }: { source: MetricSource; className?: string }) {
   const label =
-    source.mode === "simulated" ? "Simulated" : source.mode === "unavailable" ? "Unavailable" : "Live";
-  const tone =
     source.mode === "simulated"
+      ? "Simulated"
+      : source.mode === "unavailable"
+        ? "Unavailable"
+        : source.mode === "stale"
+          ? "Stale"
+          : "Live";
+  const tone =
+    source.mode === "simulated" || source.mode === "stale"
       ? "border-[color:var(--semantic-medium)]/40 text-[color:var(--semantic-medium)]"
       : source.mode === "unavailable"
         ? "border-[color:var(--semantic-critical)]/40 text-[color:var(--semantic-critical)]"

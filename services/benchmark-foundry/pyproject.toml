@@ -15,7 +15,7 @@ test = ["pytest>=8"]
 foundry = "foundry.__main__:main"
 
 [tool.uv.sources]
-tracewarden-core = { path = "../../packages/python/tracewarden-core" }
+tracewarden-core = { path = "../../packages/python/tracewarden-core", editable = true }
 
 [build-system]
 requires = ["hatchling"]

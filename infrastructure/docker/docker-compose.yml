@@ -156,13 +156,26 @@ services:
     build:
       context: ../..
       dockerfile: infrastructure/docker/validator.Dockerfile
+    # ENTRYPOINT already passes --loop; supply case/miner inputs via env.
+    command:
+      - --benchmark
+      - ${TRACEWARDEN_BENCHMARK:-/app/benchmarks/cases.jsonl}
+      - --miners
+      - ${TRACEWARDEN_MINERS:-/app/miners.json}
+      - --records
+      - /app/records
     environment:
       <<: *app-env
       TRACEWARDEN_WALLET_NAME: ${TRACEWARDEN_WALLET_NAME:-validator}
       TRACEWARDEN_HOTKEY_NAME: ${TRACEWARDEN_HOTKEY_NAME:-default}
       TRACEWARDEN_NETWORK: ${TRACEWARDEN_NETWORK:-local}
       TRACEWARDEN_NETUID: ${TRACEWARDEN_NETUID:-1}
-    volumes: ["${TRACEWARDEN_WALLET_DIR:-~/.bittensor/wallets}:/wallets:ro"]
+      TRACEWARDEN_VALIDATOR_INTERVAL_S: ${TRACEWARDEN_VALIDATOR_INTERVAL_S:-600}
+    volumes:
+      # The SDK reads $HOME/.bittensor/wallets - mount there, not /wallets.
+      - "${TRACEWARDEN_WALLET_DIR:-~/.bittensor/wallets}:/root/.bittensor/wallets:ro"
+      - "${TRACEWARDEN_BENCHMARK_DIR:-./benchmarks}:/app/benchmarks:ro"
+      - "${TRACEWARDEN_MINERS_FILE:-./miners.json}:/app/miners.json:ro"
     depends_on: ["api", "miner-1", "miner-2"]
 
   # --- observability --------------------------------------------------

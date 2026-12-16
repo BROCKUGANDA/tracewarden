@@ -69,6 +69,98 @@ const EXAMPLE_WEIGHTED = Object.entries(EXAMPLE_COMPONENTS).reduce(
   0,
 );
 
+interface DemoRunRanking {
+  rank: number;
+  persona_id: string;
+  mean_composite: number;
+  effective_score: number;
+  suspicion_flags: string[];
+}
+
+interface DemoRun {
+  meta: { generated_at: string; scenario: { scenario: string; seed: number } };
+  ranking: DemoRunRanking[];
+  weights: { total_u16: number };
+  chain: { simulated: boolean; client: string; submission: { tx_hash: string; block: number } };
+}
+
+/**
+ * Recorded run artifact (scripts/demo/out/demo-run.json, copied to
+ * public/demo/demo-run.json at generation time). Numbers come from that
+ * file — a real local run through MinerService → ResponseEvaluator →
+ * normalize_weights → LocalChainClient — and are labelled simulated
+ * because the chain client is local, never presented as live.
+ */
+function RecordedDemoRun() {
+  const run = useQuery({
+    queryKey: ["signature-demo-run"],
+    queryFn: async () => {
+      const res = await fetch("/demo/demo-run.json", { credentials: "same-origin" });
+      if (!res.ok) throw new Error(`demo artifact unavailable (${res.status})`);
+      return (await res.json()) as DemoRun;
+    },
+  });
+  const data = run.data;
+  return (
+    <Card className="mb-4">
+      <CardHeader>
+        <div>
+          <CardTitle>Recorded signature demo run</CardTitle>
+          <CardDescription>
+            Five miner personas scored by the real validator pipeline in a local run
+            (LocalChainClient). Epsilon, which fabricates evidence references, ranks last
+            with a suspicion flag.
+          </CardDescription>
+        </div>
+        <Badge className="border-[color:var(--semantic-medium)]/40 text-[color:var(--semantic-medium)]">
+          <Info className="h-2.5 w-2.5" aria-hidden /> simulated chain
+        </Badge>
+      </CardHeader>
+      <CardContent>
+        {run.isPending ? (
+          <p className="text-[12px] text-muted">Loading recorded run…</p>
+        ) : run.isError || !data ? (
+          <p className="text-[12px] text-muted" role="status">
+            No recorded demo artifact is bundled with this build.
+          </p>
+        ) : (
+          <>
+            <p className="mb-2 font-mono text-[10.5px] text-muted">
+              scenario {data.meta.scenario.scenario} · seed {data.meta.scenario.seed} · generated{" "}
+              {utcStamp(data.meta.generated_at)} · weights total {data.weights.total_u16} u16 · tx{" "}
+              {data.chain.submission.tx_hash} (local, simulated)
+            </p>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Rank</TableHead>
+                  <TableHead>Persona</TableHead>
+                  <TableHead className="text-right">Mean composite</TableHead>
+                  <TableHead className="text-right">Effective score</TableHead>
+                  <TableHead>Suspicion flags</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.ranking.map((r) => (
+                  <TableRow key={r.persona_id}>
+                    <TableCell className="tabular">{r.rank}</TableCell>
+                    <TableCell className="font-medium">{r.persona_id}</TableCell>
+                    <TableCell className="text-right tabular">{r.mean_composite.toFixed(4)}</TableCell>
+                    <TableCell className="text-right tabular">{r.effective_score.toFixed(4)}</TableCell>
+                    <TableCell className="font-mono text-[11px]">
+                      {r.suspicion_flags.length > 0 ? r.suspicion_flags.join(", ") : "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function SignatureDemoPage() {
   const apiStatus = useApiStatus();
   const live = apiStatus?.source === "live";
@@ -92,7 +184,7 @@ export default function SignatureDemoPage() {
       <PageHeader
         eyebrow="Research"
         title="Signature Demo"
-        description="How a miner response is verified and scored, illustrated on a labelled synthetic example, next to the real traces this workspace has ingested. No chain transaction is performed or simulated here."
+        description="How a miner response is verified and scored: a labelled synthetic worked example, a recorded local demo run (simulated chain, labelled as such), and the real traces this workspace has ingested."
       />
       <OfflineBanner />
 
@@ -150,6 +242,8 @@ export default function SignatureDemoPage() {
           </p>
         </CardContent>
       </Card>
+
+      <RecordedDemoRun />
 
       <Card>
         <CardHeader>

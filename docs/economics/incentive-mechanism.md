@@ -87,3 +87,25 @@ mechanism; TRACEWARDEN does not invent emission numbers.
 - Whether duplicate-response detection should be a scored component or a
   hard gate.
 - Collusion detection across miners sharing responses.
+
+## Concentration simulation (2026-12-16)
+
+Runnable artefact: `scripts/demo/incentive_sim.py` (stdlib only, seeded).
+Model: 100 miners draw quality ~ Beta(8, 3); a colluding fraction copies
+the best miner's response and takes the shipped duplicate-response
+suspicion penalty (0.5x, applied once in `ResponseEvaluator`); rewards are
+proportional to effective score. Output (seed=42):
+
+```text
+collusion_fraction  reward_gini  top5_share
+0.0                 0.1058       0.0659
+0.1                 0.1185       0.0685
+0.3                 0.1318       0.0721
+```
+
+Reading: under this detection assumption, copying is self-defeating —
+colluders earn half the leader's score, so concentration rises only
+slightly with collusion fraction. The simulation sweeps concentration
+only; it does not promise returns, predict emissions, or model adaptive
+attackers who evade duplicate detection. Re-run with:
+`python scripts/demo/incentive_sim.py --seed 42`.

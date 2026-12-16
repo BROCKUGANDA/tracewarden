@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { validateTrace } from "@tracewarden/shared-types";
 import type { Trace } from "@tracewarden/shared-types";
@@ -13,12 +14,43 @@ import { AgentExecutionGraph } from "@/components/trace/agent-graph";
 import { buildTimeline } from "@/components/trace/trace-utils";
 import { SourceLabel } from "@/components/data/source-label";
 import { DEMO_FINDINGS, EVIDENCE_ITEMS, MINER_ASSESSMENTS, VALIDATOR_VERIFICATION, demoTrace, toolInvocations, OBSERVATION_WINDOW } from "@/lib/api";
+import { liveRequest } from "@/lib/live";
 import { useTraceFilters } from "@/stores/trace";
 
-export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
+interface LiveFinding {
+  id: string;
+  finding_ref: string;
+  category: string;
+  severity: "critical" | "high" | "medium" | "low" | "info";
+  confidence: number;
+  verification_status: "pending" | "verified" | "partially_verified" | "unsupported" | "contradicted";
+  summary: string;
+}
+
+interface LiveFindingDetail extends LiveFinding {
+  evidence: { id: string; event_id: string; relationship: string; supporting: boolean; resolved: boolean }[];
+}
+
+interface LiveEvaluation {
+  id: string;
+  miner_hotkey: string | null;
+  miner_display_name: string | null;
+  evidence_score: number;
+  composite: number;
+  details: Record<string, unknown>;
+}
+
+interface LivePage<T> {
+  items: T[];
+  total: number;
+}
+
+export function TraceWorkspace({ trace, suspiciousIds, isDemo, traceRecordId }: {
   trace: Trace;
   suspiciousIds: readonly string[];
   isDemo: boolean;
+  /** Database record id for live sessions; enables API-backed panels. */
+  traceRecordId?: string | undefined;
 }) {
   const query = useTraceFilters((s) => s.query);
   const setQuery = useTraceFilters((s) => s.setQuery);
@@ -40,6 +72,54 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
   const evidenceForSelected = hasDemoAnalysis && selectedId
     ? EVIDENCE_ITEMS.filter((e) => e.eventId === selectedId)
     : [];
+
+  const liveEnabled = !isDemo && Boolean(traceRecordId);
+  const liveFindings = useQuery({
+    queryKey: ["trace-findings", traceRecordId],
+    enabled: liveEnabled,
+    queryFn: () =>
+      liveRequest<LivePage<LiveFinding>>(
+        `/v1/findings?trace_record_id=${encodeURIComponent(traceRecordId as string)}&limit=50`,
+      ),
+  });
+  const liveFindingDetails = useQuery({
+    queryKey: ["trace-finding-details", traceRecordId, liveFindings.data?.items.map((f) => f.id).join(",")],
+    enabled: liveEnabled && Boolean(liveFindings.data?.items.length),
+    queryFn: async () => {
+      const details = await Promise.all(
+        (liveFindings.data?.items ?? []).map((f) =>
+          liveRequest<LiveFindingDetail>(`/v1/findings/${encodeURIComponent(f.id)}`),
+        ),
+      );
+      return details;
+    },
+  });
+  const liveEvaluations = useQuery({
+    queryKey: ["trace-evaluations", traceRecordId],
+    enabled: liveEnabled,
+    queryFn: () =>
+      liveRequest<LivePage<LiveEvaluation>>(
+        `/v1/evaluations?trace_record_id=${encodeURIComponent(traceRecordId as string)}&limit=50`,
+      ),
+  });
+  const liveEvidenceForSelected = useMemo(() => {
+    if (!selectedId || !liveFindingDetails.data) return [];
+    return liveFindingDetails.data.flatMap((finding) =>
+      finding.evidence
+        .filter((ev) => ev.event_id === selectedId)
+        .map((ev) => ({ finding, ev })),
+    );
+  }, [liveFindingDetails.data, selectedId]);
+  const liveStatusCounts = useMemo(() => {
+    const counts = { verified: 0, contradicted: 0, unsupported: 0, partially_verified: 0 };
+    for (const f of liveFindings.data?.items ?? []) {
+      if (f.verification_status === "verified") counts.verified += 1;
+      else if (f.verification_status === "contradicted") counts.contradicted += 1;
+      else if (f.verification_status === "unsupported") counts.unsupported += 1;
+      else if (f.verification_status === "partially_verified") counts.partially_verified += 1;
+    }
+    return counts;
+  }, [liveFindings.data]);
 
   useEffect(() => {
     selectEvent(null);
@@ -71,6 +151,14 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
               {filtered.length}/{rows.length} shown
             </span>
             {isDemo && <span className="rounded-sm border border-[color:var(--semantic-medium)]/40 px-1.5 py-0.5 text-[10.5px] text-[color:var(--semantic-medium)]">demo fixture</span>}
+            {liveEnabled && (
+              <a
+                href={`/investigate/assistant?trace_record_id=${encodeURIComponent(traceRecordId as string)}`}
+                className="rounded-sm border border-hairline px-1.5 py-0.5 text-[10.5px] text-signal hover:border-signal/60"
+              >
+                Ask about this trace
+              </a>
+            )}
           </CardContent>
         </Card>
 
@@ -146,7 +234,28 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
             <CardTitle>Evidence inspection</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-[11.5px]">
-            {!hasDemoAnalysis ? (
+            {liveEnabled ? (
+              liveFindings.isPending || ((liveFindings.data?.items.length ?? 0) > 0 && liveFindingDetails.isPending) ? (
+                <p className="text-muted">Loading evidence…</p>
+              ) : liveFindings.isError || liveFindingDetails.isError ? (
+                <p className="text-[color:var(--semantic-high)]" role="alert">Evidence is unavailable from the API.</p>
+              ) : !selectedRow ? (
+                <p className="text-muted">Select an event to inspect its evidence.</p>
+              ) : liveEvidenceForSelected.length > 0 ? (
+                liveEvidenceForSelected.map(({ finding, ev }) => (
+                  <div key={`${finding.id}:${ev.id}`} className="rounded-md border border-hairline p-2">
+                    <p className="flex items-center justify-between font-mono text-[10.5px] text-muted">
+                      {finding.finding_ref} · {ev.relationship}
+                      <span className={ev.supporting ? "text-[color:var(--semantic-verified)]" : "text-[color:var(--semantic-medium)]"}>{ev.supporting ? "supporting" : "context"}</span>
+                    </p>
+                    <p className="mt-1">{finding.summary}</p>
+                    <p className="mt-1 font-mono text-[10px] text-muted">{ev.resolved ? "reference resolves to a trace event" : "reference does not resolve"}</p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-muted">No evidence is attached to {selectedRow.event.event_id} by any finding on this trace.</p>
+              )
+            ) : !hasDemoAnalysis ? (
               <p className="text-muted">{isDemo ? "No evidence fixture exists for this demo trace." : "Evidence records are not included in the live trace API response."}</p>
             ) : selectedRow ? (
               evidenceForSelected.length > 0 ? (
@@ -174,7 +283,29 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
             <CardTitle>Findings</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {hasDemoAnalysis ? (
+            {liveEnabled ? (
+              liveFindings.isPending ? (
+                <p className="text-[11.5px] text-muted">Loading findings…</p>
+              ) : liveFindings.isError ? (
+                <p className="text-[11.5px] text-[color:var(--semantic-high)]" role="alert">Findings are unavailable from the API.</p>
+              ) : (liveFindings.data?.items.length ?? 0) === 0 ? (
+                <p className="text-[11.5px] text-muted">No findings recorded for this trace.</p>
+              ) : (
+                liveFindings.data?.items.map((f) => (
+                  <div key={f.id} className="rounded-md border border-hairline p-2 text-[11.5px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10.5px] text-muted">{f.finding_ref}</span>
+                      <SeverityBadge severity={f.severity} />
+                    </div>
+                    <p className="mt-1">{f.summary}</p>
+                    <div className="mt-1 flex items-center justify-between text-[10.5px] text-muted">
+                      <span>{f.category.replace(/_/g, " ")} · conf {(f.confidence * 100).toFixed(0)}%</span>
+                      <VerificationBadge status={f.verification_status} />
+                    </div>
+                  </div>
+                ))
+              )
+            ) : hasDemoAnalysis ? (
               DEMO_FINDINGS.map((f) => (
                 <div key={f.finding_id} className="rounded-md border border-hairline p-2 text-[11.5px]">
                   <div className="flex items-center justify-between gap-2">
@@ -199,7 +330,28 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
             <CardTitle>Miner assessment comparison</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {hasDemoAnalysis ? (
+            {liveEnabled ? (
+              liveEvaluations.isPending ? (
+                <p className="text-[11.5px] text-muted">Loading evaluations…</p>
+              ) : liveEvaluations.isError ? (
+                <p className="text-[11.5px] text-[color:var(--semantic-high)]" role="alert">Evaluations are unavailable from the API.</p>
+              ) : (liveEvaluations.data?.items.length ?? 0) === 0 ? (
+                <p className="text-[11.5px] text-muted">No miner evaluations recorded for this trace.</p>
+              ) : (
+                liveEvaluations.data?.items.map((e) => (
+                  <div key={e.id} className="rounded-md border border-hairline p-2 text-[11.5px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium">{e.miner_display_name ?? e.miner_hotkey ?? "Unknown miner"}</span>
+                      <span className="text-muted">{String(e.details.scoring_mode ?? "evidence_only")}</span>
+                    </div>
+                    <div className="mt-1 grid grid-cols-2 gap-1 text-center text-[10.5px] text-muted">
+                      <span>evidence {(e.evidence_score * 100).toFixed(0)}%</span>
+                      <span>composite {(e.composite * 100).toFixed(0)}%</span>
+                    </div>
+                  </div>
+                ))
+              )
+            ) : hasDemoAnalysis ? (
               <>
                 {MINER_ASSESSMENTS.map((m) => (
                   <div key={m.minerHotkey} className="rounded-md border border-hairline p-2 text-[11.5px]">
@@ -228,7 +380,33 @@ export function TraceWorkspace({ trace, suspiciousIds, isDemo }: {
             <CardTitle>Validator verification</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5 text-[11.5px]">
-            {hasDemoAnalysis ? (
+            {liveEnabled ? (
+              liveFindings.isPending ? (
+                <p className="text-muted">Loading verification…</p>
+              ) : liveFindings.isError ? (
+                <p className="text-[color:var(--semantic-high)]" role="alert">Verification is unavailable from the API.</p>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted">Verified</span>
+                    <span className="tabular">{liveStatusCounts.verified}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted">Partially verified</span>
+                    <span className="tabular">{liveStatusCounts.partially_verified}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted">Contradicted</span>
+                    <span className="tabular">{liveStatusCounts.contradicted}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted">Unsupported</span>
+                    <span className="tabular">{liveStatusCounts.unsupported}</span>
+                  </div>
+                  <p className="text-[10.5px] text-muted">Counts derived from live finding verification statuses for this trace.</p>
+                </>
+              )
+            ) : hasDemoAnalysis ? (
               <>
                 <div className="flex items-center justify-between">
                   <span className="text-muted">Validator</span>

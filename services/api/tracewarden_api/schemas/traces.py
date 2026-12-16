@@ -160,6 +160,18 @@ class PolicyCreate(BaseModel):
     rules: dict[str, Any] = Field(default_factory=dict)
 
 
+class PolicyVersionCreate(BaseModel):
+    body: dict[str, Any] = Field(default_factory=dict)
+
+
+class PolicyVersionOut(TimestampedModel):
+    policy_id: str
+    version: int
+    body: dict[str, Any]
+    status: str
+    created_by_user_id: str | None
+
+
 class IncidentOut(TimestampedModel):
     incident_ref: str
     title: str

@@ -30,7 +30,7 @@ export { demoBenignTrace, demoSuspiciousEventIds, demoTrace };
 /* Provenance                                                          */
 /* ------------------------------------------------------------------ */
 
-export type DataMode = "simulated" | "live" | "unavailable";
+export type DataMode = "simulated" | "live" | "unavailable" | "stale";
 
 export interface MetricSource {
   /** Human readable source, e.g. "tracewarden-api/subnet/overview". */
@@ -57,10 +57,14 @@ export interface Metric {
   spark: number[];
 }
 
-export const OBSERVATION_WINDOW = {
-  from: "2026-12-01T00:00:00.000Z",
-  to: "2026-12-08T00:00:00.000Z",
-} as const;
+/** Trailing observation window (last 30 days), computed at module load. */
+export const OBSERVATION_WINDOW = (() => {
+  const to = Date.now();
+  return {
+    from: new Date(to - 30 * 24 * 60 * 60 * 1000).toISOString(),
+    to: new Date(to).toISOString(),
+  } as const;
+})();
 
 const SIM_SOURCE = (label: string): MetricSource => ({
   label: `${label} (simulated)`,

@@ -65,9 +65,8 @@ export function Topbar() {
           <span>Search or jump…</span>
           <kbd className="ml-4 rounded border border-hairline px-1.5 py-0.5 font-mono text-[10px]">{shortcut}</kbd>
         </button>
-        <Link href="/overview/activity-feed" className="relative rounded-md p-2 text-muted hover:bg-obsidian-800/60 hover:text-[color:var(--wc-text-primary)]" aria-label="Notifications, 3 unread">
+        <Link href="/overview/activity-feed" className="relative rounded-md p-2 text-muted hover:bg-obsidian-800/60 hover:text-[color:var(--wc-text-primary)]" aria-label="Activity feed" title="Activity feed">
           <Bell className="h-4 w-4" aria-hidden />
-          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[color:var(--semantic-critical)]" aria-hidden />
         </Link>
 
         <DropdownMenu>

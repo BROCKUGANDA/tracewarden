@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "TRACEWARDEN — SAMURAI subnet services (netuid 693, testnet)",
+    "title": "TRACEWARDEN — SAMURAI subnet services (devnet proof: netuid 3)",
     "version": "1.0.0",
-    "description": "Gamma-paid agent-security intelligence services on Bittensor testnet subnet 693. Customers mint gamma by burning alpha-693 (btcli gamma mint), spend it at the owner hotkey 5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH, and call these operations. SAMU tokens are bought/sold for native TAO at the fixed-rate SamuSwap contract on the Subtensor EVM (chain 945)."
+    "description": "Gamma-paid agent-security intelligence services on Bittensor (devnet proof: netuid 3; gamma operations target the verified service NetUID). Customers mint gamma by burning subnet alpha (btcli gamma mint), spend it at the owner hotkey 5GuRswcCUpJGSvaGQu9hhpBm9HEcJDHzXKJY5Xv4ehQhHKHH, and call these operations. SAMU tokens are bought/sold for native TAO at the fixed-rate SamuSwap contract on the Subtensor EVM (chain 945)."
   },
   "servers": [{ "url": "https://tracewarden.aiazimara.com" }],
   "paths": {
@@ -11,7 +11,7 @@
       "post": {
         "operationId": "analysis.run",
         "summary": "Run evidence-grounded trace analysis (gamma-paid)",
-        "description": "Spend gamma at the service hotkey on subnet 693 (btcli gamma spend), then POST a trace + miner response for verified analysis. Gamma spend is credited on-chain (gamma-spent query).",
+        "description": "Spend gamma at the service hotkey on the verified service subnet (btcli gamma spend), then POST a trace + miner response for verified analysis. Gamma spend is credited on-chain (gamma-spent query).",
         "requestBody": {
           "required": true,
           "content": {

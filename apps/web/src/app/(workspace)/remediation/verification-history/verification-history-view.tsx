@@ -10,6 +10,7 @@ import { Badge, VerificationBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FindingPicker, IncidentPicker } from "@/components/data/entity-pickers";
 import { LiveApiError, liveRequest } from "@/lib/live";
 import { metricSource } from "@/lib/api-source";
 import { useApiStatus } from "@/lib/use-api";
@@ -131,24 +132,8 @@ export function VerificationHistoryView() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <Label htmlFor="verification-finding">Finding ID (optional)</Label>
-              <Input
-                id="verification-finding"
-                value={findingId}
-                onChange={(e) => setFindingId(e.target.value)}
-                placeholder="finding UUID"
-              />
-            </div>
-            <div>
-              <Label htmlFor="verification-incident">Incident ID (optional)</Label>
-              <Input
-                id="verification-incident"
-                value={incidentId}
-                onChange={(e) => setIncidentId(e.target.value)}
-                placeholder="incident UUID"
-              />
-            </div>
+            <FindingPicker id="verification-finding" value={findingId} onChange={setFindingId} />
+            <IncidentPicker id="verification-incident" value={incidentId} onChange={setIncidentId} />
             <div>
               <Label htmlFor="verification-status">Status</Label>
               <Select

@@ -83,10 +83,13 @@ class ValidatorRuntime:
             )
             return result
 
+        # Every metagraph miner is a target. Miners with a shared secret use
+        # HMAC; the rest rely on the dispatcher's http_auth signer (and fail
+        # with an explicit "no credentials" outcome when neither is set,
+        # instead of being silently skipped).
         targets = [
-            DispatchTarget(hotkey=m.hotkey, base_url=m.base_url, secret=self.secrets[m.hotkey])
+            DispatchTarget(hotkey=m.hotkey, base_url=m.base_url, secret=self.secrets.get(m.hotkey))
             for m in snapshot.miners
-            if m.hotkey in self.secrets
         ]
         if not targets:
             return result

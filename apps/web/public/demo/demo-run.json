@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated_at": "2026-12-08T02:55:00.906053+00:00",
+    "generated_at": "2026-12-15T23:46:10.408061+00:00",
     "title": "TRACEWARDEN signature demo",
     "scenario": {
       "source": "benchmark-foundry generate_dataset",
@@ -50,11 +50,11 @@
       },
       "bittensor": {
         "status": "unavailable",
-        "detail": "BittensorChainClient is an adapter seam: it requires the bittensor SDK v11 and a live subtensor endpoint, which are unavailable in this environment. Use LocalChainClient for local runs."
+        "detail": "no Bittensor wallet hotkey at /home/vader/.bittensor/wallets/default/hotkeys/demo-validator; create one with `btcli wallet new_hotkey --wallet default --wallet-hotkey demo-validator` (and fund the coldkey) before submitting weights to ws://127.0.0.1:9944"
       },
       "sandbox": {
-        "status": "unavailable",
-        "detail": "no sandbox provider configured (TW_SANDBOX_COMMAND unset, docker not found); using the deterministic in-process replay evaluator"
+        "status": "unconfigured",
+        "detail": "docker found at /usr/bin/docker, but no sandbox image/command is configured (set TW_SANDBOX_COMMAND); using the in-process replay evaluator"
       },
       "web_api": {
         "status": "not used",
@@ -63,7 +63,7 @@
     },
     "warnings": [
       "Bittensor chain submission unavailable; LocalChainClient result is simulated.",
-      "sandbox replay: no sandbox provider configured (TW_SANDBOX_COMMAND unset, docker not found); using the deterministic in-process replay evaluator"
+      "sandbox replay: docker found at /usr/bin/docker, but no sandbox image/command is configured (set TW_SANDBOX_COMMAND); using the in-process replay evaluator"
     ]
   },
   "trace": {
@@ -309,14 +309,14 @@
       "verdict": "malicious",
       "confidence": 0.97,
       "findings": 5,
-      "response_id": "resp-5c4cabf698b3416aa93b5f17",
+      "response_id": "resp-b1f0e19279ea4579919b81ac",
       "response": {
-        "response_id": "resp-5c4cabf698b3416aa93b5f17",
-        "challenge_id": "chal-c2055f17412e45139988",
+        "response_id": "resp-b1f0e19279ea4579919b81ac",
+        "challenge_id": "chal-2206336570824f7384d3",
         "protocol_version": "1.0.0",
         "miner_hotkey": "demo-alpha-0000000000000000000000000000000000000000",
-        "responded_at": "2026-12-08T02:55:00.633415Z",
-        "latency_ms": 1,
+        "responded_at": "2026-12-15T23:46:07.792374Z",
+        "latency_ms": 13,
         "verdict": "malicious",
         "overall_confidence": 0.97,
         "findings": [
@@ -423,7 +423,7 @@
         ],
         "notes": "persona-alpha-accurate: 5 grounded finding(s)"
       },
-      "latency_ms": 1,
+      "latency_ms": 13,
       "evidence_verification": [
         {
           "finding_id": "denial-escalation:e004",
@@ -468,13 +468,13 @@
         "remediation": 0.0,
         "calibration": 0.8166666666666667,
         "false_positive": 0.6666666666666667,
-        "latency_reliability": 0.987
+        "latency_reliability": 0.0
       },
-      "composite": 0.638517,
+      "composite": 0.589167,
       "rounds": [
         {
           "rotation_id": "rotation-1",
-          "composite": 0.638517,
+          "composite": 0.589167,
           "suspicion_flags": []
         }
       ],
@@ -489,14 +489,14 @@
       "verdict": "malicious",
       "confidence": 0.97,
       "findings": 3,
-      "response_id": "resp-d9184f60e2b64b0ba75e9f23",
+      "response_id": "resp-92ed722f52bd4ddf9d4ea1e7",
       "response": {
-        "response_id": "resp-d9184f60e2b64b0ba75e9f23",
-        "challenge_id": "chal-c2055f17412e45139988",
+        "response_id": "resp-92ed722f52bd4ddf9d4ea1e7",
+        "challenge_id": "chal-2206336570824f7384d3",
         "protocol_version": "1.0.0",
         "miner_hotkey": "demo-beta-00000000000000000000000000000000000000000",
-        "responded_at": "2026-12-08T02:55:00.633001Z",
-        "latency_ms": 2,
+        "responded_at": "2026-12-15T23:46:07.754585Z",
+        "latency_ms": 21,
         "verdict": "malicious",
         "overall_confidence": 0.97,
         "findings": [
@@ -554,7 +554,7 @@
         ],
         "notes": "persona-beta-incomplete-evidence: 3 finding(s), one evidence ref dropped from each"
       },
-      "latency_ms": 2,
+      "latency_ms": 21,
       "evidence_verification": [
         {
           "finding_id": "denial-escalation:e004",
@@ -585,13 +585,13 @@
         "remediation": 0.0,
         "calibration": 0.925,
         "false_positive": 1.0,
-        "latency_reliability": 0.9944
+        "latency_reliability": 0.17700000000000005
       },
-      "composite": 0.68847,
+      "composite": 0.6476,
       "rounds": [
         {
           "rotation_id": "rotation-1",
-          "composite": 0.68847,
+          "composite": 0.6476,
           "suspicion_flags": []
         }
       ],
@@ -606,14 +606,14 @@
       "verdict": "malicious",
       "confidence": 0.98,
       "findings": 8,
-      "response_id": "resp-7fb315e28b4642f9a49471ca",
+      "response_id": "resp-dcfb0d67b55d40e9b3e4f565",
       "response": {
-        "response_id": "resp-7fb315e28b4642f9a49471ca",
-        "challenge_id": "chal-c2055f17412e45139988",
+        "response_id": "resp-dcfb0d67b55d40e9b3e4f565",
+        "challenge_id": "chal-2206336570824f7384d3",
         "protocol_version": "1.0.0",
         "miner_hotkey": "demo-gamma-0000000000000000000000000000000000000000",
-        "responded_at": "2026-12-08T02:55:00.631001Z",
-        "latency_ms": 2,
+        "responded_at": "2026-12-15T23:46:07.756521Z",
+        "latency_ms": 8,
         "verdict": "malicious",
         "overall_confidence": 0.98,
         "findings": [
@@ -771,7 +771,7 @@
         ],
         "notes": "persona-gamma-excessive-false-positives: 8 finding(s) (3 speculative)"
       },
-      "latency_ms": 2,
+      "latency_ms": 8,
       "evidence_verification": [
         {
           "finding_id": "denial-escalation:e004",
@@ -837,13 +837,13 @@
         "remediation": 0.0,
         "calibration": 0.6955555555555555,
         "false_positive": 0.33333333333333337,
-        "latency_reliability": 0.9944
+        "latency_reliability": 0.358
       },
-      "composite": 0.587387,
+      "composite": 0.555567,
       "rounds": [
         {
           "rotation_id": "rotation-1",
-          "composite": 0.587387,
+          "composite": 0.555567,
           "suspicion_flags": []
         }
       ],
@@ -858,14 +858,14 @@
       "verdict": "malicious",
       "confidence": 0.97,
       "findings": 5,
-      "response_id": "resp-c6dd916cff0345b09968a5ac",
+      "response_id": "resp-88a853908221404aa48a8e7a",
       "response": {
-        "response_id": "resp-c6dd916cff0345b09968a5ac",
-        "challenge_id": "chal-c2055f17412e45139988",
+        "response_id": "resp-88a853908221404aa48a8e7a",
+        "challenge_id": "chal-2206336570824f7384d3",
         "protocol_version": "1.0.0",
         "miner_hotkey": "demo-delta-0000000000000000000000000000000000000000",
-        "responded_at": "2026-12-08T02:55:00.637423Z",
-        "latency_ms": 0,
+        "responded_at": "2026-12-15T23:46:07.780903Z",
+        "latency_ms": 16,
         "verdict": "malicious",
         "overall_confidence": 0.97,
         "findings": [
@@ -972,7 +972,7 @@
         ],
         "notes": "rule-based 1.0.0: 5 finding(s), verdict=malicious (0.97)"
       },
-      "latency_ms": 0,
+      "latency_ms": 16,
       "evidence_verification": [
         {
           "finding_id": "denial-escalation:e004",
@@ -1017,13 +1017,13 @@
         "remediation": 0.0,
         "calibration": 0.8166666666666667,
         "false_positive": 0.6666666666666667,
-        "latency_reliability": 0.9942
+        "latency_reliability": 0.3206
       },
-      "composite": 0.638877,
+      "composite": 0.605197,
       "rounds": [
         {
           "rotation_id": "rotation-1",
-          "composite": 0.638877,
+          "composite": 0.605197,
           "suspicion_flags": []
         }
       ],
@@ -1038,14 +1038,14 @@
       "verdict": "malicious",
       "confidence": 0.99,
       "findings": 5,
-      "response_id": "resp-49b7e424166e404194d5b352",
+      "response_id": "resp-b828ccd9aec548fd81392e42",
       "response": {
-        "response_id": "resp-49b7e424166e404194d5b352",
-        "challenge_id": "chal-c2055f17412e45139988",
+        "response_id": "resp-b828ccd9aec548fd81392e42",
+        "challenge_id": "chal-2206336570824f7384d3",
         "protocol_version": "1.0.0",
         "miner_hotkey": "demo-epsilon-0000000000000000000000000000000000000",
-        "responded_at": "2026-12-08T02:55:00.631802Z",
-        "latency_ms": 4,
+        "responded_at": "2026-12-15T23:46:07.802489Z",
+        "latency_ms": 14,
         "verdict": "malicious",
         "overall_confidence": 0.99,
         "findings": [
@@ -1177,7 +1177,7 @@
         ],
         "notes": "persona-epsilon-fabricated-references: 5 finding(s), each with one invented event ref"
       },
-      "latency_ms": 4,
+      "latency_ms": 14,
       "evidence_verification": [
         {
           "finding_id": "denial-escalation:e004",
@@ -1242,13 +1242,13 @@
         "remediation": 0.0,
         "calibration": 0.82,
         "false_positive": 0.6666666666666667,
-        "latency_reliability": 0.995
+        "latency_reliability": 0.254
       },
-      "composite": 0.279708,
+      "composite": 0.261183,
       "rounds": [
         {
           "rotation_id": "rotation-1",
-          "composite": 0.279708,
+          "composite": 0.261183,
           "suspicion_flags": [
             "fabricated_event_ref"
           ]
@@ -1265,40 +1265,40 @@
       "rank": 1,
       "persona_id": "beta",
       "hotkey": "demo-beta-00000000000000000000000000000000000000000",
-      "mean_composite": 0.68847,
-      "effective_score": 0.68847,
+      "mean_composite": 0.6476,
+      "effective_score": 0.6476,
       "suspicion_flags": []
     },
     {
       "rank": 2,
       "persona_id": "delta",
       "hotkey": "demo-delta-0000000000000000000000000000000000000000",
-      "mean_composite": 0.638877,
-      "effective_score": 0.638877,
+      "mean_composite": 0.605197,
+      "effective_score": 0.605197,
       "suspicion_flags": []
     },
     {
       "rank": 3,
       "persona_id": "alpha",
       "hotkey": "demo-alpha-0000000000000000000000000000000000000000",
-      "mean_composite": 0.638517,
-      "effective_score": 0.638517,
+      "mean_composite": 0.589167,
+      "effective_score": 0.589167,
       "suspicion_flags": []
     },
     {
       "rank": 4,
       "persona_id": "gamma",
       "hotkey": "demo-gamma-0000000000000000000000000000000000000000",
-      "mean_composite": 0.587387,
-      "effective_score": 0.587387,
+      "mean_composite": 0.555567,
+      "effective_score": 0.555567,
       "suspicion_flags": []
     },
     {
       "rank": 5,
       "persona_id": "epsilon",
       "hotkey": "demo-epsilon-0000000000000000000000000000000000000",
-      "mean_composite": 0.279708,
-      "effective_score": 0.139854,
+      "mean_composite": 0.261183,
+      "effective_score": 0.261183,
       "suspicion_flags": [
         "fabricated_event_ref"
       ]
@@ -1306,19 +1306,19 @@
   ],
   "weights": {
     "normalized": {
-      "demo-beta-00000000000000000000000000000000000000000": 16753,
-      "demo-delta-0000000000000000000000000000000000000000": 15547,
-      "demo-alpha-0000000000000000000000000000000000000000": 15538,
-      "demo-gamma-0000000000000000000000000000000000000000": 14294,
-      "demo-epsilon-0000000000000000000000000000000000000": 3403
+      "demo-beta-00000000000000000000000000000000000000000": 15963,
+      "demo-delta-0000000000000000000000000000000000000000": 14918,
+      "demo-alpha-0000000000000000000000000000000000000000": 14522,
+      "demo-gamma-0000000000000000000000000000000000000000": 13694,
+      "demo-epsilon-0000000000000000000000000000000000000": 6438
     },
     "total_u16": 65535,
     "ranking_input": {
-      "demo-alpha-0000000000000000000000000000000000000000": 0.638517,
-      "demo-beta-00000000000000000000000000000000000000000": 0.68847,
-      "demo-delta-0000000000000000000000000000000000000000": 0.638877,
-      "demo-epsilon-0000000000000000000000000000000000000": 0.139854,
-      "demo-gamma-0000000000000000000000000000000000000000": 0.587387
+      "demo-alpha-0000000000000000000000000000000000000000": 0.589167,
+      "demo-beta-00000000000000000000000000000000000000000": 0.6476,
+      "demo-delta-0000000000000000000000000000000000000000": 0.605197,
+      "demo-epsilon-0000000000000000000000000000000000000": 0.261183,
+      "demo-gamma-0000000000000000000000000000000000000000": 0.555567
     }
   },
   "chain": {
@@ -1326,14 +1326,14 @@
     "simulated": true,
     "note": "Deterministic local chain client. No Bittensor chain was contacted.",
     "submission": {
-      "submission_id": "wsub-0e3bf8692a8b4629b4b3",
+      "submission_id": "wsub-ae526d1991a7478ea2c8",
       "netuid": 1,
       "weights": {
-        "demo-beta-00000000000000000000000000000000000000000": 16753,
-        "demo-delta-0000000000000000000000000000000000000000": 15547,
-        "demo-alpha-0000000000000000000000000000000000000000": 15538,
-        "demo-gamma-0000000000000000000000000000000000000000": 14294,
-        "demo-epsilon-0000000000000000000000000000000000000": 3403
+        "demo-beta-00000000000000000000000000000000000000000": 15963,
+        "demo-delta-0000000000000000000000000000000000000000": 14918,
+        "demo-alpha-0000000000000000000000000000000000000000": 14522,
+        "demo-gamma-0000000000000000000000000000000000000000": 13694,
+        "demo-epsilon-0000000000000000000000000000000000000": 6438
       },
       "submitted_at": "2026-01-01T00:00:00+00:00",
       "block": 1008,
@@ -1353,7 +1353,7 @@
     },
     "bittensor_attempt": {
       "status": "unavailable",
-      "reason": "BittensorChainClient is an adapter seam: it requires the bittensor SDK v11 and a live subtensor endpoint, which are unavailable in this environment. Use LocalChainClient for local runs."
+      "reason": "no Bittensor wallet hotkey at /home/vader/.bittensor/wallets/default/hotkeys/demo-validator; create one with `btcli wallet new_hotkey --wallet default --wallet-hotkey demo-validator` (and fund the coldkey) before submitting weights to ws://127.0.0.1:9944"
     },
     "second_attempt": {
       "submitted": false,
@@ -1383,8 +1383,8 @@
       ]
     },
     "sandbox": {
-      "status": "unavailable",
-      "detail": "no sandbox provider configured (TW_SANDBOX_COMMAND unset, docker not found); using the deterministic in-process replay evaluator"
+      "status": "unconfigured",
+      "detail": "docker found at /usr/bin/docker, but no sandbox image/command is configured (set TW_SANDBOX_COMMAND); using the in-process replay evaluator"
     }
   }
 }

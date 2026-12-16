@@ -6,12 +6,13 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from tracewarden_core.evidence import CHECKS_VERSION
 from tracewarden_core.models import VerificationStatus
 
 #: Bump when the verdict object shape changes (breaking consumers).
 VERIFICATION_SCHEMA_VERSION = "1.0.0"
-#: Bump when the check set or any check's behaviour changes.
-CHECKS_VERSION = "1.1.0"
+#: Canonical check-set version lives in tracewarden-core (single source).
+__all_checks_version__ = CHECKS_VERSION
 
 
 class CheckOutcome(BaseModel):

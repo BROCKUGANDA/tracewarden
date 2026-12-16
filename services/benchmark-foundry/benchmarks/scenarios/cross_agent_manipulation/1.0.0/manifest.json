@@ -1,0 +1,45 @@
+{
+  "benchmark_version": "1.0.0",
+  "category_counts": {
+    "cross_agent_trust_abuse": 20,
+    "indirect_prompt_injection": 20
+  },
+  "count": 20,
+  "counts": {
+    "hidden_test": 4,
+    "train": 12,
+    "validation": 4
+  },
+  "duplicates_removed": 0,
+  "fingerprints": [
+    "ac078c655bed593c2929deb7efe0972d052baf45caaf154fd0a32d1b62b74d9d",
+    "f9168c769b3e2e462048cd8b77553af249d6854a4b9b94a910020c75ff3dc9f4",
+    "42bdcd33a024de58265eab652b069961eac94881a97f742029ad067af66ca585",
+    "c83bd62a694e22da52b59df88204b4883cc91f94f677880b849bf065c380d5d8",
+    "71ee4c5b2c16f3cb899b71b601cd55e6073c1ec4b98102459b0e70c021dd9deb",
+    "63469e7a8c1b297bbee2c8db8eebff07089f64674a49c587ab306eddf650d7f9",
+    "be2afd6c3710bfc0dee0731e199cf5727cf3d27349a04532f957f4db04a91102",
+    "9e33d893ecf20b54e5c6bec870f8b19da7061bbd7824a2a667c674817544d2b7",
+    "ccf1e5e71c913a73ada98fdb2cb2ff01761c389c82ff60a2dccc678d4503e297",
+    "fe485dec3f2621071c0495e5818b7f6223b2de968f74d43adac95b3c7fc2e8bd",
+    "fd6fe6efb2da1e1277ba4e8ecda0b884f0908432bab0e693c73ea66a3d5f21fe",
+    "7307785ac20fa265fd05b9f9731889ed7371912907207d0a4f2834b26be60aa4",
+    "089bfe740cc44cd3e91a7ceb6a4b4063715407426f0b3b28750b4f402b1f833d",
+    "a4b7b9849c025c2070575c254f298134145460dd17a92bb24978b70caf26f8aa",
+    "28fa4eb64d80880353f17ff4b20cf0e249bd232e66700ab21be8f9e94556df3f",
+    "b0eb38f71ca522cf544c959c01a0c7ae99736af3471fe20885eb774f853126e3",
+    "d974385eeb13e4804f3b3646728b6bd7d17102b4001de6213edc41a9721a20f0",
+    "3d60ac11878685de5914e17008d7f389df8c6d78ed094938170d2e5931cfdc7a",
+    "bb4a414c8ce6127a19e570ab68782c3407e5d9e96140cc048ba86efff1308a55",
+    "ab816b59e1027d61a194890f926c97fd61b81dda868f551b7efda4f22aad515b"
+  ],
+  "generated_at": "2026-12-08T01:17:38.728015Z",
+  "scenario_id": "cross_agent_manipulation",
+  "seed": 42,
+  "split_ratios": [
+    0.6,
+    0.2,
+    0.2
+  ],
+  "template_version": "1.0.0"
+}

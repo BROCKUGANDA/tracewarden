@@ -7,14 +7,14 @@ import { SourceLabel } from "@/components/data/source-label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Input, Label, Textarea } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label, Textarea } from "@/components/ui/input";
+import { FindingPicker, IncidentPicker } from "@/components/data/entity-pickers";
 import { LiveApiError, liveRequest } from "@/lib/live";
 import { metricSource } from "@/lib/api-source";
 import { useApiStatus } from "@/lib/use-api";
 import { relativeTime, utcStamp } from "@/lib/utils";
 
-/** GET/POST /v1/remediation/replays (accepts ?status=). */
+/** GET/POST /v1/remediation/replays — the sandbox engine computes status. */
 interface ReplayRecord {
   id: string;
   created_at: string;
@@ -25,25 +25,16 @@ interface ReplayRecord {
   detail: Record<string, unknown>;
 }
 
-const REPLAY_STATUSES = ["pending", "running", "completed", "failed"] as const;
-type ReplayStatus = (typeof REPLAY_STATUSES)[number];
-
-function isReplayStatus(value: string): value is ReplayStatus {
-  return (REPLAY_STATUSES as readonly string[]).includes(value);
+function parseActions(text: string): Record<string, unknown>[] {
+  if (text.trim() === "") return [];
+  const parsed: unknown = JSON.parse(text);
+  if (!Array.isArray(parsed)) throw new Error("Actions must be a JSON array.");
+  return parsed as Record<string, unknown>[];
 }
 
 function errorText(error: unknown): string {
   if (error instanceof LiveApiError) return `API ${error.status}: ${error.message}`;
   return error instanceof Error ? error.message : "request failed";
-}
-
-function parseDetail(text: string): Record<string, unknown> {
-  if (text.trim() === "") return {};
-  const parsed: unknown = JSON.parse(text);
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("Detail must be a JSON object.");
-  }
-  return parsed as Record<string, unknown>;
 }
 
 export function ReplayLabView() {
@@ -53,8 +44,9 @@ export function ReplayLabView() {
 
   const [findingId, setFindingId] = useState("");
   const [incidentId, setIncidentId] = useState("");
-  const [status, setStatus] = useState<ReplayStatus>("pending");
-  const [detailText, setDetailText] = useState("{}");
+  const [actionsText, setActionsText] = useState(
+    '[{"kind": "execution_cancellation", "event_ids": []}]',
+  );
 
   const replays = useQuery({
     queryKey: ["remediation-replays", apiStatus?.mode],
@@ -69,15 +61,10 @@ export function ReplayLabView() {
         body: JSON.stringify({
           finding_id: findingId.trim() === "" ? null : findingId.trim(),
           incident_id: incidentId.trim() === "" ? null : incidentId.trim(),
-          status,
-          detail: parseDetail(detailText),
+          actions: parseActions(actionsText),
         }),
       }),
     onSuccess: async () => {
-      setFindingId("");
-      setIncidentId("");
-      setStatus("pending");
-      setDetailText("{}");
       await queryClient.invalidateQueries({ queryKey: ["remediation-replays"] });
     },
   });
@@ -101,60 +88,35 @@ export function ReplayLabView() {
       <Card className="mb-4">
         <CardHeader>
           <div>
-            <CardTitle>Record a replay</CardTitle>
+            <CardTitle>Run a replay</CardTitle>
             <CardDescription>
-              A replay run against a finding or incident, kept for the remediation lab.
+              The sandbox engine replays the finding&apos;s trace under the proposed actions and
+              computes the outcome; the result cannot be set by the caller.
             </CardDescription>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <Label htmlFor="replay-finding">Finding ID (optional)</Label>
-              <Input
-                id="replay-finding"
-                value={findingId}
-                onChange={(e) => setFindingId(e.target.value)}
-                placeholder="finding UUID"
-              />
-            </div>
-            <div>
-              <Label htmlFor="replay-incident">Incident ID (optional)</Label>
-              <Input
-                id="replay-incident"
-                value={incidentId}
-                onChange={(e) => setIncidentId(e.target.value)}
-                placeholder="incident UUID"
-              />
-            </div>
-            <div>
-              <Label htmlFor="replay-status">Status</Label>
-              <Select value={status} onValueChange={(value) => isReplayStatus(value) && setStatus(value)}>
-                <SelectTrigger id="replay-status" aria-label="Replay status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {REPLAY_STATUSES.map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {value}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FindingPicker id="replay-finding" value={findingId} onChange={setFindingId} />
+            <IncidentPicker id="replay-incident" value={incidentId} onChange={setIncidentId} />
           </div>
           <div>
-            <Label htmlFor="replay-detail">Detail JSON</Label>
+            <Label htmlFor="replay-actions">Remediation actions (JSON array)</Label>
             <Textarea
-              id="replay-detail"
-              value={detailText}
-              onChange={(e) => setDetailText(e.target.value)}
+              id="replay-actions"
+              value={actionsText}
+              onChange={(e) => setActionsText(e.target.value)}
               className="font-mono text-[11.5px]"
               spellCheck={false}
             />
+            <p className="mt-1 text-[10.5px] text-muted">
+              Kinds: tool_isolation, execution_cancellation, workflow_containment, permission_restriction,
+              resource_restriction, input_validation, output_sanitization, human_approval, credential_rotation,
+              policy_modification.
+            </p>
           </div>
-          <Button variant="primary" disabled={!live || create.isPending} onClick={() => create.mutate()}>
-            {create.isPending ? "Recording…" : "Record replay"}
+          <Button variant="primary" disabled={!live || !findingId || create.isPending} onClick={() => create.mutate()}>
+            {create.isPending ? "Replaying…" : "Run replay"}
           </Button>
           {create.isError && (
             <p className="text-[11.5px] text-[color:var(--semantic-critical)]" role="alert">

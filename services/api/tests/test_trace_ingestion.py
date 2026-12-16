@@ -37,6 +37,18 @@ def test_valid_trace_is_persisted(client, tenants):
     assert body["submitted_at"].startswith("2026-01-01")
 
 
+def test_trace_list_search_filters_by_trace_id(client, tenants):
+    tenant = tenants["alpha"]
+    assert _post(client, tenant, {"trace": sample_trace("palette-needle-1")}).status_code == 201
+    assert _post(client, tenant, {"trace": sample_trace("other-trace-2")}).status_code == 201
+    hits = client.get("/api/v1/traces?search=needle", headers=auth(tenant)).json()
+    assert [t["trace_id"] for t in hits["items"]] == ["palette-needle-1"]
+    # Tenant isolation: beta's search never sees alpha traces.
+    beta = tenants["beta"]
+    foreign = client.get("/api/v1/traces?search=needle", headers=auth(beta)).json()
+    assert foreign["items"] == []
+
+
 def test_ingestion_seals_and_persists_event_integrity_hashes(client, app, tenants):
     tenant = tenants["alpha"]
     resp = _post(client, tenant, {"trace": sample_trace()})

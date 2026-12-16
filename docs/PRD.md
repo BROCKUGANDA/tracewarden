@@ -1,7 +1,7 @@
 # Product requirements document (PRD)
 
 TRACEWARDEN - decentralized AI-agent security intelligence.
-Status: pre-1.0 (`0.1.0`). This PRD describes the product the repository is
+Status: pre-1.0 (`0.5.0`). This PRD describes the product the repository is
 building and what exists today; it does not promise dates.
 
 ## 1. Vision
@@ -101,15 +101,19 @@ tests cover it in this repository.
 | A-1 | API authenticates with hashed API keys and enforces tenant isolation | Implemented |
 | A-2 | API ingests traces and runs evidence-verified analysis | Implemented |
 | A-3 | API provides findings, benchmarks, policies, incidents, audit, usage, webhooks | Implemented (some modules read/record only) |
-| A-3b | Billing: plans, subscriptions, invoices, usage reconciliation | Library + `routers/billing.py` route module; router not yet in `API_ROUTERS` |
-| A-4 | API delivers webhooks | Partial - signed delivery library, retries and dead-lettering exist; no production transport or worker is wired |
-| A-5 | API enforces per-credential scopes | Not enforced - scopes are stored but authorization uses roles |
-| A-6 | API rate limiting | Not implemented in-process |
+| A-3b | Billing: plans, subscriptions, invoices, usage reconciliation | Implemented - billing router registered (plans/subscription/invoices/usage); payment provider behind adapter, refuses without credentials |
+| A-4 | API delivers webhooks | Implemented - signed delivery, encrypted endpoint secrets, leased worker with retries/dead-lettering; delivery mode is config-gated (`webhook_delivery_mode`, disabled by default) |
+| A-5 | API enforces per-credential scopes | Implemented - route-derived scope catalog enforced at the principal dependency; issuers cannot grant scopes they do not hold |
+| A-6 | API rate limiting | Implemented - per-credential/IP and per-tenant limits, in-memory (dev) or shared Redis (prod), fail-closed in production |
 | B-1 | Benchmarks are deterministic for a given seed | Implemented |
 | B-2 | Benchmarks carry ground truth and provenance | Implemented |
 | W-1 | Dashboard renders every nav route | Implemented |
 | W-2 | Dashboard reads the live API | Adapter exists (`createHttpApi`); default is typed mock data |
 | S-1 | SDKs expose the API with retries and typed errors | Implemented |
+| X-1 | Warden Intelligence Assistant: read-only, tenant-scoped tools, citation-validated answers, audited queries | Implemented - deterministic local adapter by default; OpenAI-compatible adapter behind env config; no write tools exist |
+| X-2 | Cross-investigation intelligence graph over recorded relationships only | Implemented - `/api/v1/graph` BFS over agent/trace/finding/incident/evidence/policy/evaluation/miner records with depth/window/truncation reporting |
+| X-3 | Public transparency center with sourced, sample-sized metrics | Implemented - `/api/v1/public/transparency` (unauthenticated, cached) + public page; empty samples report `null`, never zero |
+| X-4 | Policy Lab: draft policy versions, sandbox simulation, publish/rollback | Implemented - `policy_versions` lifecycle + replay-backed Policy Lab UI |
 
 ## 6. Non-functional requirements
 

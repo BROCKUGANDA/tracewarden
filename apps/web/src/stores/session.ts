@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { Role } from "@/lib/api";
 import {
   createSession,
   isSessionExpired,
@@ -16,8 +15,6 @@ interface SessionState {
   /** Establish a browser identity from a credential verified by the server. */
   signIn(input: { identity: ApiIdentity }): void;
   signOut(): void;
-  setRole(role: Role): void;
-  updateProfile(patch: Partial<Session["user"]>): void;
 }
 
 /**
@@ -32,14 +29,6 @@ export const useSessionStore = create<SessionState>()(
       signIn: ({ identity }) =>
         set({ session: createSession(identity) }),
       signOut: () => set({ session: null }),
-      setRole: (role) =>
-        set((s) => (s.session ? { session: { ...s.session, role } } : s)),
-      updateProfile: (patch) =>
-        set((s) =>
-          s.session
-            ? { session: { ...s.session, user: { ...s.session.user, ...patch } } }
-            : s,
-        ),
     }),
     {
       name: "tracewarden-session",

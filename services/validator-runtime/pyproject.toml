@@ -17,7 +17,7 @@ test = ["pytest>=8", "pytest-asyncio>=0.23"]
 tracewarden-validator = "tracewarden_validator.__main__:main"
 
 [tool.uv.sources]
-tracewarden-core = { path = "../../packages/python/tracewarden-core" }
+tracewarden-core = { path = "../../packages/python/tracewarden-core", editable = true }
 
 [build-system]
 requires = ["hatchling"]
