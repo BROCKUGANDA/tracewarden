@@ -4,7 +4,9 @@
  */
 import { apiOrigin } from "@/lib/server/api-session";
 
-const IDENTITY_TIMEOUT_MS = 8000;
+// Free-tier API cold starts can exceed 8s; identity fetch is on the login
+// critical path, so allow a full cold-start window before giving up.
+const IDENTITY_TIMEOUT_MS = 30000;
 
 export interface ApiIdentityResponse {
   tenant_id: string;
