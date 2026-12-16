@@ -51,9 +51,15 @@ contract TaoSubnetOps is Ownable2Step {
 
     /// @notice Register a subnet with full identity metadata (rides msg.value).
     function registerSubnetWithIdentity(
-        bytes32 hotkey, string calldata subnetName, string calldata githubRepo,
-        string calldata subnetContact, string calldata subnetUrl, string calldata discord,
-        string calldata description, string calldata logoUrl, string calldata additional
+        bytes32 hotkey,
+        string calldata subnetName,
+        string calldata githubRepo,
+        string calldata subnetContact,
+        string calldata subnetUrl,
+        string calldata discord,
+        string calldata description,
+        string calldata logoUrl,
+        string calldata additional
     ) external payable onlyOwner {
         if (msg.value == 0) revert ZeroAmount();
         subnet.registerNetwork{value: msg.value}(
@@ -71,7 +77,8 @@ contract TaoSubnetOps is Ownable2Step {
 
     /// @notice Direct weight setting by this contract's coldkey identity.
     function setWeights(uint16 netuid, uint16[] calldata dests, uint16[] calldata weights, uint64 versionKey)
-        external onlyOwner
+        external
+        onlyOwner
     {
         neuron.setWeights{value: 0}(netuid, dests, weights, versionKey);
         emit WeightsSet(netuid, dests.length);
@@ -85,7 +92,11 @@ contract TaoSubnetOps is Ownable2Step {
 
     /// @notice Commit-reveal weights, step 2: reveal uids/values/salt.
     function revealWeights(
-        uint16 netuid, uint16[] calldata uids, uint16[] calldata values, uint16[] calldata salt, uint64 versionKey
+        uint16 netuid,
+        uint16[] calldata uids,
+        uint16[] calldata values,
+        uint16[] calldata salt,
+        uint64 versionKey
     ) external onlyOwner {
         neuron.revealWeights{value: 0}(netuid, uids, values, salt, versionKey);
         emit WeightsRevealed(netuid, uids.length);
@@ -93,7 +104,11 @@ contract TaoSubnetOps is Ownable2Step {
 
     /// @notice Create a crowdloan toward a subnet registration lock (rao amounts ride params, wei msg.value).
     function createCrowdloan(
-        uint64 depositRao, uint64 minContributionRao, uint64 capRao, uint32 endBlock, address targetAddress
+        uint64 depositRao,
+        uint64 minContributionRao,
+        uint64 capRao,
+        uint32 endBlock,
+        address targetAddress
     ) external payable onlyOwner {
         crowdloan.create{value: msg.value}(depositRao, minContributionRao, capRao, endBlock, targetAddress);
         emit CrowdloanCreated(depositRao, targetAddress, msg.value);

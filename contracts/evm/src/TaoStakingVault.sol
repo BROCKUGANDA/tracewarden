@@ -22,13 +22,17 @@ contract TaoStakingVault is Ownable2Step {
     event Staked(bytes32 indexed hotkey, uint256 indexed netuid, uint256 weiAmount, uint256 raoAmount);
     event Unstaked(bytes32 indexed hotkey, uint256 indexed netuid, uint256 alphaAmount);
     event StakeMoved(
-        bytes32 indexed originHotkey, bytes32 indexed destinationHotkey,
-        uint256 indexed originNetuid, uint256 destinationNetuid,
+        bytes32 indexed originHotkey,
+        bytes32 indexed destinationHotkey,
+        uint256 indexed originNetuid,
+        uint256 destinationNetuid,
         uint256 alphaAmount
     );
     event StakeTransferred(
-        bytes32 indexed destinationColdkey, bytes32 indexed hotkey,
-        uint256 indexed originNetuid, uint256 destinationNetuid,
+        bytes32 indexed destinationColdkey,
+        bytes32 indexed hotkey,
+        uint256 indexed originNetuid,
+        uint256 destinationNetuid,
         uint256 alphaAmount
     );
     event TaoWithdrawn(address indexed to, uint256 amount);
@@ -64,8 +68,11 @@ contract TaoStakingVault is Ownable2Step {
 
     /// @notice Move stake between hotkeys/subnets (same coldkey: this vault).
     function moveStake(
-        bytes32 originHotkey, bytes32 destinationHotkey,
-        uint256 originNetuid, uint256 destinationNetuid, uint256 alphaAmount
+        bytes32 originHotkey,
+        bytes32 destinationHotkey,
+        uint256 originNetuid,
+        uint256 destinationNetuid,
+        uint256 alphaAmount
     ) external onlyOwner {
         if (alphaAmount == 0) revert ZeroAmount();
         stakingV2.moveStake{value: 0}(originHotkey, destinationHotkey, originNetuid, destinationNetuid, alphaAmount);
@@ -74,8 +81,11 @@ contract TaoStakingVault is Ownable2Step {
 
     /// @notice Transfer stake to another coldkey (alpha amount).
     function transferStake(
-        bytes32 destinationColdkey, bytes32 hotkey,
-        uint256 originNetuid, uint256 destinationNetuid, uint256 alphaAmount
+        bytes32 destinationColdkey,
+        bytes32 hotkey,
+        uint256 originNetuid,
+        uint256 destinationNetuid,
+        uint256 alphaAmount
     ) external onlyOwner {
         if (alphaAmount == 0) revert ZeroAmount();
         stakingV2.transferStake{value: 0}(destinationColdkey, hotkey, originNetuid, destinationNetuid, alphaAmount);

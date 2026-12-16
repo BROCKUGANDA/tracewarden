@@ -36,7 +36,6 @@ interface IBalanceTransfer {
     function transferKeepAlive(bytes32 destination, uint256 amount) external;
 }
 
-
 /// @notice staking precompile (staking.json).
 interface IStakingV1 {
     function addProxy(bytes32 delegate) external;
@@ -47,7 +46,6 @@ interface IStakingV1 {
     function getTotalColdkeyStake(bytes32 coldkey) external view returns (uint256);
     function getTotalHotkeyStake(bytes32 hotkey) external view returns (uint256);
 }
-
 
 /// @notice metagraph precompile (metagraph.json).
 interface IMetagraph {
@@ -76,7 +74,6 @@ interface IMetagraph {
     function getValidatorStatus(uint16 netuid, uint16 uid) external view returns (bool);
     function getVtrust(uint16 netuid, uint16 uid) external view returns (uint16);
 }
-
 
 /// @notice subnet precompile (subnet.json).
 interface ISubnet {
@@ -110,8 +107,27 @@ interface ISubnet {
     function getWeightsSetRateLimit(uint16 netuid) external view returns (uint64);
     function getWeightsVersionKey(uint16 netuid) external view returns (uint64);
     function registerNetwork(bytes32 hotkey) external payable;
-    function registerNetwork(bytes32 hotkey, string calldata subnetName, string calldata githubRepo, string calldata subnetContact, string calldata subnetUrl, string calldata discord, string calldata description, string calldata additional) external payable;
-    function registerNetwork(bytes32 hotkey, string calldata subnetName, string calldata githubRepo, string calldata subnetContact, string calldata subnetUrl, string calldata discord, string calldata description, string calldata logoUrl, string calldata additional) external payable;
+    function registerNetwork(
+        bytes32 hotkey,
+        string calldata subnetName,
+        string calldata githubRepo,
+        string calldata subnetContact,
+        string calldata subnetUrl,
+        string calldata discord,
+        string calldata description,
+        string calldata additional
+    ) external payable;
+    function registerNetwork(
+        bytes32 hotkey,
+        string calldata subnetName,
+        string calldata githubRepo,
+        string calldata subnetContact,
+        string calldata subnetUrl,
+        string calldata discord,
+        string calldata description,
+        string calldata logoUrl,
+        string calldata additional
+    ) external payable;
     function setActivityCutoff(uint16 netuid, uint16 activityCutoff) external payable;
     function setActivityCutoffFactor(uint16 netuid, uint32 factorMilli) external payable;
     function setAdjustmentAlpha(uint16 netuid, uint64 adjustmentAlpha) external payable;
@@ -141,7 +157,17 @@ interface ISubnet {
     function toggleTransfers(uint16 netuid, bool toggle) external payable;
     function getOwnerCutAutoLockEnabled(uint16 netuid) external view returns (bool);
     function setOwnerCutAutoLockEnabled(uint16 netuid, bool enabled) external payable;
-    function setSubnetIdentity(uint16 netuid, string calldata subnetName, string calldata githubRepo, string calldata subnetContact, string calldata subnetUrl, string calldata discord, string calldata description, string calldata logoUrl, string calldata additional) external;
+    function setSubnetIdentity(
+        uint16 netuid,
+        string calldata subnetName,
+        string calldata githubRepo,
+        string calldata subnetContact,
+        string calldata subnetUrl,
+        string calldata discord,
+        string calldata description,
+        string calldata logoUrl,
+        string calldata additional
+    ) external;
     function updateSubnetSymbol(uint16 netuid, string calldata symbol) external;
     function triggerEpoch(uint16 netuid) external;
     function setBondsPenalty(uint16 netuid, uint16 bondsPenalty) external;
@@ -152,20 +178,38 @@ interface ISubnet {
     function setMinBurnV2(uint16 netuid, uint64 minBurn) external;
     function setOwnerCutEnabled(uint16 netuid, bool enabled) external;
     function setSubnetEmissionWeights(uint16 netuid, uint16[] calldata uids, uint64[] calldata values) external;
-    function setSubnetEmissionWeightsV2(uint16 netuid, uint64 burn, uint64 recycle, uint64 owner, uint64 validator, uint64 miner, uint16[] calldata gammaNetuids, uint64[] calldata gammaShares) external;
+    function setSubnetEmissionWeightsV2(
+        uint16 netuid,
+        uint64 burn,
+        uint64 recycle,
+        uint64 owner,
+        uint64 validator,
+        uint64 miner,
+        uint16[] calldata gammaNetuids,
+        uint64[] calldata gammaShares
+    ) external;
     function setSubnetGammaEnabled(uint16 netuid, bool enabled) external;
     function setOwnerImmuneNeuronLimit(uint16 netuid, uint16 immuneNeurons) external;
     function setTempo(uint16 netuid, uint16 tempo) external;
     function trimToMaxAllowedUids(uint16 netuid, uint16 maxUids) external;
     function getBurnConfig(uint16 netuid) external view returns (uint16, uint128);
-    function getGlobalNetworkLimits() external view returns (uint16, uint16, uint16, uint64, uint16, uint16, uint64, uint64, uint64, uint64, uint64, uint16);
+    function getGlobalNetworkLimits()
+        external
+        view
+        returns (uint16, uint16, uint16, uint64, uint16, uint16, uint64, uint64, uint64, uint64, uint64, uint16);
     function getGlobalProtocolConfig() external view returns (uint8, uint16, uint64, uint64);
     function getGlobalRateLimits() external view returns (uint64, uint64, uint64, uint64, uint64, uint8);
     function getMechanismEmissionSplit(uint16 netuid) external view returns (bool, uint16[] memory);
     function getSubnetEmissionWeights(uint16 netuid) external view returns (uint64[] memory, bool);
-    function getSubnetEmissionWeightsV2(uint16 netuid) external view returns (uint64[] memory, bool, uint16[] memory, uint64[] memory);
+    function getSubnetEmissionWeightsV2(uint16 netuid)
+        external
+        view
+        returns (uint64[] memory, bool, uint16[] memory, uint64[] memory);
     function getSubnetGammaEnabled(uint16 netuid) external view returns (bool);
-    function getSubnetCapacityConfig(uint16 netuid) external view returns (uint16, uint16, uint16, uint16, uint16, uint16, uint16, uint16, bool, bool, uint16, uint8);
+    function getSubnetCapacityConfig(uint16 netuid)
+        external
+        view
+        returns (uint16, uint16, uint16, uint16, uint16, uint16, uint16, uint16, bool, bool, uint16, uint8);
     function getSubnetMetadata(uint16 netuid) external view returns (bytes memory, bytes32, bytes32, uint16, uint8);
     function getRegisteredSubnetCounter(uint16 netuid) external view returns (uint64);
     function getSubnetDissolutionStatus(uint16 netuid) external view returns (bool, bool, uint8);
@@ -178,18 +222,19 @@ interface ISubnet {
     function trimNullUidsBatch(uint16 netuid, uint16 target) external;
 }
 
-
 /// @notice neuron precompile (neuron.json).
 interface INeuron {
     struct INeuronTuple1 {
         uint16 uid;
         uint16 value;
     }
+
     struct INeuronTuple2 {
         bytes32 hotkey;
         uint64 serverEmission;
         uint64 validatorEmission;
     }
+
     struct INeuronTuple3 {
         uint16 uid;
         uint16 value;
@@ -198,55 +243,178 @@ interface INeuron {
     function burnedRegister(uint16 netuid, bytes32 hotkey) external payable;
     function registerLimit(uint16 netuid, bytes32 hotkey, uint64 limitPrice) external payable;
     function commitWeights(uint16 netuid, bytes32 commitHash) external payable;
-    function revealWeights(uint16 netuid, uint16[] calldata uids, uint16[] calldata values, uint16[] calldata salt, uint64 versionKey) external payable;
-    function serveAxon(uint16 netuid, uint32 version, uint128 ip, uint16 port, uint8 ipType, uint8 protocol, uint8 placeholder1, uint8 placeholder2) external payable;
-    function serveAxonTls(uint16 netuid, uint32 version, uint128 ip, uint16 port, uint8 ipType, uint8 protocol, uint8 placeholder1, uint8 placeholder2, bytes calldata certificate) external payable;
+    function revealWeights(
+        uint16 netuid,
+        uint16[] calldata uids,
+        uint16[] calldata values,
+        uint16[] calldata salt,
+        uint64 versionKey
+    ) external payable;
+    function serveAxon(
+        uint16 netuid,
+        uint32 version,
+        uint128 ip,
+        uint16 port,
+        uint8 ipType,
+        uint8 protocol,
+        uint8 placeholder1,
+        uint8 placeholder2
+    ) external payable;
+    function serveAxonTls(
+        uint16 netuid,
+        uint32 version,
+        uint128 ip,
+        uint16 port,
+        uint8 ipType,
+        uint8 protocol,
+        uint8 placeholder1,
+        uint8 placeholder2,
+        bytes calldata certificate
+    ) external payable;
     function servePrometheus(uint16 netuid, uint32 version, uint128 ip, uint16 port, uint8 ipType) external payable;
-    function setWeights(uint16 netuid, uint16[] calldata dests, uint16[] calldata weights, uint64 versionKey) external payable;
+    function setWeights(uint16 netuid, uint16[] calldata dests, uint16[] calldata weights, uint64 versionKey)
+        external
+        payable;
     function announceColdkeySwap(bytes32 newColdkeyHash) external;
     function announceColdkeySwapV2(bytes32 newColdkey) external;
     function associateEvmKey(uint16 netuid, address evmKey, uint64 blockNumber, bytes calldata signature) external;
     function batchCommitWeights(uint16[] calldata netuids, bytes32[] calldata commitHashes) external;
-    function batchRevealWeights(uint16 netuid, uint16[][] calldata uids, uint16[][] calldata values, uint16[][] calldata salts, uint64[] calldata versionKeys) external;
-    function batchSetWeights(uint16[] calldata netuids, uint16[][] calldata dests, uint16[][] calldata values, uint64[] calldata versionKeys) external;
+    function batchRevealWeights(
+        uint16 netuid,
+        uint16[][] calldata uids,
+        uint16[][] calldata values,
+        uint16[][] calldata salts,
+        uint64[] calldata versionKeys
+    ) external;
+    function batchSetWeights(
+        uint16[] calldata netuids,
+        uint16[][] calldata dests,
+        uint16[][] calldata values,
+        uint64[] calldata versionKeys
+    ) external;
     function clearColdkeySwapAnnouncement() external;
     function commitCrv3MechanismWeights(uint16 netuid, uint8 mecid, bytes calldata commit, uint64 revealRound) external;
     function commitMechanismWeights(uint16 netuid, uint8 mecid, bytes32 commitHash) external;
-    function commitTimelockedMechanismWeights(uint16 netuid, uint8 mecid, bytes calldata commit, uint64 revealRound, uint16 commitRevealVersion) external;
-    function commitTimelockedWeights(uint16 netuid, bytes calldata commit, uint64 revealRound, uint16 commitRevealVersion) external;
+    function commitTimelockedMechanismWeights(
+        uint16 netuid,
+        uint8 mecid,
+        bytes calldata commit,
+        uint64 revealRound,
+        uint16 commitRevealVersion
+    ) external;
+    function commitTimelockedWeights(
+        uint16 netuid,
+        bytes calldata commit,
+        uint64 revealRound,
+        uint16 commitRevealVersion
+    ) external;
     function disputeColdkeySwap() external;
     function executeAnnouncedColdkeySwap(bytes32 newColdkey) external;
-    function register(uint16 netuid, uint64 blockNumber, uint64 nonce, bytes calldata work, bytes32 hotkey, bytes32 coldkey) external;
-    function revealMechanismWeights(uint16 netuid, uint8 mecid, uint16[] calldata uids, uint16[] calldata values, uint16[] calldata salt, uint64 versionKey) external;
+    function register(
+        uint16 netuid,
+        uint64 blockNumber,
+        uint64 nonce,
+        bytes calldata work,
+        bytes32 hotkey,
+        bytes32 coldkey
+    ) external;
+    function revealMechanismWeights(
+        uint16 netuid,
+        uint8 mecid,
+        uint16[] calldata uids,
+        uint16[] calldata values,
+        uint16[] calldata salt,
+        uint64 versionKey
+    ) external;
     function rootRegister(bytes32 hotkey) external;
-    function setChildren(bytes32 hotkey, uint16 netuid, uint64[] calldata proportions, bytes32[] calldata children) external;
-    function setIdentity(string calldata name, string calldata url, string calldata githubRepo, string calldata image, string calldata discord, string calldata description, string calldata additional) external;
-    function setMechanismWeights(uint16 netuid, uint8 mecid, uint16[] calldata dests, uint16[] calldata weights, uint64 versionKey) external;
+    function setChildren(bytes32 hotkey, uint16 netuid, uint64[] calldata proportions, bytes32[] calldata children)
+        external;
+    function setIdentity(
+        string calldata name,
+        string calldata url,
+        string calldata githubRepo,
+        string calldata image,
+        string calldata discord,
+        string calldata description,
+        string calldata additional
+    ) external;
+    function setMechanismWeights(
+        uint16 netuid,
+        uint8 mecid,
+        uint16[] calldata dests,
+        uint16[] calldata weights,
+        uint64 versionKey
+    ) external;
     function swapHotkey(bytes32 hotkey, bytes32 newHotkey, bool hasNetuid, uint16 netuid) external;
     function swapHotkeyV2(bytes32 hotkey, bytes32 newHotkey, bool hasNetuid, uint16 netuid, bool keepStake) external;
     function tryAssociateHotkey(bytes32 hotkey) external;
     function getBlockAtRegistration(uint16 netuid, uint16 uid) external view returns (uint64);
     function getBonds(uint16 netuid, uint16 uid) external view returns (INeuronTuple1[] memory);
-    function getChainIdentity(bytes32 coldkey) external view returns (bool, bytes memory, bytes memory, bytes memory, bytes memory, bytes memory, bytes memory, bytes memory);
-    function getLegacyTimelockedWeightCommit(uint8 version, uint16 netuid, uint64 epoch, uint32 index) external view returns (bool, bytes32, uint64, bytes32, uint32, uint64);
-    function getLegacyTimelockedWeightCommitCount(uint8 version, uint16 netuid, uint64 epoch) external view returns (uint32);
+    function getChainIdentity(bytes32 coldkey)
+        external
+        view
+        returns (bool, bytes memory, bytes memory, bytes memory, bytes memory, bytes memory, bytes memory, bytes memory);
+    function getLegacyTimelockedWeightCommit(uint8 version, uint16 netuid, uint64 epoch, uint32 index)
+        external
+        view
+        returns (bool, bytes32, uint64, bytes32, uint32, uint64);
+    function getLegacyTimelockedWeightCommitCount(uint8 version, uint16 netuid, uint64 epoch)
+        external
+        view
+        returns (uint32);
     function getLegacyTransactionRateBlocks(bytes32 hotkey) external view returns (uint64, uint64, uint64);
     function getLoadedEmission(uint16 netuid) external view returns (bool, INeuronTuple2[] memory);
     function getNeuronCertificate(uint16 netuid, bytes32 hotkey) external view returns (bool, uint8, bytes memory);
-    function getPrometheus(uint16 netuid, bytes32 hotkey) external view returns (bool, uint64, uint32, uint128, uint16, uint8);
-    function getSubnetIdentity(uint16 netuid) external view returns (bool, bytes memory, bytes memory, bytes memory, bytes memory, bytes memory, bytes memory, bytes memory, bytes memory);
-    function getTimelockedWeightCommit(uint16 netuid, uint64 epoch, uint32 index) external view returns (bool, bytes32, uint64, bytes32, uint32, uint64);
+    function getPrometheus(uint16 netuid, bytes32 hotkey)
+        external
+        view
+        returns (bool, uint64, uint32, uint128, uint16, uint8);
+    function getSubnetIdentity(uint16 netuid)
+        external
+        view
+        returns (
+            bool,
+            bytes memory,
+            bytes memory,
+            bytes memory,
+            bytes memory,
+            bytes memory,
+            bytes memory,
+            bytes memory,
+            bytes memory
+        );
+    function getTimelockedWeightCommit(uint16 netuid, uint64 epoch, uint32 index)
+        external
+        view
+        returns (bool, bytes32, uint64, bytes32, uint32, uint64);
     function getTimelockedWeightCommitCount(uint16 netuid, uint64 epoch) external view returns (uint32);
-    function getTransactionKeyLastBlock(bytes32 hotkey, uint16 netuid, uint16 transactionKey) external view returns (uint64);
+    function getTransactionKeyLastBlock(bytes32 hotkey, uint16 netuid, uint16 transactionKey)
+        external
+        view
+        returns (uint64);
     function getUid(uint16 netuid, bytes32 hotkey) external view returns (bool, uint16);
-    function getWeightCommit(uint16 netuid, bytes32 hotkey, uint32 index) external view returns (bool, bytes32, uint64, uint64);
+    function getWeightCommit(uint16 netuid, bytes32 hotkey, uint32 index)
+        external
+        view
+        returns (bool, bytes32, uint64, uint64);
     function getWeightCommitCount(uint16 netuid, bytes32 hotkey) external view returns (uint32);
     function getWeights(uint16 netuid, uint16 uid) external view returns (INeuronTuple3[] memory);
     function isNetworkMember(bytes32 hotkey, uint16 netuid) external view returns (bool);
-    function commitTimelockedMechanismWeightsV2(uint16 netuid, uint8 mecid, bytes calldata commit, uint64 revealRound, uint16 commitRevealVersion) external;
-    function setMechanismWeightsV2(uint16 netuid, uint8 mecid, uint16[] calldata dests, uint16[] calldata weights, uint64 versionKey) external;
+    function commitTimelockedMechanismWeightsV2(
+        uint16 netuid,
+        uint8 mecid,
+        bytes calldata commit,
+        uint64 revealRound,
+        uint16 commitRevealVersion
+    ) external;
+    function setMechanismWeightsV2(
+        uint16 netuid,
+        uint8 mecid,
+        uint16[] calldata dests,
+        uint16[] calldata weights,
+        uint64 versionKey
+    ) external;
 }
-
 
 /// @notice staking-v2 precompile (stakingV2.json).
 interface IStakingV2 {
@@ -254,6 +422,7 @@ interface IStakingV2 {
         bytes32 hotkey;
         uint256 stake;
     }
+
     struct IStakingV2Tuple2 {
         bool exists;
         bytes32 hotkey;
@@ -261,19 +430,23 @@ interface IStakingV2 {
         uint128 conviction;
         bool is_perpetual;
     }
+
     struct IStakingV2Tuple3 {
         bool exists;
         uint256 locked_mass;
         uint128 conviction;
     }
+
     struct IStakingV2Tuple4 {
         uint64 proportion;
         bytes32 account;
     }
+
     struct IStakingV2Tuple5 {
         uint64 proportion;
         bytes32 account;
     }
+
     struct IStakingV2Tuple6 {
         uint64 proportion;
         bytes32 account;
@@ -281,9 +454,14 @@ interface IStakingV2 {
 
     function addProxy(bytes32 delegate) external payable;
     function addStake(bytes32 hotkey, uint256 amount, uint256 netuid) external payable;
-    function addStakeLimit(bytes32 hotkey, uint256 amount, uint256 limit_price, bool allow_partial, uint256 netuid) external payable;
+    function addStakeLimit(bytes32 hotkey, uint256 amount, uint256 limit_price, bool allow_partial, uint256 netuid)
+        external
+        payable;
     function getAlphaStakedValidators(bytes32 hotkey, uint256 netuid) external view returns (uint256[] memory);
-    function getStakeInfoForColdkeyAndNetuid(bytes32 coldkey, uint256 netuid, bytes32[] calldata hotkeys) external view returns (IStakingV2Tuple1[] memory);
+    function getStakeInfoForColdkeyAndNetuid(bytes32 coldkey, uint256 netuid, bytes32[] calldata hotkeys)
+        external
+        view
+        returns (IStakingV2Tuple1[] memory);
     function getStake(bytes32 hotkey, bytes32 coldkey, uint256 netuid) external view returns (uint256);
     function getTotalAlphaStaked(bytes32 hotkey, uint256 netuid) external view returns (uint256);
     function getTotalColdkeyStake(bytes32 coldkey) external view returns (uint256);
@@ -291,20 +469,49 @@ interface IStakingV2 {
     function getTotalHotkeyStake(bytes32 hotkey) external view returns (uint256);
     function getNominatorMinRequiredStake() external view returns (uint256);
     function getDefaultMinStake() external view returns (uint256);
-    function moveStake(bytes32 origin_hotkey, bytes32 destination_hotkey, uint256 origin_netuid, uint256 destination_netuid, uint256 amount) external payable;
-    function moveStakeLimit(bytes32 originHotkey, bytes32 destinationHotkey, uint16 originNetuid, uint16 destinationNetuid, uint64 alphaAmount, uint64 limitPrice, bool allowPartial) external;
+    function moveStake(
+        bytes32 origin_hotkey,
+        bytes32 destination_hotkey,
+        uint256 origin_netuid,
+        uint256 destination_netuid,
+        uint256 amount
+    ) external payable;
+    function moveStakeLimit(
+        bytes32 originHotkey,
+        bytes32 destinationHotkey,
+        uint16 originNetuid,
+        uint16 destinationNetuid,
+        uint64 alphaAmount,
+        uint64 limitPrice,
+        bool allowPartial
+    ) external;
     function removeProxy(bytes32 delegate) external payable;
     function removeStake(bytes32 hotkey, uint256 amount, uint256 netuid) external payable;
     function removeStakeFull(bytes32 hotkey, uint256 netuid) external payable;
     function removeStakeFullLimit(bytes32 hotkey, uint256 netuid, uint256 limitPrice) external payable;
-    function removeStakeLimit(bytes32 hotkey, uint256 amount, uint256 limit_price, bool allow_partial, uint256 netuid) external payable;
-    function transferStake(bytes32 destination_coldkey, bytes32 hotkey, uint256 origin_netuid, uint256 destination_netuid, uint256 amount) external payable;
+    function removeStakeLimit(bytes32 hotkey, uint256 amount, uint256 limit_price, bool allow_partial, uint256 netuid)
+        external
+        payable;
+    function transferStake(
+        bytes32 destination_coldkey,
+        bytes32 hotkey,
+        uint256 origin_netuid,
+        uint256 destination_netuid,
+        uint256 amount
+    ) external payable;
     function burnAlpha(bytes32 hotkey, uint256 amount, uint256 netuid) external payable;
     function approve(address spenderAddress, uint256 netuid, uint256 absoluteAmount) external;
     function allowance(address sourceAddress, address spenderAddress, uint256 netuid) external view returns (uint256);
     function increaseAllowance(address spenderAddress, uint256 netuid, uint256 increaseAmount) external;
     function decreaseAllowance(address spenderAddress, uint256 netuid, uint256 decreaseAmount) external;
-    function transferStakeFrom(address sourceAddress, address destinationAddress, bytes32 hotkey, uint256 originNetuid, uint256 destinationNetuid, uint256 amount) external;
+    function transferStakeFrom(
+        address sourceAddress,
+        address destinationAddress,
+        bytes32 hotkey,
+        uint256 originNetuid,
+        uint256 destinationNetuid,
+        uint256 amount
+    ) external;
     function getColdkeyLock(bytes32 coldkey, uint256 netuid) external view returns (IStakingV2Tuple2 memory);
     function getHotkeyConvictions(uint256 netuid, bytes32[] calldata hotkeys) external view returns (uint128[] memory);
     function getHotkeyLock(bytes32 hotkey, uint256 netuid) external view returns (IStakingV2Tuple3 memory);
@@ -330,8 +537,22 @@ interface IStakingV2 {
     function setMinCollateral(uint16 netuid, bytes32 hotkey, uint64 minLocked) external;
     function setRootClaimThreshold(uint16 netuid, uint64 threshold) external;
     function swapStake(bytes32 hotkey, uint16 originNetuid, uint16 destinationNetuid, uint64 alphaAmount) external;
-    function swapStakeLimit(bytes32 hotkey, uint16 originNetuid, uint16 destinationNetuid, uint64 alphaAmount, uint64 limitPrice, bool allowPartial) external;
-    function transferStakeAndHotkey(bytes32 destinationColdkey, bytes32 originHotkey, bytes32 destinationHotkey, uint16 originNetuid, uint16 destinationNetuid, uint64 alphaAmount) external;
+    function swapStakeLimit(
+        bytes32 hotkey,
+        uint16 originNetuid,
+        uint16 destinationNetuid,
+        uint64 alphaAmount,
+        uint64 limitPrice,
+        bool allowPartial
+    ) external;
+    function transferStakeAndHotkey(
+        bytes32 destinationColdkey,
+        bytes32 originHotkey,
+        bytes32 destinationHotkey,
+        uint16 originNetuid,
+        uint16 destinationNetuid,
+        uint64 alphaAmount
+    ) external;
     function unstakeAll(bytes32 hotkey) external;
     function unstakeAllAlpha(bytes32 hotkey) external;
     function getAutoStakeDestination(bytes32 coldkey, uint16 netuid) external view returns (bool, bytes32);
@@ -350,20 +571,31 @@ interface IStakingV2 {
     function getHotkeySuccessor(bytes32 hotkey, uint16 netuid) external view returns (bool, bytes32);
     function getLastHotkeySwapOnSubnet(bytes32 coldkey, uint16 netuid) external view returns (uint64);
     function getMinChildkeyTakePerSubnet(uint16 netuid) external view returns (uint16);
-    function getMinerCollateral(uint16 netuid, bytes32 hotkey, bytes32 coldkey) external view returns (bool, uint64, uint128, uint64, uint64);
+    function getMinerCollateral(uint16 netuid, bytes32 hotkey, bytes32 coldkey)
+        external
+        view
+        returns (bool, uint64, uint128, uint64, uint64);
     function getOwnedHotkeys(bytes32 coldkey) external view returns (bytes32[] memory);
-    function getStakingHotkeys(bytes32 coldkey, uint64 offset, uint16 limit) external view returns (bytes32[] memory, uint64);
+    function getStakingHotkeys(bytes32 coldkey, uint64 offset, uint16 limit)
+        external
+        view
+        returns (bytes32[] memory, uint64);
     function getParentKeys(bytes32 child, uint16 netuid) external view returns (IStakingV2Tuple5[] memory);
     function getPendingChildKeyCooldown() external view returns (uint64);
-    function getPendingChildKeys(bytes32 parent, uint16 netuid) external view returns (IStakingV2Tuple6[] memory, uint64);
+    function getPendingChildKeys(bytes32 parent, uint16 netuid)
+        external
+        view
+        returns (IStakingV2Tuple6[] memory, uint64);
     function getStakeAccounting() external view returns (uint64, uint64);
     function getTakeLimits() external view returns (uint16, uint16, uint16, uint16);
     function getUnclaimedRootTaoByHotkey(bytes32 coldkey, bytes32 hotkey) external view returns (uint256);
-    function getUnclaimedRootTaoBySubnet(bytes32 coldkey, uint16 netuid, bytes32[] calldata hotkeys) external view returns (uint256);
+    function getUnclaimedRootTaoBySubnet(bytes32 coldkey, uint16 netuid, bytes32[] calldata hotkeys)
+        external
+        view
+        returns (uint256);
     function getRejectStakingHotkeyGrowth(bytes32 coldkey) external view returns (bool);
     function setRejectStakingHotkeyGrowth(bool enabled) external;
 }
-
 
 /// @notice uid-lookup precompile (uidLookup.json).
 interface IUidLookup {
@@ -372,10 +604,12 @@ interface IUidLookup {
         uint64 block_associated;
     }
 
-    function uidLookup(uint16 netuid, address evm_address, uint16 limit) external view returns (IUidLookupTuple1[] memory);
+    function uidLookup(uint16 netuid, address evm_address, uint16 limit)
+        external
+        view
+        returns (IUidLookupTuple1[] memory);
     function getAssociatedEvmAddress(uint16 netuid, uint16 uid) external view returns (bool, address, uint64);
 }
-
 
 /// @notice alpha precompile (alpha.json).
 interface IAlpha {
@@ -400,14 +634,22 @@ interface IAlpha {
     function setBurnHalfLife(uint16 netuid, uint16 burnHalfLife) external;
     function setBurnIncreaseMultiplier(uint16 netuid, uint128 rawMultiplier) external;
     function setRecycleOrBurn(uint16 netuid, uint8 mode) external;
-    function getEmissionAccounting(uint16 netuid, bytes32 hotkey) external view returns (uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint128, uint64);
-    function getEmissionGateConfig() external view returns (uint64, int128, bool, int128, uint128, uint128, uint128, uint128, uint64);
+    function getEmissionAccounting(uint16 netuid, bytes32 hotkey)
+        external
+        view
+        returns (uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint128, uint64);
+    function getEmissionGateConfig()
+        external
+        view
+        returns (uint64, int128, bool, int128, uint128, uint128, uint128, uint128, uint64);
     function getSubnetEconomicState(uint16 netuid) external view returns (bool, uint128, uint64, uint64, uint64);
-    function getSubnetFlowState(uint16 netuid) external view returns (int64, bool, uint64, int128, int64, bool, uint64, int128);
+    function getSubnetFlowState(uint16 netuid)
+        external
+        view
+        returns (int64, bool, uint64, int128, int64, bool, uint64, int128);
     function getSwapState(uint16 netuid) external view returns (uint16, bool, uint64, uint64, uint64);
     function hasSwapMigrationRun(bytes calldata migrationName) external view returns (bool);
 }
-
 
 /// @notice crowdloan precompile (crowdloan.json).
 interface ICrowdloan {
@@ -426,7 +668,9 @@ interface ICrowdloan {
     }
 
     function contribute(uint32 crowdloanId, uint64 amount) external payable;
-    function create(uint64 deposit, uint64 minContribution, uint64 cap, uint32 end, address targetAddress) external payable;
+    function create(uint64 deposit, uint64 minContribution, uint64 cap, uint32 end, address targetAddress)
+        external
+        payable;
     function dissolve(uint32 crowdloanId) external payable;
     function finalize(uint32 crowdloanId) external payable;
     function getContribution(uint32 crowdloanId, bytes32 coldkey) external view returns (uint64);
@@ -438,7 +682,6 @@ interface ICrowdloan {
     function withdraw(uint32 crowdloanId) external payable;
     function setMaxContribution(uint32 crowdloanId, bool hasMaxContribution, uint64 maxContribution) external;
 }
-
 
 /// @notice leasing precompile (leasing.json).
 interface ILeasing {
@@ -453,7 +696,15 @@ interface ILeasing {
         uint64 cost;
     }
 
-    function createLeaseCrowdloan(uint64 crowdloanDeposit, uint64 crowdloanMinContribution, uint64 crowdloanCap, uint32 crowdloanEnd, uint8 leasingEmissionsShare, bool hasLeasingEndBlock, uint32 leasingEndBlock) external payable;
+    function createLeaseCrowdloan(
+        uint64 crowdloanDeposit,
+        uint64 crowdloanMinContribution,
+        uint64 crowdloanCap,
+        uint32 crowdloanEnd,
+        uint8 leasingEmissionsShare,
+        bool hasLeasingEndBlock,
+        uint32 leasingEndBlock
+    ) external payable;
     function getContributorShare(uint32 leaseId, bytes32 contributor) external view returns (uint128, uint128);
     function getLease(uint32 leaseId) external view returns (ILeasingTuple1 memory);
     function getLeaseIdForSubnet(uint16 netuid) external view returns (uint32);
@@ -463,7 +714,6 @@ interface ILeasing {
     function getNextLeaseId() external view returns (uint32);
 }
 
-
 /// @notice proxy precompile (proxy.json).
 interface IProxy {
     struct IProxyTuple1 {
@@ -471,6 +721,7 @@ interface IProxy {
         uint256 proxy_type;
         uint256 delay;
     }
+
     struct IProxyTuple2 {
         bytes32 real;
         bytes32 callHash;
@@ -495,12 +746,10 @@ interface IProxy {
     function isRealPaysFee(bytes32 real, bytes32 delegate) external view returns (bool);
 }
 
-
 /// @notice address-mapping precompile (addressMapping.json).
 interface IAddressMapping {
     function addressMapping(address target_address) external view returns (bytes32);
 }
-
 
 /// @notice voting-power precompile (votingPower.json).
 interface IVotingPower {
@@ -513,14 +762,12 @@ interface IVotingPower {
     function enableVotingPowerTracking(uint16 netuid) external;
 }
 
-
 /// @notice balance precompile (balance.json).
 interface IBalance {
     function getFreeBalance(bytes32 coldkey) external view returns (uint256);
     function upgradeAccounts(bytes32[] calldata accounts) external;
     function getTotalIssuance() external view returns (uint256);
 }
-
 
 /// @notice scheduler precompile (scheduler.json).
 interface IScheduler {
@@ -544,16 +791,17 @@ interface IScheduler {
     function getTaskAddress(bytes32 taskId) external view returns (bool, uint64, uint32);
 }
 
-
 /// @notice drand precompile (drand.json).
 interface IDrand {
-    function getBeaconConfig() external view returns (bytes memory, uint32, uint32, bytes memory, bytes memory, bytes memory, bytes memory);
+    function getBeaconConfig()
+        external
+        view
+        returns (bytes memory, uint32, uint32, bytes memory, bytes memory, bytes memory, bytes memory);
     function getNextUnsignedAt() external view returns (uint64);
     function getPulse(uint64 round) external view returns (bool, uint64, bytes memory, bytes memory);
     function getStoredRoundRange() external view returns (uint64, uint64);
     function hasMigrationRun(bytes calldata key) external view returns (bool);
 }
-
 
 /// @notice timestamp precompile (timestamp.json).
 interface ITimestamp {
@@ -561,18 +809,68 @@ interface ITimestamp {
     function wasUpdatedThisBlock() external view returns (bool);
 }
 
-
 /// @notice runtime-configuration precompile (runtimeConfiguration.json).
 interface IRuntimeConfiguration {
     function getEvmChainId() external view returns (uint64);
     function getTransactionRateLimit() external view returns (uint64);
-    function getSubtensorEconomicConstants() external view returns (uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256, uint256);
-    function getSubtensorSubnetConstants() external view returns (uint16, uint16, uint16, uint16, uint16, uint16, uint16, uint16, uint32, uint32, uint8, uint16, uint8);
-    function getSubtensorConsensusConstants() external view returns (uint16, uint16, uint16, int16, uint16, uint64, uint16, bool, uint64, uint16, uint16, uint64, uint64);
-    function getSubtensorRegistrationConstants() external view returns (uint64, uint64, uint64, uint16, uint64, uint16, uint16, uint64, uint64, uint64, uint64);
-    function getSubtensorDelegationConstants() external view returns (uint16, uint16, uint16, uint16, uint16, uint16, uint16, bool, bool);
-    function getSubtensorRateLimitConstants() external view returns (uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint64);
-    function getSubtensorProtocolConstants() external view returns (uint32, uint32, uint32, uint128, uint64, uint64, uint16, uint8, uint64, uint64, uint64, uint64, uint256, uint32, uint256);
+    function getSubtensorEconomicConstants()
+        external
+        view
+        returns (
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256,
+            uint256
+        );
+    function getSubtensorSubnetConstants()
+        external
+        view
+        returns (uint16, uint16, uint16, uint16, uint16, uint16, uint16, uint16, uint32, uint32, uint8, uint16, uint8);
+    function getSubtensorConsensusConstants()
+        external
+        view
+        returns (uint16, uint16, uint16, int16, uint16, uint64, uint16, bool, uint64, uint16, uint16, uint64, uint64);
+    function getSubtensorRegistrationConstants()
+        external
+        view
+        returns (uint64, uint64, uint64, uint16, uint64, uint16, uint16, uint64, uint64, uint64, uint64);
+    function getSubtensorDelegationConstants()
+        external
+        view
+        returns (uint16, uint16, uint16, uint16, uint16, uint16, uint16, bool, bool);
+    function getSubtensorRateLimitConstants()
+        external
+        view
+        returns (uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint64);
+    function getSubtensorProtocolConstants()
+        external
+        view
+        returns (
+            uint32,
+            uint32,
+            uint32,
+            uint128,
+            uint64,
+            uint64,
+            uint16,
+            uint8,
+            uint64,
+            uint64,
+            uint64,
+            uint64,
+            uint256,
+            uint32,
+            uint256
+        );
     function getSubtensorSystemAccounts() external view returns (bytes32, bytes32);
     function getBalancesConstants() external view returns (uint256, uint32, uint32, uint32);
     function getProxyConstants() external view returns (uint256, uint256, uint32, uint32, uint256, uint256);
@@ -584,7 +882,6 @@ interface IRuntimeConfiguration {
     function getAdminConstants() external view returns (uint32);
 }
 
-
 /// @notice precompile-registry precompile (registry.json).
 interface IPrecompileRegistry {
     struct IPrecompileRegistryTuple1 {
@@ -595,38 +892,66 @@ interface IPrecompileRegistry {
         string message;
     }
 
-    function getPrecompileStatus(address precompile, bytes4 selector) external view returns (IPrecompileRegistryTuple1 memory);
+    function getPrecompileStatus(address precompile, bytes4 selector)
+        external
+        view
+        returns (IPrecompileRegistryTuple1 memory);
 }
-
 
 /// @notice gamma precompile (gamma.json).
 interface IGamma {
     function closeGammaDeposit(bytes32 hotkey, uint16 netuid) external;
-    function depositGamma(bytes32 hotkey, uint16 netuid, uint64 amount, bool hasDailySpendCap, uint64 dailySpendCap) external;
+    function depositGamma(bytes32 hotkey, uint16 netuid, uint64 amount, bool hasDailySpendCap, uint64 dailySpendCap)
+        external;
     function getGammaBalance(uint16 netuid, bytes32 coldkey) external view returns (uint64);
-    function getGammaDeposit(uint16 netuid, bytes32 hotkey) external view returns (bool, bytes32, uint64, bool, uint64, uint64);
+    function getGammaDeposit(uint16 netuid, bytes32 hotkey)
+        external
+        view
+        returns (bool, bytes32, uint64, bool, uint64, uint64);
     function getGammaDepositHotkeys(uint16 netuid, bytes32 coldkey) external view returns (bytes32[] memory);
     function getGammaEnabled() external view returns (bool);
     function getGammaSpent(uint16 netuid, bytes32 service, bytes32 hotkey) external view returns (uint64);
     function getService(uint16 netuid, bytes32 hotkey) external view returns (bool, bytes memory);
-    function mintGamma(bytes32 hotkey, uint16 netuid, uint64 amount, uint64 minAmountOut, bool hasDailySpendCap, uint64 dailySpendCap) external;
-    function mintGammaWithStake(bytes32 originHotkey, bytes32 destinationHotkey, uint16 netuid, uint64 alphaAmount, uint64 minAmountOut, bool hasDailySpendCap, uint64 dailySpendCap) external;
+    function mintGamma(
+        bytes32 hotkey,
+        uint16 netuid,
+        uint64 amount,
+        uint64 minAmountOut,
+        bool hasDailySpendCap,
+        uint64 dailySpendCap
+    ) external;
+    function mintGammaWithStake(
+        bytes32 originHotkey,
+        bytes32 destinationHotkey,
+        uint16 netuid,
+        uint64 alphaAmount,
+        uint64 minAmountOut,
+        bool hasDailySpendCap,
+        uint64 dailySpendCap
+    ) external;
     function moveGamma(bytes32 originHotkey, bytes32 destinationHotkey, uint16 netuid, uint64 amount) external;
-    function setGammaDepositDailySpendCap(bytes32 hotkey, uint16 netuid, bool hasDailySpendCap, uint64 dailySpendCap) external;
+    function setGammaDepositDailySpendCap(bytes32 hotkey, uint16 netuid, bool hasDailySpendCap, uint64 dailySpendCap)
+        external;
     function setService(uint16 netuid, bytes32 hotkey, string calldata url) external;
     function simMintGamma(uint16 netuid, uint64 amount) external view returns (uint64, uint64, uint64);
     function simMintGammaWithStake(uint16 netuid, uint64 alphaAmount) external view returns (uint64, uint64, uint64);
     function spendGamma(bytes32 service, uint16 netuid, uint64 amount) external;
-    function transferGamma(bytes32 destinationColdkey, bool hasOriginHotkey, bytes32 originHotkey, bool hasDestinationHotkey, bytes32 destinationHotkey, uint16 netuid, uint64 amount) external;
+    function transferGamma(
+        bytes32 destinationColdkey,
+        bool hasOriginHotkey,
+        bytes32 originHotkey,
+        bool hasDestinationHotkey,
+        bytes32 destinationHotkey,
+        uint16 netuid,
+        uint64 amount
+    ) external;
     function withdrawGamma(bytes32 hotkey, uint16 netuid, uint64 amount) external;
 }
-
 
 /// @notice ed25519-verify precompile (ed25519Verify.json).
 interface IEd25519Verify {
     function verify(bytes32 message, bytes32 publicKey, bytes32 r, bytes32 s) external view returns (bool);
 }
-
 
 /// @notice sr25519-verify precompile (sr25519Verify.json).
 interface ISr25519Verify {

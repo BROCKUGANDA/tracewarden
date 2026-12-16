@@ -59,7 +59,10 @@ contract TransferOwnership {
         require(token != address(0) && swap != address(0), "TransferOwnership: zero contract address");
         require(newOwner != address(0), "TransferOwnership: zero new owner");
         if (!allowEoa) {
-            require(newOwner.code.length > 0, "TransferOwnership: new owner is not a contract (set TW_ALLOW_EOA_OWNER=1 to allow)");
+            require(
+                newOwner.code.length > 0,
+                "TransferOwnership: new owner is not a contract (set TW_ALLOW_EOA_OWNER=1 to allow)"
+            );
         }
 
         vm.startBroadcast();

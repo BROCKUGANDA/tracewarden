@@ -122,10 +122,7 @@ contract MockNeuron {
 
     function commitWeights(uint16, bytes32) external payable {}
 
-    function revealWeights(uint16, uint16[] calldata, uint16[] calldata, uint16[] calldata, uint64)
-        external
-        payable
-    {}
+    function revealWeights(uint16, uint16[] calldata, uint16[] calldata, uint16[] calldata, uint64) external payable {}
 
     function getUid(uint16, bytes32) external pure returns (bool, uint16) {
         return (true, 7);
@@ -279,9 +276,8 @@ contract TaoContractsTest {
         MockERC20 token = new MockERC20(1000 ether);
         bytes32 leafA = keccak256(abi.encodePacked(ALICE, uint256(100 ether)));
         bytes32 leafB = keccak256(abi.encodePacked(BOB, uint256(200 ether)));
-        bytes32 root = leafA >= leafB
-            ? keccak256(abi.encodePacked(leafB, leafA))
-            : keccak256(abi.encodePacked(leafA, leafB));
+        bytes32 root =
+            leafA >= leafB ? keccak256(abi.encodePacked(leafB, leafA)) : keccak256(abi.encodePacked(leafA, leafB));
         SamuAirdrop airdrop = new SamuAirdrop(address(token), root, 2000);
         token.transfer(address(airdrop), 300 ether);
         bytes32[] memory proof = new bytes32[](1);
