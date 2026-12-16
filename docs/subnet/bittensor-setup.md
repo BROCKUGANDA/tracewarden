@@ -554,13 +554,35 @@ coldkey free balance remains τ0.051 (faucet claim had not landed as of
 2026-12-16), which still covers weight-submission fees but not new
 registrations at scale.
 
+## Public deployment on netuid 693 (2026-12-16, hetzner host 135.181.83.101)
+
+Miners now serve publicly from the Hetzner host instead of the WARP'd
+workstation (a WARP exit cannot be reached by external validators):
+
+- Source at `/opt/tracewarden/src` (core + miner-runtime), venv
+  `/opt/tracewarden/venv` with the `axon` extra (http_auth verification
+  needs `bittensor.http_auth`; base install alone 401s every request).
+- Three miners bound `0.0.0.0:8091/9101/9102`, `TW_MINER_PUBLIC=1`,
+  allowlist = validator UID 0 hotkey; ufw opened for 8091-9102.
+  Restart with `bash /opt/tracewarden/restart-miners.sh`.
+- Axons re-published to `135.181.83.101`: txs `8672290-0006` (8091),
+  `8672295-0006` (9101), `8672300-0006` (9102).
+- Stake into 693: τ0.04, tx `8672334-0007` (MEV-shielded).
+- Validator round against the public endpoints: all 3 miners scored
+  (mean ≈0.554, n=7 each, `duplicate_response_across_rotations` flag as
+  expected for identical rule-based miners) and **weights submitted at
+  block 8,672,344**; readback `state: visible`
+  (`5Hd…:21748, 5Gs…:21845, 5CP…:21942`, weight block 8,672,342).
+
 **Funding re-check (later 2026-12-16):** all seven addresses from the
 operator keys file checked on testnet — coldkey τ0.051, default hotkey
 τ0.000, miner1 τ0.001, miner2/miner3 τ0.000, samu-owner/ops no balance
 returned. No faucet credit had landed on any address. Deploy steps
 requiring >τ0.051 (new subnet creation is moot — 693 exists; stake
 top-ups, registration burns at scale) remain blocked until τ≥1.050 free
-on coldkey `5HVesp…gUf`. This workstation also sits behind Cloudflare
-WARP (public exit is a WARP address, not the home WAN IP), so publicly
-serving miners from here additionally needs either a VPS or router
-port-forwards on the real WAN IP with WARP split-tunneling.
+on coldkey `5HVesp…gUf`. The workstation's Cloudflare WARP public exit
+is not externally reachable, which is why public serving moved to the
+Hetzner host above (see "Public deployment on netuid 693"). Registration
+burns at scale and subnet creation on a fresh netuid still need the
+τ1.050 faucet credit; the deployed loop (serve-axon, stake, weights)
+only needed the existing τ0.051.
