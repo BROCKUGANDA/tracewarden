@@ -1,3 +1,7 @@
+## v0.4.7 (2026-12-19)
+
+Add light mode with theme toggle and contrast-safe tokens
+
 # Changelog
 
 ## v0.5.0 (2026-12-16)
