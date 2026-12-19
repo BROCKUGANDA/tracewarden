@@ -33,6 +33,7 @@ __all__ = [
     "ScoringWeights",
     "Severity",
     "Trace",
+    "TraceEvent",
     "composite_score",
     "VerificationStatus",
     "Verdict",

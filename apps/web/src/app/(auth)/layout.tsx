@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SamuraiLockup } from "@/components/brand/samurai-mark";
 import { BrandSignal } from "@/components/brand/brand-signal";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 /**
  * Auth layout: brand signal panel on the left, form surface on the right.
@@ -10,6 +11,7 @@ import { BrandSignal } from "@/components/brand/brand-signal";
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative z-10 grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
+      <ThemeToggle className="absolute right-4 top-4 z-20 border border-hairline bg-obsidian-900/70 backdrop-blur" />
       <aside
         aria-label="Brand"
         className="relative hidden flex-col justify-between overflow-hidden border-r border-hairline bg-obsidian-900/40 p-10 lg:flex"

@@ -17,6 +17,7 @@ import { SourceLabel } from "@/components/data/source-label";
 import { liveRequest } from "@/lib/live";
 import { metricSource, withStale } from "@/lib/api-source";
 import { useApiStatus } from "@/lib/use-api";
+import { useResolvedTheme } from "@/lib/theme";
 
 interface GraphNode {
   id: string;
@@ -53,6 +54,11 @@ const KIND_X: Record<string, number> = {
 };
 
 function GraphCanvas({ data, onSelect }: { data: GraphResponse; onSelect: (id: string) => void }) {
+  const theme = useResolvedTheme();
+  const light = theme === "light";
+  const edgeColor = light ? "#94A3B8" : "#33465f";
+  const labelColor = light ? "#475569" : "#98A9BA";
+  const gridColor = light ? "#CBD5E1" : "#1b2637";
   const { nodes, edges } = useMemo(() => {
     const counters: Record<string, number> = {};
     const nodes: Node[] = data.nodes.map((n) => {
@@ -70,11 +76,11 @@ function GraphCanvas({ data, onSelect }: { data: GraphResponse; onSelect: (id: s
       target: e.target,
       label: e.kind,
       title: `${e.kind} (recorded${e.observed_at ? ` ${e.observed_at.slice(0, 10)}` : ""})`,
-      style: { stroke: "#33465f", strokeWidth: 1.1 },
-      labelStyle: { fill: "#98A9BA", fontSize: 9 },
+      style: { stroke: edgeColor, strokeWidth: 1.1 },
+      labelStyle: { fill: labelColor, fontSize: 9 },
     }));
     return { nodes, edges };
-  }, [data]);
+  }, [data, edgeColor, labelColor]);
 
   return (
     <div className="h-[480px] w-full overflow-hidden rounded-lg border border-hairline bg-obsidian-950">
@@ -91,7 +97,7 @@ function GraphCanvas({ data, onSelect }: { data: GraphResponse; onSelect: (id: s
         maxZoom={1.6}
         aria-label="Cross-investigation intelligence graph. All edges are recorded relationships."
       >
-        <Background color="#1b2637" gap={20} size={1} />
+        <Background color={gridColor} gap={20} size={1} />
         <Controls showInteractive={false} className="!bg-obsidian-900 !border-hairline" />
       </ReactFlow>
     </div>

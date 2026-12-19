@@ -47,6 +47,7 @@ REDIS_PASSWORD=<generate: openssl rand -hex 24>
 TRACEWARDEN_API_KEY=<generate: openssl rand -hex 24>
 TRACEWARDEN_API_URL=http://api:8000
 TRACEWARDEN_WEB_SESSION_SECRET=<generate: openssl rand -hex 32>
+TRACEWARDEN_DEMO_API_KEY=<from: python -m tracewarden_api.commercial.seed --demo>
 TRACEWARDEN_WEBHOOK_SECRET_ENCRYPTION_KEY=<generate: openssl rand -hex 32>
 TRACEWARDEN_WEBHOOK_SIGNING_SECRET=<generate: openssl rand -hex 32>
 TRACEWARDEN_PUBLIC_APP_URL=https://tracewarden.example.com

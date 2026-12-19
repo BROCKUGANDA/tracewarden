@@ -418,7 +418,6 @@ def test_paystack_webhook_marks_invoice_paid_via_http(client, app, active_tenant
     """Full payment pipeline: a correctly-signed PayStack charge.success marks
     the invoice paid, signed with the dashboard webhook signing secret
     (whsec_...). A tampered body is rejected."""
-    from tracewarden_api.commercial.payments import PaystackProvider
     import hashlib
     import hmac as hmac_mod
     import json as json_mod

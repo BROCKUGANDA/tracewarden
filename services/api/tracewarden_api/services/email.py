@@ -18,11 +18,11 @@ import json
 import logging
 import re
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session as DbSession
 
 from tracewarden_api.config import get_settings
@@ -129,7 +129,6 @@ def render(kind: str, ctx: dict[str, Any]) -> tuple[str, str, str]:
 
     if kind == "invoice_paid":
         number = ctx.get("invoice_number", "")
-        status_color = _STATUS_COLORS.get("paid", GREEN)
         title = f"Payment received — invoice {number}"
         body = (
             _paragraph(f"We received your payment. Your <strong style=\"color:{TEXT};\">{ctx.get('plan_name', 'plan')}</strong> subscription is active through <strong style=\"color:{TEXT};\">{ctx.get('period_end', '')}</strong>.")

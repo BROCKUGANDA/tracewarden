@@ -15,7 +15,6 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from tracewarden_miner.auth import RequestAuthenticator
-from tracewarden_miner.errors import AuthError
 from tracewarden_miner.http_auth import (
     HttpAuthRejected,
     HttpAuthUnavailable,
@@ -91,7 +90,7 @@ def create_app(
         if looks_like_http_auth(request.headers):
             try:
                 verify_http_auth(request.headers, request.method, request.url.path, body)
-            except HttpAuthUnavailable as exc:
+            except HttpAuthUnavailable:
                 return JSONResponse(
                     {"error": {"code": "unauthorized", "message": "http_auth unavailable on this miner"}},
                     status_code=401,

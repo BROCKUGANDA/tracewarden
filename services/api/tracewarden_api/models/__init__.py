@@ -70,6 +70,7 @@ from tracewarden_api.models.traces import (
 )
 
 __all__ = [
+    "AccessRequest",
     "Agent",
     "Invoice",
     "PaymentTransaction",

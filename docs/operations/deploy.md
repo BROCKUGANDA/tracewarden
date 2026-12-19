@@ -45,8 +45,11 @@ dashboard:
 - `TRACEWARDEN_RESEND_API_KEY`, `TRACEWARDEN_EMAIL_FROM`,
   `TRACEWARDEN_EMAIL_REPLY_TO`, `TRACEWARDEN_OWNER_NOTIFY_EMAIL` if email is
   enabled.
-- Web: `TRACEWARDEN_API_URL` (the API origin) and
-  `TRACEWARDEN_WEB_SESSION_SECRET` (32 bytes, hex or base64url).
+- Web: `TRACEWARDEN_API_URL` (the API origin),
+  `TRACEWARDEN_WEB_SESSION_SECRET` (32 bytes, hex or base64url), and
+  `TRACEWARDEN_DEMO_API_KEY` (the shared judge-demo credential from
+  `python -m tracewarden_api.commercial.seed --demo`; unset disables the
+  one-click demo login with `demo_unavailable`).
 
 Enable **internal authentication** on the `tracewarden-redis` Key Value
 instance. Production refuses a Redis URL without a password.

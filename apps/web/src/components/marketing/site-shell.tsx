@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { SamuraiLockup } from "@/components/brand/samurai-mark";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 /**
  * Shared chrome for the public (non-workspace) pages: landing, invest, FAQ
@@ -59,40 +60,43 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           <SamuraiLockup size={22} />
         </Link>
 
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              aria-current={pathname === link.href ? "page" : undefined}
-              className={`rounded px-2.5 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal ${
-                pathname === link.href
-                  ? "text-[color:var(--wc-text-primary)]"
-                  : "text-secondary hover:text-[color:var(--wc-text-primary)]"
-              }`}
-            >
-              {link.label}
-            </Link>
-          ))}
-          <Button asChild variant="ghost" className="ml-1">
-            <Link href="/login">Sign in</Link>
-          </Button>
-          <Button asChild variant="primary">
-            <Link href="/overview/command-center">Open workspace</Link>
-          </Button>
-        </nav>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+            {NAV_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={pathname === link.href ? "page" : undefined}
+                className={`rounded px-2.5 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal ${
+                  pathname === link.href
+                    ? "text-[color:var(--wc-text-primary)]"
+                    : "text-secondary hover:text-[color:var(--wc-text-primary)]"
+                }`}
+              >
+                {link.label}
+              </Link>
+            ))}
+            <Button asChild variant="ghost" className="ml-1">
+              <Link href="/login">Sign in</Link>
+            </Button>
+            <Button asChild variant="primary">
+              <Link href="/overview/command-center">Open workspace</Link>
+            </Button>
+          </nav>
 
-        <button
-          ref={menuButtonRef}
-          type="button"
-          onClick={() => setMenuOpen((open) => !open)}
-          aria-expanded={menuOpen}
-          aria-controls="mobile-nav"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-md text-secondary transition-colors hover:bg-obsidian-800 hover:text-[color:var(--wc-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal md:hidden"
-        >
-          <span className="sr-only">{menuOpen ? "Close menu" : "Open menu"}</span>
-          {menuOpen ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
-        </button>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-nav"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-secondary transition-colors hover:bg-obsidian-800 hover:text-[color:var(--wc-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal md:hidden"
+          >
+            <span className="sr-only">{menuOpen ? "Close menu" : "Open menu"}</span>
+            {menuOpen ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
+          </button>
+        </div>
       </header>
 
       {menuOpen ? (

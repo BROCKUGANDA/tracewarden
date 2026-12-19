@@ -1,5 +1,8 @@
 import type { Config } from "tailwindcss";
-import { colors, spacing, typography } from "@tracewarden/design-system";
+import { spacing, typography } from "@tracewarden/design-system";
+
+/** Tailwind colour backed by an RGB-channel CSS variable (alpha modifiers work). */
+const channel = (name: string) => `rgb(var(--tw-${name}) / <alpha-value>)`;
 
 const config: Config = {
   darkMode: "class",
@@ -7,11 +10,27 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        obsidian: colors.obsidian,
-        signal: colors.accent.signalCyan,
-        intelligence: colors.accent.intelligenceViolet,
-        electric: colors.accent.electricBlue,
-        severity: colors.semantic,
+        obsidian: {
+          950: channel("obsidian-950"),
+          900: channel("obsidian-900"),
+          850: channel("obsidian-850"),
+          800: channel("obsidian-800"),
+          700: channel("obsidian-700"),
+        },
+        signal: channel("signal"),
+        intelligence: channel("intelligence"),
+        electric: channel("electric"),
+        severity: {
+          critical: channel("critical"),
+          high: channel("high"),
+          medium: channel("medium"),
+          low: channel("low"),
+          verified: channel("verified"),
+          neutral: channel("neutral"),
+        },
+        hairline: "var(--wc-border)",
+        foreground: "var(--wc-text-primary)",
+        primary: "var(--wc-text-primary)",
       },
       spacing: {
         xs: spacing.xs,
@@ -28,7 +47,10 @@ const config: Config = {
         mono: typography.mono,
       },
       borderColor: {
-        DEFAULT: "rgba(167, 180, 200, 0.14)",
+        DEFAULT: "var(--wc-border)",
+      },
+      boxShadow: {
+        signal: "0 0 0 1px var(--wc-signal-ring)",
       },
       keyframes: {
         "accordion-down": { from: { height: "0" }, to: { height: "var(--radix-accordion-content-height)" } },

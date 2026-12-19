@@ -40,7 +40,8 @@ export function StaticSubnetFallback({ neurons, selectedId, onSelect, weightEdge
               y1={y1}
               x2={x2}
               y2={y2}
-              stroke={inferred ? "rgba(241,185,91,0.75)" : "rgba(42,58,82,0.8)"}
+              stroke={inferred ? "var(--semantic-medium)" : "var(--wc-graph-edge)"}
+              strokeOpacity={inferred ? 0.8 : 1}
               strokeWidth={0.8}
               strokeDasharray={inferred ? "4 3" : undefined}
               data-inferred={inferred || undefined}
@@ -75,8 +76,8 @@ export function StaticSubnetFallback({ neurons, selectedId, onSelect, weightEdge
               cx={x}
               cy={y}
               r={r}
-              fill={n.role === "validator" ? "#8A75FF" : "#37D9D0"}
-              stroke={selected ? "#ffffff" : "transparent"}
+              fill={n.role === "validator" ? "var(--accent-intelligence-violet)" : "var(--accent-signal-cyan)"}
+              stroke={selected ? "var(--wc-text-primary)" : "transparent"}
               strokeWidth={2}
               opacity={n.active ? 1 : 0.5}
             />

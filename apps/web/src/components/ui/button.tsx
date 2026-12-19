@@ -8,7 +8,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-signal/90 text-obsidian-950 hover:bg-signal shadow-[0_0_0_1px_rgba(55,217,208,0.4)]",
+        primary: "bg-signal/90 text-obsidian-950 hover:bg-signal shadow-signal",
         secondary: "bg-obsidian-800 text-[color:var(--wc-text-primary)] border border-hairline hover:bg-obsidian-700",
         ghost: "text-secondary hover:text-[color:var(--wc-text-primary)] hover:bg-obsidian-800/70",
         danger: "bg-[color:var(--semantic-critical)]/90 text-obsidian-950 hover:bg-[color:var(--semantic-critical)]",

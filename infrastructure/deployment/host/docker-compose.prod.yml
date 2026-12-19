@@ -168,6 +168,9 @@ services:
     environment:
       TRACEWARDEN_API_URL: ${TRACEWARDEN_API_URL:-http://api:8000}
       TRACEWARDEN_WEB_SESSION_SECRET: ${TRACEWARDEN_WEB_SESSION_SECRET:?Set TRACEWARDEN_WEB_SESSION_SECRET}
+      # Shared judge-demo credential for the one-click demo login; unset
+      # disables the demo button (the route answers 503).
+      TRACEWARDEN_DEMO_API_KEY: ${TRACEWARDEN_DEMO_API_KEY:-}
     ports: ["127.0.0.1:3102:3000"]
     depends_on: ["api"]
     labels:

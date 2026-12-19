@@ -150,7 +150,6 @@ def process_due_emails(
                 payload["reply_to"] = reply_to
             idempotency_key = row.idempotency_key
             attempt_count = row.attempt_count
-            kind = row.kind
 
         try:
             provider_email_id = transport.send(payload, idempotency_key)

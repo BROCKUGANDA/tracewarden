@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import threading
 from collections import defaultdict
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 import httpx
@@ -49,7 +49,7 @@ class LocalAnalyticsAdapter:
             self._counts[tenant_id][day] += 1
 
     def trace_volume(self, tenant_id: str, *, days: int) -> list[dict]:
-        end = date.today()
+        end = datetime.now(UTC).date()
         start = end - timedelta(days=days - 1)
         with self._lock:
             counts = dict(self._counts.get(tenant_id, {}))
@@ -115,7 +115,7 @@ class ClickHouseAnalyticsAdapter:
         )
 
     def trace_volume(self, tenant_id: str, *, days: int) -> list[dict]:
-        end = date.today()
+        end = datetime.now(UTC).date()
         start = end - timedelta(days=days - 1)
         sql = (
             "SELECT day, sum(ingestions) AS count FROM " + _TABLE + " "

@@ -19,6 +19,7 @@ import { clearApiSession } from "@/lib/auth-client";
 import { initials } from "@/lib/session";
 import { useUiStore } from "@/stores/ui";
 import { useSessionStore } from "@/stores/session";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 
 export function Topbar() {
@@ -75,6 +76,7 @@ export function Topbar() {
           <span>Search or jump…</span>
           <kbd className="ml-4 rounded border border-hairline px-1.5 py-0.5 font-mono text-[10px]">{shortcut}</kbd>
         </button>
+        <ThemeToggle />
         <Link
           href="/overview/activity-feed"
           className="relative rounded-md p-2 text-muted hover:bg-obsidian-800/60 hover:text-[color:var(--wc-text-primary)]"

@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { Group } from "three";
+import type { ResolvedTheme } from "@/lib/theme";
 
 /**
  * Decorative brand scene for the landing and auth pages: a faceted
@@ -12,8 +13,22 @@ import type { Group } from "three";
  * components/subnet/subnet-graph-3d.
  */
 
-const CYAN = "#37D9D0";
-const VIOLET = "#8A75FF";
+const PALETTE = {
+  dark: {
+    cyan: "#37D9D0",
+    violet: "#8A75FF",
+    wire: "#223149",
+    core: "#0C1220",
+    background: "#080B12",
+  },
+  light: {
+    cyan: "#0B7E86",
+    violet: "#5B3FD1",
+    wire: "#94A3B8",
+    core: "#FFFFFF",
+    background: "#F5F7FB",
+  },
+} as const;
 
 function SpinningGroup({
   speed,
@@ -75,22 +90,23 @@ function useMemoArray(count: number, radius: number): [number, number, number][]
   return points;
 }
 
-function Core() {
+function Core({ theme }: { theme: ResolvedTheme }) {
+  const colors = PALETTE[theme];
   return (
     <group>
       <mesh>
         <icosahedronGeometry args={[1.15, 1]} />
-        <meshBasicMaterial color="#223149" wireframe transparent opacity={0.5} />
+        <meshBasicMaterial color={colors.wire} wireframe transparent opacity={0.5} />
       </mesh>
       <mesh>
         <icosahedronGeometry args={[0.72, 0]} />
-        <meshStandardMaterial color="#0C1220" emissive={CYAN} emissiveIntensity={0.25} roughness={0.35} metalness={0.4} flatShading />
+        <meshStandardMaterial color={colors.core} emissive={colors.cyan} emissiveIntensity={0.25} roughness={0.35} metalness={0.4} flatShading />
       </mesh>
       <mesh>
         <sphereGeometry args={[0.16, 16, 16]} />
-        <meshBasicMaterial color={CYAN} />
+        <meshBasicMaterial color={colors.cyan} />
       </mesh>
-      <pointLight intensity={2.2} distance={6} color={CYAN} />
+      <pointLight intensity={2.2} distance={6} color={colors.cyan} />
     </group>
   );
 }
@@ -99,7 +115,7 @@ function Core() {
 const OUTER_RADIUS = 3.9;
 /** Safety margin so tilted rings + particles clear the edge with room. */
 const FIT_MARGIN = 1.12;
-/** Never shrink the composition below this — presence matters on phones too. */
+/** Never shrink the composition below this - presence matters on phones too. */
 const MIN_FIT = 0.58;
 
 /**
@@ -114,26 +130,27 @@ function FittedScene({ children }: { children: React.ReactNode }) {
   return <group scale={fit}>{children}</group>;
 }
 
-function SignalScene({ reducedMotion }: { reducedMotion: boolean }) {
+function SignalScene({ reducedMotion, theme }: { reducedMotion: boolean; theme: ResolvedTheme }) {
+  const colors = PALETTE[theme];
   return (
     <>
-      <color attach="background" args={["#080B12"]} />
-      <fog attach="fog" args={["#080B12", 6, 14]} />
+      <color attach="background" args={[colors.background]} />
+      <fog attach="fog" args={[colors.background, 6, 14]} />
       <ambientLight intensity={0.5} />
-      <pointLight position={[6, 6, 6]} intensity={0.9} color={VIOLET} />
+      <pointLight position={[6, 6, 6]} intensity={0.9} color={colors.violet} />
       <FittedScene>
-        <Core />
+        <Core theme={theme} />
         <group rotation={[0.42, 0, 0.18]}>
-          <OrbitRing radius={2.1} count={14} color={CYAN} tilt={[0, 0, 0]} speed={0.12} reducedMotion={reducedMotion} />
-          <OrbitRing radius={3.0} count={20} color={VIOLET} tilt={[0.5, 0.3, 0]} speed={-0.08} reducedMotion={reducedMotion} />
-          <OrbitRing radius={OUTER_RADIUS} count={26} color={CYAN} tilt={[-0.35, 0.6, 0]} speed={0.05} reducedMotion={reducedMotion} />
+          <OrbitRing radius={2.1} count={14} color={colors.cyan} tilt={[0, 0, 0]} speed={0.12} reducedMotion={reducedMotion} />
+          <OrbitRing radius={3.0} count={20} color={colors.violet} tilt={[0.5, 0.3, 0]} speed={-0.08} reducedMotion={reducedMotion} />
+          <OrbitRing radius={OUTER_RADIUS} count={26} color={colors.cyan} tilt={[-0.35, 0.6, 0]} speed={0.05} reducedMotion={reducedMotion} />
         </group>
       </FittedScene>
     </>
   );
 }
 
-export default function SignalSceneCanvas({ reducedMotion = false }: { reducedMotion?: boolean }) {
+export default function SignalSceneCanvas({ reducedMotion = false, theme = "dark" }: { reducedMotion?: boolean; theme?: ResolvedTheme }) {
   return (
     <Canvas
       camera={{ position: [0, 1.6, 6.4], fov: 42 }}
@@ -141,7 +158,7 @@ export default function SignalSceneCanvas({ reducedMotion = false }: { reducedMo
       gl={{ antialias: true, powerPreference: "low-power" }}
       aria-hidden
     >
-      <SignalScene reducedMotion={reducedMotion} />
+      <SignalScene reducedMotion={reducedMotion} theme={theme} />
     </Canvas>
   );
 }

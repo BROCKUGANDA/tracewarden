@@ -4,9 +4,10 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    color-scheme: dark;
+/* Theme token overrides stay unlayered so they beat the imported tokens.css
+   (unlayered rules outrank @layer rules in the cascade). */
+:root {
+  color-scheme: dark;
     /* High-contrast mode is toggled by setting data-contrast="high" on <html>. */
     --wc-text-primary: #e6ecf5;
     --wc-text-secondary: #a7b4c8;
@@ -14,6 +15,32 @@
     --wc-border: rgba(167, 180, 200, 0.14);
     --wc-panel: rgba(17, 26, 41, 0.72);
     --wc-focus: var(--accent-signal-cyan);
+    --wc-grid-line: rgba(167, 180, 200, 0.035);
+    --wc-grid-line-strong: rgba(167, 180, 200, 0.06);
+    --wc-glow-1: rgba(55, 217, 208, 0.07);
+    --wc-glow-2: rgba(138, 117, 255, 0.05);
+    --wc-selection: rgba(55, 217, 208, 0.28);
+    --wc-graph-edge: rgba(51, 70, 95, 0.9);
+    --wc-graph-grid: #1b2637;
+    --wc-signal-ring: rgba(55, 217, 208, 0.4);
+    --semantic-warning: var(--semantic-medium);
+
+    /* RGB channels consumed by Tailwind colour utilities so alpha
+       modifiers (bg-obsidian-900/70, border-signal/40) keep working. */
+    --tw-obsidian-950: 8 11 18;
+    --tw-obsidian-900: 12 18 32;
+    --tw-obsidian-850: 17 26 41;
+    --tw-obsidian-800: 23 34 52;
+    --tw-obsidian-700: 34 49 73;
+    --tw-signal: 55 217 208;
+    --tw-intelligence: 138 117 255;
+    --tw-electric: 87 152 255;
+    --tw-critical: 255 82 107;
+    --tw-high: 255 139 98;
+    --tw-medium: 241 189 89;
+    --tw-low: 100 184 232;
+    --tw-verified: 85 214 162;
+    --tw-neutral: 167 180 200;
   }
 
   [data-contrast="high"] {
@@ -25,6 +52,70 @@
     --wc-focus: #ffe24d;
   }
 
+  /* Light mode: inverted surface scale, darker accents and semantic
+     colours so text, icons and charts keep WCAG AA contrast on white. */
+  [data-theme="light"] {
+    color-scheme: light;
+    --obsidian-950: #f5f7fb;
+    --obsidian-900: #ffffff;
+    --obsidian-850: #f8fafd;
+    --obsidian-800: #e7edf5;
+    --obsidian-700: #cfd9e7;
+    --accent-signal-cyan: #0b7e86;
+    --accent-intelligence-violet: #5b3fd1;
+    --accent-electric-blue: #1d4ed8;
+    --semantic-critical: #d1243f;
+    --semantic-high: #c2410c;
+    --semantic-medium: #a16207;
+    --semantic-low: #0369a1;
+    --semantic-verified: #047857;
+    --semantic-neutral: #52637a;
+
+    --wc-text-primary: #0b1220;
+    --wc-text-secondary: #334155;
+    --wc-text-muted: #5b6b82;
+    --wc-border: rgba(15, 23, 42, 0.14);
+    --wc-panel: rgba(255, 255, 255, 0.86);
+    --wc-focus: #0b7e86;
+    --wc-grid-line: rgba(15, 23, 42, 0.055);
+    --wc-grid-line-strong: rgba(15, 23, 42, 0.08);
+    --wc-glow-1: rgba(11, 126, 134, 0.08);
+    --wc-glow-2: rgba(91, 63, 209, 0.06);
+    --wc-selection: rgba(11, 126, 134, 0.22);
+    --wc-graph-edge: rgba(100, 116, 139, 0.65);
+    --wc-graph-grid: #cbd5e1;
+    --wc-signal-ring: rgba(11, 126, 134, 0.45);
+
+    --tw-obsidian-950: 245 247 251;
+    --tw-obsidian-900: 255 255 255;
+    --tw-obsidian-850: 248 250 253;
+    --tw-obsidian-800: 231 237 245;
+    --tw-obsidian-700: 207 217 231;
+    --tw-signal: 11 126 134;
+    --tw-intelligence: 91 63 209;
+    --tw-electric: 29 78 216;
+    --tw-critical: 209 36 63;
+    --tw-high: 194 65 12;
+    --tw-medium: 161 98 7;
+    --tw-low: 3 105 161;
+    --tw-verified: 4 120 87;
+    --tw-neutral: 82 99 122;
+  }
+
+  [data-theme="light"][data-contrast="high"] {
+    --wc-text-primary: #000000;
+    --wc-text-secondary: #111827;
+    --wc-text-muted: #1f2937;
+    --wc-border: rgba(0, 0, 0, 0.55);
+    --wc-panel: rgba(255, 255, 255, 0.98);
+    --wc-focus: #0a4f5a;
+    --wc-grid-line: transparent;
+    --wc-grid-line-strong: transparent;
+    --wc-glow-1: transparent;
+    --wc-glow-2: transparent;
+  }
+
+@layer base {
   html,
   body {
     height: 100%;
@@ -46,10 +137,10 @@
     pointer-events: none;
     z-index: 0;
     background-image:
-      linear-gradient(rgba(167, 180, 200, 0.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(167, 180, 200, 0.035) 1px, transparent 1px),
-      radial-gradient(900px 500px at 78% -10%, rgba(55, 217, 208, 0.07), transparent 60%),
-      radial-gradient(700px 400px at 8% 110%, rgba(138, 117, 255, 0.05), transparent 60%);
+      linear-gradient(var(--wc-grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--wc-grid-line) 1px, transparent 1px),
+      radial-gradient(900px 500px at 78% -10%, var(--wc-glow-1), transparent 60%),
+      radial-gradient(700px 400px at 8% 110%, var(--wc-glow-2), transparent 60%);
     background-size: 44px 44px, 44px 44px, 100% 100%, 100% 100%;
   }
 
@@ -58,7 +149,7 @@
   }
 
   ::selection {
-    background: rgba(55, 217, 208, 0.28);
+    background: var(--wc-selection);
   }
 
   :focus-visible {
@@ -117,8 +208,8 @@
   }
   .grid-lines {
     background-image:
-      linear-gradient(rgba(167, 180, 200, 0.06) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(167, 180, 200, 0.06) 1px, transparent 1px);
+      linear-gradient(var(--wc-grid-line-strong) 1px, transparent 1px),
+      linear-gradient(90deg, var(--wc-grid-line-strong) 1px, transparent 1px);
     background-size: 28px 28px;
   }
 }

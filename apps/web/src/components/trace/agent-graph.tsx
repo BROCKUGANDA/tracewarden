@@ -6,6 +6,7 @@ import "@xyflow/react/dist/style.css";
 import type { Trace } from "@tracewarden/shared-types";
 import { orderedEvents } from "@tracewarden/shared-types";
 import { useUiStore } from "@/stores/ui";
+import { useResolvedTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const NODE_W = 168;
@@ -52,6 +53,11 @@ const nodeTypes = { agent: AgentNode };
 
 function Inner({ trace, suspiciousIds, selectedEventId, onSelect }: AgentGraphProps) {
   const reducedMotion = useUiStore((s) => s.reducedMotion);
+  const theme = useResolvedTheme();
+  const light = theme === "light";
+  const edgeColor = light ? "#94A3B8" : "#33465f";
+  const inferredColor = light ? "#B45309" : "#F1BD59";
+  const gridColor = light ? "#CBD5E1" : "#1b2637";
   const susp = useMemo(() => new Set(suspiciousIds), [suspiciousIds]);
 
   const { nodes, edges } = useMemo(() => {
@@ -89,14 +95,14 @@ function Inner({ trace, suspiciousIds, selectedEventId, onSelect }: AgentGraphPr
           source: parent,
           target: ev.event_id,
           animated: false,
-          style: { stroke: inferred ? "#F1BD59" : "#33465f", strokeWidth: 1.2, strokeDasharray: inferred ? "4 3" : undefined },
+          style: { stroke: inferred ? inferredColor : edgeColor, strokeWidth: 1.2, strokeDasharray: inferred ? "4 3" : undefined },
           label: inferred ? "inferred" : undefined,
-          labelStyle: { fill: "#F1BD59", fontSize: 9 },
+          labelStyle: { fill: inferredColor, fontSize: 9 },
         });
       }
     }
     return { nodes: n, edges: e };
-  }, [trace, susp, selectedEventId]);
+  }, [trace, susp, selectedEventId, edgeColor, inferredColor]);
 
   return (
     <div className="h-[440px] w-full overflow-hidden rounded-lg border border-hairline bg-obsidian-950">
@@ -115,7 +121,7 @@ function Inner({ trace, suspiciousIds, selectedEventId, onSelect }: AgentGraphPr
         className={cn(reducedMotion && "[&_.react-flow__edge-path]:!transition-none")}
         aria-label="Agent execution graph"
       >
-        <Background color="#1b2637" gap={20} size={1} />
+        <Background color={gridColor} gap={20} size={1} />
         <Controls showInteractive={false} className="!bg-obsidian-900 !border-hairline" />
       </ReactFlow>
     </div>

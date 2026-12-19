@@ -4,6 +4,13 @@ import { Providers } from "./providers";
 
 const BASE = "https://tracewarden.aiazimara.com";
 
+/**
+ * Applies the stored theme before first paint so light-mode users never see a
+ * dark flash while React hydrates. Mirrors the shape zustand persist writes to
+ * localStorage["tracewarden-ui"].
+ */
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem("tracewarden-ui");var parsed=raw?JSON.parse(raw):null;var mode=(parsed&&parsed.state&&parsed.state.theme)||"dark";var light=mode==="light"||(mode==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches);var root=document.documentElement;root.dataset.theme=light?"light":"dark";root.classList.toggle("dark",!light);root.style.colorScheme=light?"light":"dark";}catch(e){}})();`;
+
 export const metadata: Metadata = {
   metadataBase: new URL(BASE),
   title: { default: "TRACEWARDEN", template: "%s · TRACEWARDEN" },
@@ -43,8 +50,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#080B12",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#080B12" },
+    { media: "(prefers-color-scheme: light)", color: "#F5F7FB" },
+  ],
+  colorScheme: "light dark",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -63,8 +73,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   });
 
   return (
-    <html lang="en" className="dark" data-contrast="normal" suppressHydrationWarning>
+    <html lang="en" className="dark" data-theme="dark" data-contrast="normal" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: orgJsonLd }} />
       </head>
       <body className="min-h-screen antialiased">
